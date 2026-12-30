@@ -1,11 +1,28 @@
 'use strict';
 class Geometry{
- constructor(seed){this.data=[];this.rand=rng(seed)}
+ constructor(seed){this.data=[];this.rand=rng(seed);this.material=0;this.types=null}
+ // Material IDs are stored separately. Ordinary scenery uses a constant
+ // zero attribute and allocates no extra per-vertex material buffer.
+ materialFace(){
+  if(!this.material&&!this.types)return;
+  this.types??=Array(this.data.length/9).fill(0);
+  this.types.push(this.material,this.material,this.material)
+ }
+ shadedTri(a,b,c,ca,cb,cc,na,nb,nc){
+  this.materialFace();
+  const colors=[ca,cb,cc],normals=[na,nb,nc],points=[a,b,c];
+  for(let k=0;k<3;k++){
+   const p=points[k],n=normals[k],v=parseInt(colors[k].slice(1),16);
+   this.data.push(p[0],p[1],p[2],n[0],n[1],n[2],(v>>16)/255,(v>>8&255)/255,(v&255)/255)
+  }
+ }
  tri(a,b,c,color){
+  this.materialFace();
   const n=unit(cross(vec(b,a),vec(c,a))),v=parseInt(color.slice(1),16),R=(v>>16)/255,G=(v>>8&255)/255,B=(v&255)/255;
   for(let p of [a,b,c])this.data.push(p[0],p[1],p[2],n[0],n[1],n[2],R,G,B)
  }
  smoothTri(a,b,c,color,na,nb,nc){
+  this.materialFace();
   const v=parseInt(color.slice(1),16),R=(v>>16)/255,G=(v>>8&255)/255,B=(v&255)/255;
   for(let [p,n] of [[a,na],[b,nb],[c,nc]])this.data.push(p[0],p[1],p[2],n[0],n[1],n[2],R,G,B)
  }

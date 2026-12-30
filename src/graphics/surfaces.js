@@ -1,7 +1,7 @@
 'use strict';
 // Real-time sun/moon shadows, local flame lights and a material pass on the generated meshes.
 const surfaceFragment=atmosphereGLSL+`
-in vec3 N,C,P,L;
+in vec3 N,C,P,L,localPoint;flat in float material;
 uniform vec3 eye;
 uniform highp sampler2DShadow atlas;
 uniform vec4 lamps[7];
@@ -23,16 +23,37 @@ void main(){
  vec3 n=normalize(N);if(dot(n,e)<0.)n=-n;
  bool person=category>.5;
  vec3 base=C;
- bool skin=person&&C.r>.54&&C.r>C.g*1.11&&C.g>C.b*1.09&&C.g>.31&&C.b>.22;
+ bool skin=material==1.||(person&&material==0.&&C.r>.54&&C.r>C.g*1.11&&C.g>C.b*1.09&&C.g>.31&&C.b>.22);
+ bool hair=material==2.,eyeBall=material==3.,lip=material==4.,metal=material==5.,silk=material==6.;
  bool ground=category<-.5;
  bool water=ground&&abs(P.y+.16)<.001&&C.b>C.r;
  float spec=person?.042:.024;
  // Coordinates are fixed to the surface, never to the viewer.
  vec2 uv=abs(n.y)>.65?P.xz:(abs(n.x)>abs(n.z)?P.zy:P.xy);
+ if(person)uv=localPoint.xy+vec2(.21,.43)*localPoint.z;
  if(d<42.){
   float grain=hash2(floor(uv*(person?680.:92.)))-.5;
   float crisp=1.-smoothstep(15.,42.,d);
   base*=1.+(person?.045:.095)*grain*crisp;
+  if(person&&d<3.){
+   float micro=1.-smoothstep(1.1,3.,d);
+   if(skin||lip){
+    float red=field(uv*89.)-.5;
+    float pores=field(uv*831.)-.5;
+    base+=vec3(.032,-.004,-.008)*red*micro;
+    base*=1.+.041*pores*micro;
+    spec=lip?.168:.075;
+   }else if(hair){
+    float fibres=field(vec2(uv.x*492.+sin(uv.y*41.),uv.y*63.));
+    base*=.835+.314*fibres;spec=.097;
+   }else if(eyeBall||metal)spec=eyeBall?.54:.71;
+   else{
+    vec2 p=uv*vec2(972.,708.);
+    float threads=sin(p.x)*sin(p.y);
+    base*=1.+threads*.035*micro;
+    spec=silk?.148:.043;
+   }
+  }
   if(!person&&!water){
    float patina=field(uv*1.6)*.5+field(uv*7.6)*.3+field(uv*19.)*.2-.5;
    base*=1.+.22*patina*crisp;
@@ -68,10 +89,46 @@ void main(){
  // Soft bounce from soil and warm highlights through the thinner parts of the face.
  ambient+=vec3(.124,.077,.041)*(.57-.43*n.y)*weather.x;
  if(skin)ambient+=vec3(.061,.032,.026);
- float shininess=water?125.:skin?28.:person?13.:19.;
+ float shininess=water?125.:skin?32.:hair?34.:lip?55.:eyeBall?137.:metal?57.:silk?25.:person?13.:19.;
  float sparkle=pow(max(dot(n,normalize(sun+e)),0.),shininess)*spec;
+ direct*=1.-.71*moisture.x-.24*moisture.y;
+ ambient*=1.-.095*moisture.x;
  vec3 col=base*ambient+(base*diffuse+sparkle)*direct*shade;
- if(category>1.5)col+=base*vec3(.153,.131,.115)*(.5+.5*dot(n,e));
+ if(moisture.x>.02&&!person&&category> -1.5){
+  float wet=moisture.x*(1.-weather.w*.92);
+  float sheen=max(0.,dot(n,normalize(e+sun)));
+  if(n.y>.72&&!water&&P.y<.28){
+   float pools=smoothstep(.38,.65,field(P.xz*1.16)*.62+field(P.xz*4.53)*.38);
+   vec3 mirrored=air(reflect(-e,n));
+   float grazing=pow(1.-clamp(dot(e,n),0.,1.),2.);
+   col=mix(col*.78,mirrored,(.072+.59*grazing)*pools*wet);
+   col+=wet*pools*.071*pow(sheen,26.)*shade;
+   if(d<14.){
+    vec2 grid=P.xz*4.36,cell=floor(grid);
+    float life=fract(hash2(cell)*431.+skyTime*1.94),r=length(fract(grid)-.5);
+    col+=wet*pools*(1.-smoothstep(.0,.048,abs(r-life*.48)))*(.105-.105*life);
+   }
+  }else if(!water)col*=1.-.09*wet;
+ }
+ if(person&&d<3.){
+  float fresnel=pow(1.-clamp(dot(e,n),0.,1.),3.);
+  float reflected=max(0.,dot(reflect(-e,n),vec3(-.36,.87,.34)));
+  if(skin||lip){
+   float scatter=smoothstep(-.68,.12,dot(n,sun))*(1.-lit);
+   col+=vec3(.059,.025,.015)*scatter*weather.x;
+   col+=vec3(.078,.061,.052)*fresnel*(.31+.69*weather.x);
+  }
+  if(hair||silk){
+   float band=pow(max(0.,dot(n,normalize(e+vec3(-.13,.83,.37)))),silk?13.:31.);
+   col+=vec3(.144,.131,.117)*(fresnel+band*.68)*(.3+.7*weather.x);
+  }
+  if(eyeBall||metal)col+=vec3(.38,.42,.46)*pow(reflected,6.)*(.5+.5*weather.x);
+  if(category>1.5){
+   float facing=max(0.,dot(n,normalize(e+vec3(-.41,.33,-.08))));
+   col+=base*vec3(.158,.142,.125)*(.38+.62*facing);
+   if(eyeBall)col+=vec3(.16,.185,.205)*pow(facing,72.);
+  }
+ }
  if(water)col+=pow(max(dot(reflect(-e,n),sun),0.),235.)*direct;
  if(d<29.){
   vec3 warm=vec3(1.,.55,.227);
@@ -83,6 +140,7 @@ void main(){
    float flame=.966+.027*sin(11.*skyTime+float(i)*2.)+.021*sin(6.8*skyTime);
    float energy=lamps[i].w*flame*(.21+.79*max(0.,dot(n,v)))*max(0.,1.-d2/58.)/(.69+.284*d2);
    col+=(base+.058)*warm*energy;
+   if(person&&material>0.)col+=spec*pow(max(dot(n,normalize(v+e)),0.),shininess)*warm*energy;
   }
  }
  if(!person){
@@ -93,7 +151,8 @@ void main(){
  if(person&&C.r>.995&&C.g>.62&&C.b<.47)col+=vec3(.78,.45,.14);
  float haze=1.-exp(-d*d*(category< -1.5?.000031+.000009*weather.y:.000061+.000021*weather.y));
  vec3 fog=category< -1.5?mix(horizon(),vec3(.55,.70,.73),.28*weather.x*(1.-weather.y)):horizon();
- col=mix(col,fog,haze);
+ float mist=1.-exp(-max(0.,d-2.)*.044*moisture.y);
+ col=mix(col,fog,1.-(1.-haze)*(1.-mist));
  // A soft shoulder keeps highlights on faces and pale plaster.
  col-=max(vec3(0.),col-.84)*.41;
  frag=vec4(max(vec3(0.),col),1.);

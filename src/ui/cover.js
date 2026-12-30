@@ -1,6 +1,5 @@
 'use strict';
 // Frontispiece painted from layered silhouettes. All drawing units use a 1600 × 900 frame.
-function rng(n) { return ()=>((n=Math.imul(1664525,n)+1013904223>>>0)/4294967296) }
 function paint(canvas,era){
  const ctx=canvas.getContext('2d'),W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio,1.65);
  canvas.width=W*dpr;canvas.height=H*dpr;

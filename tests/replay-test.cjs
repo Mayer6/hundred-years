@@ -12,6 +12,7 @@ loaded.push('scenes/harbor');
 // Dynamic scripts have already been evaluated in this test. The GPU, cover
 // painter and event loop are mocked. Keep the world and simulation unchanged.
 const scripts = loaded.map(read).join('\n')+`
+  const innerWidth=1600,innerHeight=900;
   const Stream = { loaded:()=>true, request:()=>true,
     initial:()=>[], nearby:()=>[], ensure:async()=>{} };
   paint=()=>{};
@@ -36,7 +37,7 @@ const window = {addEventListener:(k,h)=>handlers[k]=h};
 const storage={getItem:key=>saves.get(key)||null,setItem:(key,v)=>saves.set(key,v)};
 const app = Function('document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
-  return {Sim,verify,rebuild,command,apply,save,read,write,packet,openPacket,fork,rank,encounter,checkChoice,
+  return {Sim,nearest,portraitCamera,move,verify,rebuild,command,apply,save,read,write,packet,openPacket,fork,rank,encounter,checkChoice,
     get state(){return state}, get level(){return level},get cam(){return cam}, get hour(){return hour},
     get goal(){return goal},get speed(){return speed},get ops(){return ops}, get modal(){return modal},
     get custom(){return custom},get eras(){return eras},
@@ -211,6 +212,78 @@ async function fileInputs() {
   app.command('applyLoad');
   assert.deepEqual(app.state,app.verify(p));
 }
+// Regressions from walking the market: blocked conversations, NPC
+// discontinuities, and stepping off a low basket after landing on its top.
+function immersion(){
+ const run=()=>app.enter({...c,seed:42});
+ const look=(x,z,f)=>{Object.assign(app.cam,{x,z,yaw:Math.atan2(f.x-x,z-f.z)});return app.nearest()};
+ run();
+ const l=app.level;
+ for(const [x,z] of [[-14,17],[-14,7],[5.55,9]]){
+  const target=l.sites.find(f=>f.x===-10.2&&f.z===z)||l.folks.find(f=>f.id==='p5');
+  assert.notEqual(look(x,z,target),target,'Interaction through a wall or stall');
+ }
+ for(const f of l.folks)for(let i=0;i<72;i++){
+  const angle=i*Math.PI/36;
+  for(let d=1;d<3.75;d+=.25){
+   const x=f.x+d*Math.sin(angle),z=f.z+d*Math.cos(angle);
+   if(l.collides(x,z,0)||look(x,z,f)!==f)continue;
+   const p=app.portraitCamera(f);
+   assert(!l.collides(p.x,p.z,0),'Conversation camera inside an obstacle');
+  }
+ }
+ for(const z of [11,-11])assert(l.collides(39,z,0),'Cannot walk through a hull');
+ const h=l.folks.find(f=>f.id==='p16');
+ for(let i=0;i<=360;i++)l.visible({x:h.x+1,z:h.z},i/60,9);
+ const z=h.z;
+ l.visible({x:h.x+2.605,z:h.z},6+1/60,9);
+ assert(Math.abs(h.z-z)<.03,'Movement jumped after interruption');
+ for(let i=0;i<600;i++){
+  const before=l.folks.map(f=>f.z);
+  l.visible({x:h.x+3,z:h.homeZ},6+(2+i)/60,9);
+  l.folks.forEach((f,j)=>{
+   const distance=f.z-before[j];
+   assert(Math.abs(distance)<.03,'Crowd must obey a walking speed limit');
+   if(distance)assert(Math.cos(f.rot)*Math.sign(distance)>.99,'Walking sideways');
+  })
+ }
+ run();
+ Object.assign(app.cam,{x:-9.76,z:15.85,yaw:0});
+ const key=code=>({code,preventDefault(){}});
+ handlers.keydown(key('Space'));handlers.keydown(key('KeyW'));
+ for(let i=0;i<120;i++){
+  if(i===29)handlers.keyup(key('KeyW'));
+  app.move(1/60);
+ }
+ assert.equal(app.cam.feet,.5);
+ assert(!app.level.collides(app.cam.x,app.cam.z,app.cam.feet));
+ handlers.keydown(key('KeyS'));
+ for(let i=0;i<60;i++)app.move(1/60);
+ handlers.keyup(key('KeyS'));
+ assert(app.cam.z>16&&app.cam.feet===0,'Player trapped inside furniture');
+ run();
+ app.command('hour:22');assert.equal(app.hour,22);assert.equal(app.state.day,0);
+ app.command('hour:6');assert.equal(app.hour,6);assert.equal(app.state.day,1);
+ assert.equal(app.speed,0);assert.deepEqual(app.verify(snapshot()),app.state);
+ run();app.command('go:2');
+ const control=snapshot();
+ for(const weather of ['sun','rain','fog','auto']){
+  app.command('sky:'+weather);
+  assert.deepEqual(snapshot(),control,'Visual weather must not alter verified history')
+ }
+ assert.equal(app.nearest()?.type,'farm','Arrival should be next to a usable field marker');
+ assert.equal(app.level.crop().stage,'fallow');
+ app.apply('farm');
+ for(const want of ['sown','green','ripe','cut','sown']){
+  assert.equal(app.level.crop().stage,want);
+  const before=snapshot();app.openPacket(before);
+  assert.equal(app.level.crop().stage,want);
+  app.apply('wait',app.level.crop().days)
+ }
+ app.fork(0);
+ assert.equal(app.level.crop().stage,'fallow','Branch before sowing left a ghost crop');
+}
+immersion();
 // Test the real script loader in isolation. Fake only appending the <script>
 // tag, so no browser, network or real clock is needed to exercise retries.
 async function sceneRequests() {
@@ -248,5 +321,5 @@ async function sceneRequests() {
   await assert.rejects(stream.load('unknown'));
 }
 Promise.all([fileInputs(),sceneRequests()]).then(()=>{
-  console.log('PASS: 8 eras, all branch prefixes, century replay, 720 daily ticks, 384 maps, interior saves, harbor collisions, import validation and scene retries.');
+  console.log('PASS: 8 eras, camera sight lines, NPC motion, jump landings, all branch prefixes, century replay, 720 daily ticks, 384 maps, interior saves, harbor collisions, import validation and scene retries.');
 }).catch(e=>{console.error(e);process.exitCode=1;});

@@ -3,13 +3,13 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 const Stream=(()=>{
  const files={
-  surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
+  rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
   horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
-  rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
+  farm:'scenes/farm',rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
   crowd:'characters/crowd',people:'characters/humans',body:'characters/body',
   dialogue:'characters/dialogue',world:'scenes/world'
  };
- const base=['geometry','sky','surface','renderer','architecture','foliage','horizon','terrain','crowd','people','body','dialogue','world'];
+ const base=['geometry','sky','surface','lens','portraits','renderer','architecture','foliage','horizon','terrain','crowd','people','body','dialogue','world'];
  const pending=new Map(),ready=new Set(),retryAt=new Map();
  const loaded=name=>ready.has(name);
  function load(name){
@@ -27,6 +27,7 @@ const Stream=(()=>{
  }
  function nearby(x,z){
   const set=[];
+  if(hypot(x+16,z-42)<27)set.push('farm');
   if(x>13&&x<73&&abs(z)<39)set.push('harbor');
   const u=x-256*Math.round(x/256),v=z-256*Math.round(z/256);
   if(hypot(u-86,abs(v)-76)<88||u< -98&&abs(v)>20)set.push('forest');
@@ -44,7 +45,7 @@ const Stream=(()=>{
   await Promise.all(tasks.map(name=>load(name).then(()=>progress?.(++count/tasks.length,name))));
  }
  function initial(config,at){
-  return [...base,...(config.environment==='山林'?[]:['town']),...nearby(at.x,at.z)]
+  return [...base,...(config.environment==='山林'?[]:['town','market']),...nearby(at.x,at.z)]
  }
  return {loaded,load,initial,request,ensure,nearby}
 })();

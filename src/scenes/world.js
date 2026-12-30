@@ -2,7 +2,7 @@
 // Landscape cells regenerate from their own coordinates. A river crosses each valley.
 const jobs=['merchant','farmer','scholar','guard','weaver','healer','child','sailor','monk'];
 const titles=['商贩','农人','先生','卫士','织工','医者','孩童','船家','行者'];
-function world(R,s){
+function world(R,s,events=[]){
  const {era,environment,lat,lon}=s.config,seed=hash(s.config.seed,hash(Math.round(lat*1e5),Math.round(lon*1e5))), buildings=[],lamps=[],items=[],walls=[],folks=[],sites=[],cells=new Map();
  const sparse=environment==='山林',r=rng(seed),str=(t,k=0)=>R.mesh(t+k,g=>buildStructure(g,t,era,k+seed));
  function obj(mesh,x,z,rot=0,y=0,scale=1,radius=9){return {mesh,x,z,rot,scale,y,radius}}
@@ -92,15 +92,32 @@ function world(R,s){
   }
   return cells.get(id)
  }
+ // The trial plot starts fallow. The experiment awards seed grain
+ // immediately, then a display crop cycles with the simulation's calendar.
+ // Derive the field from history rather than adding non-replayable save data.
+ let lastPlanting=-1;
+ function crop(){
+  if(!s.counts.farm)return {stage:'fallow',label:'待垦',days:0,next:'下种'};
+  const since=(s.day-max(0,lastPlanting))%360;
+  if(since<40)return {stage:'sown',label:'出苗',days:40-since,next:'拔节'};
+  if(since<160)return {stage:'green',label:'拔节',days:160-since,next:'成熟'};
+  if(since<238)return {stage:'ripe',label:'成熟',days:238-since,next:'收割'};
+  return {stage:'cut',label:'收后',days:360-since,next:'来年新苗'}
+ }
  const birthplace=sparse?'山径':environment==='乡村'?'村口':'坊南';
- const stops=[[0,13,birthplace],[0,0,'长街'],[-15,36,'田垄'],[33,0,'渡口'],[53,0,'东郊'],[0,-30,'北道'],[-38,0,'西林']];
+ const stops=[[0,13,birthplace],[0,0,'长街'],[-15,42.9,'田垄'],[33,0,'渡口'],[53,0,'东郊'],[0,-30,'北道'],[-38,0,'西林']];
  if(!sparse){
   buildTown({add,site,items,obj,plain,era,environment});
  }else{
   add('house',-9,7,PI/2);add('stall',6,6,-PI/2);add('well',-3,16);site(-3,16,'山井',['rest','irrigate'])
  }
  for(let i of [-1,1]){items.push(obj({type:'boat',k:1},39,i*11,0,-.15));add('tree',32,i*6,0,4)}
- site(-15,36,'试验田',['farm','irrigate','plant']);site(35,0,'河埠',['sail','trade','work']);site(54,0,'河岸林地',['explore','plant']);
+ const trialActions=['farm','irrigate','plant','teach'];
+ site(-15,36,'试验田',trialActions,'farm');site(-13.44,40.61,'田头禾牌',trialActions,'farm');
+ for(const fz of [36,49]){
+  solid(-13.44,fz+4.61,.78,.20,1.27);solid(-12.57,fz+4.6,.82,.80,1.31)
+ }
+ site(35,0,'河埠',['sail','trade','work']);site(54,0,'河岸林地',['explore','plant']);
  function npc(i,x,z,job,walk=0){
   const f=rng(hash(s.config.seed,i+30)),pick=str=>str[floor(f()*str.length)];
   let name=pick('白王李崔赵韦张杜温苏韩林宋陈何严')+pick('青阿仲秋元长景行兰安云怀若灵')+pick('禾川书简远生娘玉山平宁七九石柳');
@@ -130,6 +147,11 @@ function world(R,s){
  const around=(x,z)=>getCell(Math.round(x/256),Math.round(z/256)).landmarks;
  const upgrades=[];
  function update(){
+  if(events.length&&s.counts.farm){
+   for(let n=events.length-1;n>=0;n--){
+    if(events[n][0]==='farm'){lastPlanting=events[n][2]+Sim.actions.farm.days;break}
+   }
+  }
   upgrades.length=0;
   if(s.irrigation)upgrades.push(obj(R.mesh('canal',g=>{g.box(0,.03,0,1.1,.09,26,'#549598');for(let a of [-1,1])g.box(a*.7,.09,0,.27,.22,26,'#796c52')}),-6.65,42));
   for(let j=0;j<min(s.counts.plant||0,18);j++)upgrades.push(obj(str('tree',j%6),-5-j*2.8,31,0,0,min(.96,.32+s.day/3600)));
@@ -156,12 +178,33 @@ function world(R,s){
  }
  function needs(x,z){
   const names=Stream.nearby(x,z);
+  if(hypot(x+16,z-42)<27&&!names.includes('farm'))names.push('farm');
   if(roomsAt(x,z).some(b=>hypot(b.x-x,b.z-z)<9.65))names.push('rooms');
   // Trigger from either side of a cell boundary.
   if(around(x,z).sites.some(f=>hypot(f.x-x,f.z-z)<88)&&!names.includes('forest'))names.push('forest');
   return names
  }
- let makeWild=null,portWalls;
+ let makeWild=null,portWalls,lastTime=0;
+ const furniture=new Map();
+ function houseContents(type){
+  if(!furniture.has(type))furniture.set(type,interiorWalls(type));
+  return furniture.get(type)
+ }
+ // A character keeps its own direction and speed. Interrupting a walk
+ // never accumulates distance that would be applied on the next frame.
+ function walk(f,dt,x,z,hour){
+  if(!f.walk||dt<=0||hour<=5||hour>=21||hypot(f.x-x,f.z-z)<2.6)return 0;
+  f.direction??=f.seed%2?1:-1;
+  f.stride??=0;
+  const pace=.78+(f.seed%37)*.012;
+  const dz=f.direction*pace*dt,next=f.z+dz;
+  if(abs(next-f.homeZ)>f.walk||hypot(x-f.x,z-next)<.72||
+     folks.some(other=>other!==f&&hypot(other.x-f.x,other.z-next)<.67)||collides(f.x,next,0)){
+   f.direction*=-1;return 0
+  }
+  f.z=next;f.stride=(f.stride+abs(dz)*5.93)%TAU;
+  return f.direction
+ }
  function visible(camera,t,hour,photo=null,expression=0){
   const {x,z}=camera,required=needs(x,z);
   for(const key of required)Stream.request(key);
@@ -173,6 +216,9 @@ function world(R,s){
    if(!type){out.push(o);continue}
    const mesh=type==='tree'?str(type,k):R.mesh('lod:town:'+type+k,g=>buildStructure(g,type,era,k+seed));
    out.push({...o,mesh})
+  }
+  if(!sparse&&hypot(x,z)<46&&Stream.loaded('market')){
+   out.push(obj(R.mesh('lod:market',g=>buildMarket(g,era,seed)),0,0,0,0,1,24))
   }
   if(Stream.loaded('rooms')){
    for(const b of roomsAt(x,z)){
@@ -206,24 +252,35 @@ function world(R,s){
   }
   for(let i=0;i<out.length;i++){
    const o=out[i],key=o.mesh.key;
+   if(key==='field'&&o.x===-16&&[36,49].includes(o.z)&&Stream.loaded('farm')&&hypot(o.x-x,o.z-z)<38){
+    const stage=o.z===36?crop().stage:s.day%360<100?'green':s.day%360<237?'ripe':'cut';
+    const irrigated=s.irrigation>0;
+    const mesh=R.mesh('lod:farm:'+stage+(irrigated?'wet':'dry'),g=>buildFarmDetail(g,era,seed,stage,irrigated));
+    out[i]={...o,mesh}
+   }
    if(key&&/^tree[0-5]$/.test(key)&&hypot(o.x-x,o.z-z)<26){
     const k=Number(key[4]);
     out[i]={...o,mesh:R.mesh('lod:foliage:'+k,g=>buildFoliage(g,era,k,seed))}
    }
   }
+  const dt=clamp(t-lastTime,0,.095);
+  if(!photo)lastTime=t;
   for(let f of folks){
-   const phase=t*.32+f.seed%70,walking=!photo&&f.walk&&hour>5&&hour<21&&hypot(f.x-x,f.z-z)>2.6;
-   if(walking){
-    const next=f.homeZ+f.walk*sin(phase);
-    if(!folks.some(other=>other!==f&&hypot(other.x-f.x,other.z-next)<.65)&&hypot(x-f.x,z-next)>.72&&!collides(f.x,next,0))f.z=next
-   }
    let d=hypot(x-f.x,z-f.z);if(d>65)continue;
-   f.rot=d<4?Math.atan2(x-f.x,z-f.z):walking?(cos(phase)>0?0:PI):f.x>0?-PI/2:PI/2;
-   let frame=walking&&d<24?floor((t*9+f.job)%8):-1;
+   const step=photo?0:walk(f,dt,x,z,hour),walking=step!==0;
+   d=hypot(x-f.x,z-f.z);
+   f.rot=walking?(step>0?0:PI):d<4||f===photo?Math.atan2(x-f.x,z-f.z):f.x>0?-PI/2:PI/2;
+   const frame=walking&&d<24?floor(f.stride*4/PI)%8:-1;
    const close=(d<5.8&&!walking)||f===photo;
    const gesture=f===photo?expression:0;
-   const m=close?R.mesh('actor:face:'+f.id+'_'+gesture,g=>buildHuman(g,jobs[f.job],era,f.seed,null,
-    {blink:gesture===3?1:gesture===4?.52:0,speak:gesture===1?.48:gesture===2?1:0})):
+   const high=close&&(d<1.83||f===photo);
+   const pose={blink:gesture===3?1:gesture===4?.52:0,speak:gesture===1?.48:gesture===2?1:0};
+   let m;
+   if(high){
+    if(R.portrait)m=R.portrait(f.id,jobs[f.job],era,f.seed,gesture,pose);
+    else if(Stream.request('portrait'))m=R.mesh('actor:portrait:'+f.id+'_'+gesture,g=>buildPortrait(g,jobs[f.job],era,f.seed,null,pose))
+   }
+   if(!m)m=close?R.mesh('actor:face:'+f.id+'_'+gesture,g=>buildHuman(g,jobs[f.job],era,f.seed,null,pose)):
     R.mesh('actor:'+f.job+'_'+f.id+'_'+frame,g=>buildPerson(g,jobs[f.job],era,f.seed,frame<0?null:frame*PI/4));
    out.push({...obj(m,f.x,f.z,f.rot,0,1,2),person:true,portrait:f===photo})
   }
@@ -233,7 +290,12 @@ function world(R,s){
    out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*.84:0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))
   }
   out.lights=lights.sort((a,b)=>hypot(x-a[0],z-a[2])-hypot(x-b[0],z-b[2])).slice(0,6);
-  out.inside=!!room;
+  out.inside=!!room;out.speaker=photo?.id;
+  out.sheltered=!!room||!sparse&&environment!=='乡村'&&abs(x)<8.1&&abs(abs(z)-27)<3.1||
+   around(x,z).sites.some(f=>f.name==='山道驿亭'&&abs(f.x-x)<3.16&&abs(f.z-z)<3.1);
+  out.wood=out.inside||x>35.4&&x<49.7&&abs(z)<3.42||Stream.loaded('harbor')&&harborDeck(x,z);
+  out.zone=out.inside?'home':abs(x-42.5)<13?'river':abs(x+16)<14&&abs(z-42)<16?'field':
+   !sparse&&abs(x)<34&&abs(z)<31?'market':'woods';
   return out
  }
  function collides(x,z,y){
@@ -241,11 +303,15 @@ function world(R,s){
   for(const house of roomsAt(x,z)){
    if(hypot(house.x-x,house.z-z)>6)continue;
    const [u,v]=local(house,x,z);
-   if(!Stream.request('rooms')){
+   if(!Stream.loaded('rooms')){
     if(abs(u)<3.88&&abs(v)<2.99)return true
-   }else for(const w of interiorWalls(house.type))if(abs(u-w.x)<w.w+.27&&abs(v-w.z)<w.d+.27&&y<w.h)return true
+   }else for(const w of houseContents(house.type))if(abs(u-w.x)<w.w+.27&&abs(v-w.z)<w.d+.27&&y<w.h)return true
   }
   if(Stream.loaded('harbor')&&hypot(x-42,z)<47)for(const w of (portWalls??=harborWalls()))if(abs(x-w.x)<w.w+.27&&abs(z-w.z)<w.d+.27&&y<w.h)return true;
+  if(abs(x-39)<1.83&&abs(abs(z)-11)<4.24&&y<1.96){
+   const dz=abs(abs(z)-11),width=1.48-max(0,dz-2.28)*.664;
+   if(abs(x-39)<width+.23)return true
+  }
   if(a>35.5&&a<49.5&&abs(abs(b)-3.3)<.34&&y<1.3)return true;
   for(let wall of around(x,z).walls)if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
   if(upgrades.some(o=>o.radius===9&&o.z===31&&hypot(o.x-x,o.z-z)<.33*o.scale+.2))return true;
@@ -256,6 +322,57 @@ function world(R,s){
   for(let o of getCell(Math.round(x/256),Math.round(z/256)))if(!o.flat&&o.radius===9&&hypot(x-o.x,z-o.z)<.5)return true;
   return false
  }
+ // Ground support for jumpable objects. High obstacles stay solid even
+ // when the player stands on a raised support.
+ function floorAt(x,z,ceiling=1.28){
+  let support=0;
+  const scan=(w,u,v)=>{
+   if(w.h<=ceiling&&w.h>support&&abs(u-w.x)<w.w+.27&&abs(v-w.z)<w.d+.27)support=w.h
+  };
+  if(abs(x)<=128&&abs(z)<=128)for(const w of walls)scan(w,x,z);
+  for(const w of around(x,z).walls)scan(w,x,z);
+  if(Stream.loaded('harbor')&&hypot(x-42,z)<47)for(const w of (portWalls??=harborWalls()))scan(w,x,z);
+  if(Stream.loaded('rooms'))for(const b of roomsAt(x,z)){
+   if(hypot(b.x-x,b.z-z)>6)continue;
+   const [u,v]=local(b,x,z);
+   for(const w of houseContents(b.type))scan(w,u,v)
+  }
+  return support
+ }
+ // Segment versus a rectangular wall. Ignore the target's own footprint
+ // for sites such as a well whose interaction point is inside its stone rim.
+ function canSee(a,b){
+  const src=roomAt(a.x,a.z),dest=roomAt(b.x,b.z);
+  if(src?.x!==dest?.x||src?.z!==dest?.z)return false;
+  const dx=b.x-a.x,dz=b.z-a.z;
+  const crosses=(w)=>{
+   if(w.h<1.22||abs(a.x-w.x)>w.w+4.35||abs(a.z-w.z)>w.d+4.35)return false;
+   if(!b.kind&&abs(b.x-w.x)<=w.w+.02&&abs(b.z-w.z)<=w.d+.02)return false;
+   let lo=0,hi=1;
+   for(const [start,step,c,r] of [[a.x,dx,w.x,w.w],[a.z,dz,w.z,w.d]]){
+    if(abs(step)<1e-7){if(abs(start-c)>r)return false;continue}
+    const t=(c-r-start)/step,u=(c+r-start)/step;
+    lo=max(lo,min(t,u));hi=min(hi,max(t,u));if(lo>hi)return false
+   }
+   return hi>.005&&lo<.995
+  };
+  if(walls.some(crosses)||around(a.x,a.z).walls.some(crosses))return false;
+  if(Stream.loaded('harbor')&&hypot(a.x-42,a.z)<46&&(portWalls??=harborWalls()).some(crosses))return false;
+  return true
+ }
+ // The collision boxes already include the capsule radius. Sample the
+ // remaining reach from the centre of each wrist to keep hands in the room.
+ function armFold(camera){
+  const {x,z,yaw,feet}=camera,c=cos(yaw),d=sin(yaw);
+  let amount=0;
+  for(const side of [-.178,.178])for(const reach of [.37,.25,.13,.015]){
+   const u=x+side*c+reach*d,v=z+side*d-reach*c;
+   if(collides(u,v,feet+1.08)||folks.some(f=>hypot(f.x-u,f.z-v)<.29)){
+    amount=max(amount,min(.305,.405-reach))
+   }
+  }
+  return amount
+ }
  function river(x,z){if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt}
+ return {items,folks,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
 }

@@ -5,18 +5,26 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const html=read('index.html'),game=read('src/game.js');
 for(const [,cmd] of html.matchAll(/data-do="(\w+)/g))assert(game.includes("case '"+cmd+"':")||cmd==='sound',cmd);
-const sources=['core/math','core/simulation','ui/cover','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/renderer',
-  'characters/body','characters/crowd','characters/humans','characters/dialogue',
-  'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town',
-  'scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];
+const sources=['core/math','core/simulation','ui/cover','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/optics','graphics/rain','graphics/portraits','graphics/renderer',
+  'characters/body','characters/crowd','characters/humans','characters/portrait','characters/dialogue',
+  'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market',
+  'scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];
+const modules=fs.readdirSync(path.join(root,'src'),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()
+ ?fs.readdirSync(path.join(root,'src',entry.name)).filter(file=>file.endsWith('.js')).map(file=>entry.name+'/'+file.slice(0,-3))
+ :entry.name==='game.js'?['game']:[]);
+assert.deepEqual(modules.sort(),[...sources,'characters/portrait-worker','core/stream','game'].sort(),'All runtime modules must be covered by the dependency scan');
 const code=sources.map(s=>read('src/'+s+'.js')).join('\n');
-assert(!/(https?:\/\/|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\()/i.test((html+code+game+read('src/core/stream.js')+read('src/ui/theme.css')).replaceAll('http://www.w3.org/2000/svg','')));
-const {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody}=Function(code+`
+assert(!/(https?:\/\/|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\()/i.test((html+code+game+read('src/characters/portrait-worker.js')+read('src/core/stream.js')+read('src/ui/theme.css')).replaceAll('http://www.w3.org/2000/svg','')));
+const {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody,buildPortrait}=Function(code+`
  const sceneSet=new Set(),Stream={loaded:key=>sceneSet.has(key),request:key=>sceneSet.has(key),nearby:()=>[]};
- return {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody}
+ return {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody,buildPortrait}
 `)();
 const validate=(g,key)=>{
  assert(g.data.length&&g.data.length%27===0&&g.data.every(Number.isFinite),key);
+ if(g.types){
+  assert.equal(g.types.length,g.data.length/9,key+' incomplete material data');
+  assert(g.types.every(i=>Number.isInteger(i)&&i>=0&&i<=6),key+' invalid material')
+ }
  for(let i=0;i<g.data.length;i+=9)assert(g.data[i+6]>=0&&g.data[i+6]<=1&&g.data[i+7]>=0&&g.data[i+7]<=1&&g.data[i+8]>=0&&g.data[i+8]<=1,key+' invalid color');
 };
 let instances=0,total=0,peak=0;
@@ -34,12 +42,14 @@ for(const era of ['tang','qin','han','song','ming','shang','myth','custom']){
  assert(!first.some(({mesh})=>/^lod:(room|harbor|wild)/.test(mesh.key)));
  assert(first.some(o=>o.person&&o.mesh.key.startsWith('actor:face:p0')));
  assert(!level.collides(0,13.5,0));
- for(const key of ['rooms','harbor','forest'])sceneSet.add(key);
+ for(const key of ['rooms','harbor','forest','market','portrait','farm'])sceneSet.add(key);
  for(const [i,[x,initialZ,name]] of level.stops.entries()){
   const z=initialZ+(i===7?3.6:i===8?-3.65:0);
   assert(!level.collides(x,z,0),'occluded '+name);
   const list=level.visible({x,z},1,11);
   const found=prefix=>list.some(o=>o.mesh.key.startsWith(prefix));
+  if(i===0)assert.equal(found('lod:market'),era!=='myth');
+  if(i===2)assert(found('lod:farm:fallow'));
   if(i===3){assert(found('lod:harbor'));assert(list.lights.length>=2);assert.equal(found('lod:wheel'),!['shang','qin','han'].includes(era))}
   if(i===7||i===8)assert(found('lod:wild:'));
   if(i>=9){assert(list.inside);assert(found('lod:room:'));assert(list.lights.length)}
@@ -48,9 +58,18 @@ for(const era of ['tang','qin','han','song','ming','shang','myth','custom']){
    instances++;
   }
  }
+ for(const irrigation of [0,18]){
+  for(const [days,stage] of [[0,'sown'],[40,'green'],[160,'ripe'],[238,'cut']]){
+   const a=Sim.create(s.config),events=[['farm','',0,[-15,40.8],0,9]];
+   Sim.act(a,'farm');a.irrigation=irrigation;Sim.advance(a,days);
+   const change=world(R,a,events),expected='lod:farm:'+stage+(irrigation?'wet':'dry');
+   assert.equal(change.crop().stage,stage);
+   assert(change.visible({x:-15,z:40.8},0,11).some(o=>o.mesh.key===expected),expected)
+  }
+ }
  for(let i=0;i<5;i++){
   const list=level.visible({x:0,z:13.5},i*.5,19,level.folks[0],i);
-  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:face:p0_'+i));
+  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:portrait:p0_'+i));
  }
  // Simulate release of transient vertex buffers. Returning must rebuild the
  // visible set from seeds, never reuse an already disposed reference.
@@ -66,7 +85,10 @@ for(const era of ['tang','qin','han','song','ming','shang','myth','custom']){
  for(const job of ['merchant','farmer','scholar','guard','weaver','healer','child','sailor','monk']){
   const actor=new Geometry(1);
   buildHuman(actor,job,era,1932,null,{speak:.65,blink:.53});validate(actor,job);
-  peak=Math.max(peak,actor.data.length/27)
+  const portrait=new Geometry(1);
+  buildPortrait(portrait,job,era,1932,null,{speak:.65,blink:.53});validate(portrait,'portrait '+job);
+  assert([1,3,4].every(id=>portrait.types.includes(id)),'Missing skin, eyes or lips');
+  peak=Math.max(peak,portrait.data.length/27)
  }
 }
 for(let h=0;h<24;h+=.1){

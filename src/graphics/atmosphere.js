@@ -13,6 +13,8 @@ const atmosphereGLSL=`
 uniform vec3 sun;
 uniform vec4 weather; // day fraction, low sun warmth, altitude, interior
 uniform float skyTime;
+uniform vec2 moisture; // wetness, atmospheric extinction
+
 float hash2(vec2 p){
   vec3 b=fract(p.xyx*vec3(.1031,.1030,.0973));
   b+=dot(b,b.yzx+33.33);
@@ -24,7 +26,9 @@ float field(vec2 uv){
 }
 vec3 horizon(){
  vec3 c=mix(vec3(.092,.144,.226),vec3(.96,.901,.776),weather.x);
- return mix(c,vec3(1.,.58,.315),weather.y*.74*weather.x);
+ c=mix(c,vec3(1.,.58,.315),weather.y*.74*weather.x);
+ vec3 humid=mix(vec3(.125,.191,.26),vec3(.767,.805,.804),weather.x);
+ return mix(c,humid,moisture.y*.93);
 }
 vec3 air(vec3 ray){
  float t=clamp(ray.y,0.,1.),y=pow(min(1.,t*1.61),.63);
@@ -53,5 +57,7 @@ void main(){
  col+=step(.9975,st)*(1.-smoothstep(.1,.47,pt))*smoothstep(.02,.29,t)*(1.-weather.x);
  col+=mix(vec3(.71,.84,1.),vec3(1.,.87,.53),weather.x)*smoothstep(.99946,.99958,s)*smoothstep(-.08,.04,abs(weather.z));
  col=mix(col,cloud*(.93-.19*c+.15*border),layer*.79);
+ vec3 overcast=mix(horizon(),cloud*.805,smoothstep(.0,.45,t))*(.85+.19*c);
+ col=mix(col,overcast,min(.96,.75*moisture.x+.63*moisture.y));
  frag=vec4(col,1.);
 }`;
