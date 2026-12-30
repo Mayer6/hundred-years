@@ -86,7 +86,7 @@ function renderer(canvas){
   }
   const m={vao,b,mat,key,seen:tick,count:vertices.length/9};cache.set(key,m);return m
  }
- let tick=0,lastShadow=-1,lastCount=0,center=[0,0,0],direction=[0,1,1];
+ let tick=0,lastLens=-1,lastShadow=-1,lastCount=0,center=[0,0,0],direction=[0,1,1];
  const portraits=portraitPool(upload,key=>{
   const m=cache.get(key);
   if(m)m.seen=tick;
@@ -151,7 +151,13 @@ function renderer(canvas){
    rain??=makeRain(gl,program);
    rain.draw(camera,right,front,up,w/h,focal,time,daylight,objects.rain)
   }else if(!objects.rain&&rain){rain.release();rain=null}
-  if(post)lens.end(camera.focusAt||0,daylight,quality);
+  if(post){
+   lens.end(camera.focusAt||0,daylight,quality);lastLens=tick
+  }else if(lastLens>=0&&(quality<1||tick-lastLens>=120)){
+   // Drop the full-resolution MSAA and depth targets after a short grace
+   // period. Retain shader programs so the next portrait can restart.
+   lens.release();lastLens=-1
+  }
   // Only dynamic, unreferenced meshes may expire. Cell and town base meshes
   // are held by the current world and freed together on quit / reload.
   if(tick%24===0)for(let [key,m] of cache){
@@ -159,5 +165,5 @@ function renderer(canvas){
     if(tick-m.seen>(key.startsWith('actor:portrait:')?35:90)&&/^(lod:|actor:|avatar:)/.test(key)){dispose(m);cache.delete(key)}
   }
  }
- return {mesh,portrait:portraits.request,render,clear(){portraits.release();lens?.release();rain?.release();rain=null;for(let m of cache.values())dispose(m);cache.clear();lastShadow=-1;tick=0}}
+ return {mesh,portrait:portraits.request,render,clear(){portraits.release();lens?.release();rain?.release();rain=null;for(let m of cache.values())dispose(m);cache.clear();lastShadow=lastLens=-1;tick=0}}
 }

@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const html=read('index.html'),game=read('src/game.js');
 for(const [,cmd] of html.matchAll(/data-do="(\w+)/g))assert(game.includes("case '"+cmd+"':")||cmd==='sound',cmd);
-const sources=['core/math','core/simulation','ui/cover','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/optics','graphics/rain','graphics/portraits','graphics/renderer',
+const sources=['core/math','core/simulation','ui/cover','ui/journeys','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/optics','graphics/rain','graphics/portraits','graphics/renderer',
   'characters/body','characters/crowd','characters/humans','characters/portrait','characters/dialogue',
   'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market',
   'scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];

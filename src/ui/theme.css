@@ -201,3 +201,32 @@ h1{font-size:12.6vh;margin:0 0 1.6vh}#summary{margin:4px 0 9px}#starting{font-si
  #hud.looking #vision{top:134px;right:12px;left:auto;bottom:auto}
 }
 
+
+/* Optional sample routes share the same visual language as the journal. */
+.routes{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:16px 0 2px}
+.tourCard{display:flex;align-items:center;gap:13px;padding:15px 13px;text-align:left;border:1px solid #c9bda2;border-radius:7px;background:#fffaf0}
+.tourCard:first-child{grid-column:span 2;background:linear-gradient(112deg,#163d35,#295747);color:#fff5da;border-color:#193f36}
+.tourCard b{font:600 19px var(--serif);letter-spacing:.06em}
+.tourCard .note{display:block;margin-top:4px;line-height:1.55}
+.tourCard small{display:inline-block;margin-left:9px;font-size:12px;color:#977044}
+.tourCard svg{margin-left:auto;width:17px}
+.tourCard:hover{background:#ece1c7;border-color:#ba7340;color:#813823}
+.tourCard:first-child:hover{background:#285546;color:#fff5da}
+.tourCard:first-child .note{color:#f2e9cd}
+.tourCard:first-child :is(small,.tourN){color:#eec786}
+.tourN{font:italic 23px Georgia,serif;color:#9c5635}
+.ledger{margin-top:16px}
+.ledger>div{display:grid;grid-template-columns:1fr 1.1fr 1.1fr;border-bottom:1px solid var(--rule);padding:11px 3px;font-size:15px;font-variant-numeric:tabular-nums}
+.ledger>div>:nth-child(n+2){text-align:right}
+.ledger>div>:nth-child(2){color:#14705e}
+@media(max-width:720px){
+ .routes{grid-template-columns:1fr;gap:8px}
+ .tourCard:first-child{grid-column:auto}
+ .tourCard{padding:10px 12px}
+ .tourCard b{font-size:17px}
+ .ledger>div{font-size:13px}
+ #saves{gap:6px}
+ #saves .txt{padding:0 6px;gap:4px;font-size:13px}
+}
+@media(max-width:385px){#saves .txt{padding:0 4px;font-size:12px;gap:3px}#saves .txt svg{width:15px}}
+

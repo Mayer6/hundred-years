@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const loaded = ['core/math','core/simulation','ui/cover','characters/dialogue',
+const loaded = ['core/math','core/simulation','ui/cover','ui/journeys','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');
 // Dynamic scripts have already been evaluated in this test. The GPU, cover
@@ -37,7 +37,7 @@ const window = {addEventListener:(k,h)=>handlers[k]=h};
 const storage={getItem:key=>saves.get(key)||null,setItem:(key,v)=>saves.set(key,v)};
 const app = Function('document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
-  return {Sim,nearest,portraitCamera,move,verify,rebuild,command,apply,save,read,write,packet,openPacket,fork,rank,encounter,checkChoice,
+  return {Sim,sampleJourneys,get demo(){return demo},nearest,portraitCamera,move,verify,rebuild,command,apply,save,read,write,packet,openPacket,fork,rank,encounter,checkChoice,
     get state(){return state}, get level(){return level},get cam(){return cam}, get hour(){return hour},
     get goal(){return goal},get speed(){return speed},get ops(){return ops}, get modal(){return modal},
     get custom(){return custom},get eras(){return eras},
@@ -284,6 +284,28 @@ function immersion(){
  assert.equal(app.level.crop().stage,'fallow','Branch before sowing left a ghost crop');
 }
 immersion();
+// Built-in previews never overwrite the regular auto save, branch backup or scores.
+function demoIsolation(){
+ app.enter(c);app.apply('observe');app.apply('work');app.save('fork');
+ const beforeAuto=clone(app.read('auto')),beforeFork=clone(app.read('fork')),beforeRank=clone(app.read('rank'));
+ app.command('tours');app.command('compareTours');
+ assert.equal(app.modal,'compareTours');
+ for(const [i,p] of app.sampleJourneys().entries()){
+  const onDisk=JSON.parse(fs.readFileSync(path.resolve(root,'..','examples',p.name+'.json'),'utf8'));
+  assert.deepEqual(p,onDisk,'Bundled scenario does not match its exported JSON');
+  app.command('tour:'+i);assert(app.demo);assert.deepEqual(app.state,app.verify(p));
+  if(i===1)assert.equal(app.hour,22);
+  if(i===4)assert.equal(app.level.crop().stage,'ripe');
+  if(i===5){app.fork(4);assert(app.demo);assert.equal(app.level.crop().stage,'fallow')}
+  app.command('home');assert(!app.demo);
+  assert.deepEqual(app.read('auto'),beforeAuto);
+  assert.deepEqual(app.read('fork'),beforeFork);
+  assert.deepEqual(app.read('rank'),beforeRank)
+ }
+ app.command('tour:1');app.save('three');app.openPacket(app.read('three'));assert(!app.demo);
+ app.command('home')
+}
+demoIsolation();
 // Test the real script loader in isolation. Fake only appending the <script>
 // tag, so no browser, network or real clock is needed to exercise retries.
 async function sceneRequests() {

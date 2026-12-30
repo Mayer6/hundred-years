@@ -3,7 +3,7 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 const Stream=(()=>{
  const files={
-  rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
+  journeys:'ui/journeys',rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
   horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
   farm:'scenes/farm',rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
   crowd:'characters/crowd',people:'characters/humans',body:'characters/body',

@@ -1,0 +1,74 @@
+{
+  "version": "hy-1",
+  "name": "02-夜渡",
+  "config": {
+    "era": "tang",
+    "year": 618,
+    "lat": 34.26,
+    "lon": 108.94,
+    "place": "长安里坊",
+    "mode": "soul",
+    "role": "artisan",
+    "memory": false,
+    "system": "通晓乡音、礼仪解释、选种与水利知识",
+    "environment": "都城",
+    "seed": 618729,
+    "weights": [
+      30,
+      20,
+      15,
+      15,
+      10,
+      5,
+      3,
+      2,
+      0
+    ]
+  },
+  "events": [
+    [
+      "learn",
+      "p0",
+      0,
+      [
+        0,
+        13.5
+      ],
+      0,
+      9
+    ],
+    [
+      "talk",
+      "p0",
+      2,
+      [
+        0,
+        13.5
+      ],
+      0,
+      9
+    ],
+    [
+      "observe",
+      "",
+      3,
+      [
+        0,
+        13.5
+      ],
+      0,
+      9
+    ]
+  ],
+  "clock": 22,
+  "camera": [
+    33,
+    0,
+    1.5707963267948966,
+    -0.055
+  ],
+  "goal": "grow",
+  "speed": 0,
+  "digest": "daa1a3c5",
+  "check": "0fde795e"
+}
