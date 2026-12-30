@@ -1,0 +1,50 @@
+'use strict';
+// Classic scripts keep file:// support. Each URL has at most one request in flight.
+// Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
+const Stream=(()=>{
+ const files={
+  surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
+  horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
+  rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
+  crowd:'characters/crowd',people:'characters/humans',body:'characters/body',
+  dialogue:'characters/dialogue',world:'scenes/world'
+ };
+ const base=['geometry','sky','surface','renderer','architecture','foliage','horizon','terrain','crowd','people','body','dialogue','world'];
+ const pending=new Map(),ready=new Set(),retryAt=new Map();
+ const loaded=name=>ready.has(name);
+ function load(name){
+  if(!Object.hasOwn(files,name))return Promise.reject(Error('未知场景'));
+  if(ready.has(name))return Promise.resolve(name);
+  if(pending.has(name))return pending.get(name);
+  const task=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.async=false;script.src='src/'+files[name]+'.js';
+    script.onload=()=>{pending.delete(name);ready.add(name);retryAt.delete(name);resolve(name)};
+    script.onerror=()=>{pending.delete(name);script.remove();retryAt.set(name,performance.now()+8000);reject(Error(script.getAttribute('src')))};
+    document.head.append(script)
+  });
+  pending.set(name,task);return task
+ }
+ function nearby(x,z){
+  const set=[];
+  if(x>13&&x<73&&abs(z)<39)set.push('harbor');
+  const u=x-256*Math.round(x/256),v=z-256*Math.round(z/256);
+  if(hypot(u-86,abs(v)-76)<88||u< -98&&abs(v)>20)set.push('forest');
+  return set
+ }
+ function request(name){
+  if(loaded(name))return true;
+  if(!pending.has(name)&&(retryAt.get(name)||0)<performance.now()){
+   load(name).catch(err=>toast('场景未能载入 · '+err.message+'　稍后会自动重试。'))
+  }
+  return false
+ }
+ async function ensure(names,progress){
+  const tasks=[...new Set(names)];let count=0;
+  await Promise.all(tasks.map(name=>load(name).then(()=>progress?.(++count/tasks.length,name))));
+ }
+ function initial(config,at){
+  return [...base,...(config.environment==='山林'?[]:['town']),...nearby(at.x,at.z)]
+ }
+ return {loaded,load,initial,request,ensure,nearby}
+})();

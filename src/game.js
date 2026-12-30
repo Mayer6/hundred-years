@@ -1,0 +1,696 @@
+'use strict';
+const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2}),dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+const paths={
+ arrow:'M3 12h18m-7-7 7 7-7 7',help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2.2m0 3h.01',settings:'M3 6h9m4 0h5M3 12h3m4 0h11M3 18h11m4 0h3M12 4v4m-6 2v4m8 2v4',
+ book:'M12 6Q7 3 2 5v14q6-2 10 1 4-3 10-1V5q-5-2-10 1v14',award:'M19 9a7 7 0 1 0-14 0 7 7 0 0 0 14 0M8 15 6 22l6-3 6 3-2-7m-7-6 2 2 4-4',pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ hand:'m3 12 7-7 3 2 5-4 3 3-5 5 2 3-7 7-8-9M6 10l8 8',map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17',save:'M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8',time:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 5v7l5 3',close:'M5 5l14 14M5 19 19 5',menu:'M3 6h18M3 12h18M3 18h18',jump:'M5 11l7-7 7 7M12 4v16',
+ muted:'M2 9h4l6-5v16l-6-5H2zM16 9l6 6m0-6-6 6',sound:'M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8M19 5q6 7 0 14',
+ life:'M12 21 3 12C-2 5 7-1 12 6c5-7 14-1 9 6z',cash:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9h6v6H9z',food:'M2 11h20q-1 8-10 8T2 11M8 21h8M7 8q-2-2 0-5m5 5q-2-2 0-6m5 6q-2-2 0-5',people:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20q0-6 8-6t8 6M17 5q5 3 1 6m1 3q3 1 3 5',play:'M6 3 21 12 6 21z',pause:'M8 5v14M16 5v14'};
+const icon=(id)=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[id]+'"/></svg>';
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon));
+const eras={
+ shang:['商末',-1050,'关中原野','渭水苍茫，聚落初成','乡村'],
+ qin:['秦初',-220,'咸阳近郊','车同轨，书同文','乡村'],
+ han:['东汉末',184,'关中长安','烽烟起，故人散','都城'],
+ tang:['唐初',618,'长安里坊','春风又过长安城','都城'],
+ song:['北宋末',1120,'京兆府','市声如潮，帆影入画','都城'],
+ ming:['明初',1368,'关中府城','城郭新开，百业待兴','都城'],
+ myth:['西游',618,'流沙河畔','云开万里，山海有灵','山林'],
+ custom:['自定',1200,'无名聚落','此去无前例，落笔即山河','乡村']
+};
+const roles={random:'随机 · 身份隐藏',wild:'原始人',poor:'佃农',artisan:'匠人',merchant:'行商',official:'地方官',ruler:'君主'};
+const dateY=y=>y<0?'前 '+(-y)+' 年':y+' 年', numSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0],
+ defaultW=Object.values(Sim.weights).map(x=>Math.round(x*100)), validW=w=>Array.isArray(w)&&w.length===9&&w.every(x=>Number.isInteger(x)&&x>=0&&x<=100)&&w.reduce((a,b)=>a+b,0)===100;
+let custom={era:'tang',year:618,lat:34.26,lon:108.94,place:'长安里坊',mode:'soul',role:'random',memory:false,system:'翻译乡音、解释语境与礼仪',environment:'都城',seed:numSeed(),weights:defaultW};
+const key='hundred-years/v1/',read=(k,f=null)=>{try{return JSON.parse(localStorage.getItem(key+k))??f}catch{return f}};
+let sound=read('sound',false),audio=null,tipTime=0,storageWarn=false;
+function write(k,v){try{localStorage.setItem(key+k,JSON.stringify(v));return true}catch{storageWarn=true;return false}}
+function toast(str,ms=3400){$('toast').textContent=str;$('toast').hidden=false;clearTimeout(tipTime);tipTime=setTimeout(()=>$('toast').hidden=true,ms)}
+function clickSound(high=false){
+ if(!sound)return;
+ try{audio??=new AudioContext();if(audio.state==='suspended')audio.resume();
+ const osc=audio.createOscillator(),amp=audio.createGain(),t=audio.currentTime;
+ osc.type='sine';osc.frequency.setValueAtTime(high?760:365,t);osc.frequency.exponentialRampToValueAtTime(high?609:145,t+.14);
+ amp.gain.setValueAtTime(.00001,t);amp.gain.exponentialRampToValueAtTime(.068,t+.009);amp.gain.exponentialRampToValueAtTime(.00001,t+.38);
+ osc.connect(amp).connect(audio.destination);osc.start();osc.stop(t+.4)
+ }catch{sound=false}
+}
+function soundIcon(){document.querySelectorAll('.sound').forEach(el=>{el.innerHTML=icon(sound?'sound':'muted');el.title=sound?'关闭音效':'开启音效';el.setAttribute('aria-label',el.title);el.dataset.do='sound'})}
+const btn=(doit,text,cls='outline',off=false)=>'<button class="'+cls+'" data-do="'+doit+'" '+(off?'disabled':'')+'>'+text+'</button>',
+ chip=(cmd,text,active=false)=>btn(cmd,text,'chip'+(active?' active':'')),opt=(dict,val)=>Object.entries(dict).map(([id,name])=>'<option value="'+id+'" '+(val===id?'selected':'')+'>'+name+'</option>').join(''),
+ block=t=>'<div class="block">'+t+'</div>',note=t=>'<p class="note">'+t+'</p>';
+let state=null,level=null,gpu=null,cam,ops=[],speed=1,hour=9,modal='',focus=null,goal='grow',title='',keys={},stickX=0,stickY=0,nav=null,previousFocus,elapsed=0;
+let busy=false,conversation=null,portraitTime=0,glance=false,lantern=false,inspect=0,zoom=0,gait=0,hiddenUI=false;
+let detail=[.67,1,1.24].includes(read('quality'))?read('quality'):1;
+function framing(person=null){
+ if(person!==conversation)portraitTime=0;
+ conversation=person;$('veil').classList.toggle('conversation',!!person);
+ $('hud').classList.toggle('immersive',!!person||hiddenUI)
+}
+function resetView(){
+ hiddenUI=glance=lantern=false;inspect=zoom=gait=0;framing();viewButtons()
+}
+function viewButtons(){
+ $('hud').classList.toggle('looking',glance);
+ for(const [key,on,a,b,hint] of [['glance',glance,'低头','抬头','V'],['lantern',lantern,'点灯','熄灯','L']]){
+  $(key).innerHTML=(on?b:a)+'<kbd>'+hint+'</kbd>';$(key).setAttribute('aria-pressed',String(on))
+ }
+}
+function popup(tag,kicker,heading,html,footer='',wide=false){
+ if(!modal)previousFocus=document.activeElement;
+ release();framing();$('toast').hidden=true;modal=tag;
+ $('veil').hidden=false;$('panel').classList.toggle('wide',wide);
+ $('kicker').textContent=kicker;$('heading').textContent=heading;
+ $('content').innerHTML=html+'<p id="err" role="alert"></p>';$('content').scrollTop=0;$('pBottom').innerHTML=footer;
+ $('dismiss').focus({preventScroll:true})
+}
+function closePanel(){framing();modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
+function release(){drag=null;keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
+function home(){
+ if(state)save('auto');
+ resetView();state=null;level=null;gpu?.clear();speed=1;closePanel();$('hud').hidden=$('view').hidden=true;$('front').hidden=false;
+ custom.seed=numSeed();front()
+}
+function front(){
+ const c=custom;
+ $('starting').innerHTML=icon('pin')+eras[c.era][0]+' · '+esc(c.place.length>9?c.place.slice(0,8)+'…':c.place)+'<small>'+dateY(c.year)+'</small>';
+ $('summary').textContent=(c.mode==='body'?'身穿':c.memory?'魂穿 · 继承记忆':'魂穿 · 零记忆')+'　/　'+(c.role==='random'?'随机身份':roles[c.role])+'　/　'+(Sim.preview(c.system).join('、')||'无')+'系统';
+ $('verse').textContent=eras[c.era][3];
+ $('rail').innerHTML=Object.entries(eras).map(([id,[name,y]])=>'<button class="era" data-do="era:'+id+'" aria-pressed="'+(c.era===id)+'"><b>'+name+'</b><small>'+(id==='custom'?'时空坐标':id==='myth'?'神话世界':dateY(y))+'</small></button>').join('');
+ $('bookText').textContent=read('auto')?'继续行旅':'行旅存档';paint($('art'),c.era)
+}
+function choose(id){
+ let [,year,place,,environment]=eras[id];custom={...custom,era:id,year,place,environment,lat:34.26,lon:108.94};front();
+ if(id==='custom')setup()
+}
+function setup(){
+ const c=custom;
+ popup('setup','时空坐标  /  开局规则','自定开局',`
+ <div class="formgrid">
+ <label>时代模板<select id="era">${opt(Object.fromEntries(Object.keys(eras).map(id=>[id,eras[id][0]])),c.era)}</select></label>
+ <label>年份 · 公元前填负数<input type="number" id="year" value="${c.year}" step="1"></label>
+ <label>地点名称<input id="place" maxlength="20" value="${esc(c.place)}"></label>
+ <label>环境<select id="env">${opt({都城:'都城 · 街市',乡村:'乡村 · 集镇',山林:'山林 · 荒野'},c.environment)}</select></label>
+ <label>纬度（北为正）<input id="lat" type="number" step="any" value="${c.lat}"></label>
+ <label>经度（东为正）<input id="lon" type="number" step="any" value="${c.lon}"></label>
+ </div><p class="note" style="margin-top:7px">经纬度与种子共同决定地貌细节。采用架空聚落，无卫星数据。</p>
+ <h3>穿越者</h3><div class="formgrid">
+ <label>穿越方式<select id="mode">${opt({soul:'魂穿 · 附身本地人',body:'身穿 · 本体入世'},c.mode)}</select></label>
+ <label>身份<select id="role">${opt(roles,c.role)}</select></label>
+ <label>宿主记忆<select id="memory">${opt({'0':'从零开始','1':'继承记忆'},c.memory?'1':'0')}</select></label>
+ <label>世界种子 <button class="warn" data-do="dice" type="button">换一个</button><input id="seed" type="number" value="${c.seed}"></label>
+ </div>
+ <h3>随身系统</h3><div class="row wrap">${['不带系统','语言礼仪','农业水利','医疗救护','工艺技术','航海贸易','政治外交'].map((label,i)=>chip('ability:'+i,label)).join('')}</div>
+ <textarea rows="2" maxlength="180" id="system" aria-label="系统能力描述" placeholder="留空不带系统，或用一句话组合能力">${esc(c.system)}</textarea>
+ <div id="preview" class="block"></div>
+ ${note('离线关键词匹配，可组合八类能力。使用能力会积累经验，越多辅助，评分倍率越低。')}
+ <details class="det"><summary>百年评分权重 · 总和需为 100%</summary>
+ <div id="weights">${Object.keys(Sim.weights).map((t,i)=>'<label>'+t+' %<input type="number" value="'+c.weights[i]+'"></label>').join('')}</div>${chip('resetW','恢复默认')}</details>
+ `,btn('close','取消')+btn('accept','确认设定','primary')+btn('begin','确认并入世','primary'));
+ let mode=()=>$('memory').disabled=$('mode').value==='body';mode();$('mode').onchange=mode;
+ $('era').onchange=()=>{const [,y,place,,env]=eras[$('era').value];$('year').value=y;$('place').value=place;$('env').value=env};
+ $('system').oninput=preview;preview()
+}
+function preview(){
+ const a=Sim.preview($('system').value);
+ $('preview').innerHTML=a.length?a.map(id=>'<div><b>'+id+'</b>　'+Sim.effects[id]+'</div>').join(''):$('system').value.trim()?'未识别能力，确认后将无系统入世。':'无系统 · 只能靠自身经历学习。'
+}
+function confirmConfig(){
+ const val=id=>$(id).value.trim(),num=id=>val(id)===''?NaN:Number(val(id)),weights=Array.from(document.querySelectorAll('#weights input'),el=>el.valueAsNumber);
+ let c={era:val('era'),year:num('year'),place:val('place'),lat:num('lat'),lon:num('lon'),environment:val('env'),mode:val('mode'),role:val('role'),memory:val('mode')==='soul'&&val('memory')==='1',system:val('system'),seed:num('seed'),weights};
+ let msg=checkConfig(c);
+ if(msg){$('err').textContent=msg;$('err').scrollIntoView({block:'nearest'});toast(msg);return false}
+ custom=c;closePanel();front();return true
+}
+function checkConfig(c){
+ const inList=(o,x)=>typeof x==='string'&&Object.hasOwn(o,x);
+ if(!c||!inList(eras,c.era)||!inList(roles,c.role)||!['body','soul'].includes(c.mode)||typeof c.memory!=='boolean'||!['都城','乡村','山林'].includes(c.environment))return '开局设定无效';
+ if(!Number.isInteger(c.year)||!c.year||abs(c.year)>9999999)return '请输入非零整数年份，绝对值不超过 9999999';
+ if(typeof c.place!=='string'||!c.place.trim()||c.place.length>20||typeof c.system!=='string'||c.system.length>180)return '请检查地点和系统描述长度';
+ if(!Number.isFinite(c.lat)||abs(c.lat)>90||!Number.isFinite(c.lon)||abs(c.lon)>180)return '纬度范围 ±90，经度范围 ±180';
+ if(!Number.isInteger(c.seed)||c.seed<0||c.seed>4294967295)return '种子需为 0 至 4294967295 之间的整数';
+ if(!validW(c.weights))return '九项权重必须为非负整数，总和为 100';
+ return ''
+}
+function guide(){
+ popup('guide','游玩指南  /  离线沙盒','初入此世',`
+ <p>你只有一生，世界却会走满一百年。你可以随处行走，靠做工换取钱粮，也可以开一块试田，看看几代人后有多少家学会新耕法。</p>
+ <h3>如何行走</h3>${note('WASD 移动，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。按 T 可等到清晨、正午、黄昏或夜半。')}
+ <h3>如何入户</h3>${note('沿着主街看向两侧，穿过敞开的木门便能进入民居和织坊。按 M 也可直达民居、渡口、驿亭或古树。场景随行程载入，下载版要保留完整的 src 目录。')}
+ <h3>如何活下去</h3>${note('点「行动」或按 F，先观察身份、做工或开试田。每十天消耗 1 份口粮，安顿后每月获得口粮。原始人须开田，或学会乡音并赢得信任。用饭和休养恢复体力。')}
+ <h3>如何改变历史</h3>${note('开试田 → 改良农具 → 授业 → 推广。建议先交谈几次建立信任。水渠与赈济降低灾年损失。打开功业查看同一场灾害下两条时间线的差异，转手所得的私财不计作社会增产。')}
+ <h3>如何看见后世</h3>${note('M 舆图，T 推演，J 纪事，C 功业，B 存档。默认约两分钟过一天，面板打开时暂停。1 年按 360 日计算。离世后仍可旁观，百年时结算。纪事里可以从某次决定之前另开分支。')}
+ ${block(note('世界由本地算法生成，地貌、人物与灾变均为模拟。系统通过关键词解释指令。存档保存在当前浏览器，请导出备份再清除站点数据。'))}
+ `,btn('close','知道了','primary'))
+}
+const startPos=()=>({x:0,z:13.5,y:1.58,yaw:-.13,pitch:-.065,vy:0,feet:0,vx:0,vz:0});
+const signal=()=>state.day>=Sim.END?'百年已满':state.dead?'后世旁观':Sim.settled(state)?'已安顿':'未安顿';
+function withScenes(names,label,activate){
+ if(busy)return;
+ if(names.every(Stream.loaded))return activate();
+ busy=true;release();$('loading').hidden=false;$('sceneTitle').textContent=label;
+ $('loadText').textContent='准备山川与人物…';$('loadBar').value=2;
+ return Stream.ensure(names,(fraction,key)=>{
+  $('loadBar').value=3+fraction*94;
+  $('loadText').textContent=({geometry:'生成形体',sky:'校准日月',people:'绘制面容',body:'整理衣袖',rooms:'布置室内',forest:'铺开山野',harbor:'停船靠岸',town:'铺开街巷'}[key]||'装载场景')+' · '+Math.round(fraction*100)+'%'
+ }).then(()=>activate()).catch(err=>{
+  console.error(err);
+  popup('loadError','场景未载入','无法进入此地',note('请检查网络连接，或确认已完整解压项目并保留 src 目录。')+block(esc(err.message)),btn('close','返回')+btn('retryScene','重试','primary'));
+  retryScene=()=>withScenes(names,label,activate)
+ }).finally(()=>{busy=false;$('loading').hidden=true;last=performance.now()})
+}
+let retryScene=null;
+function enterGame(s,events=[],at=startPos(),name='初行',time=9,prefs={}){
+ const modules=Stream.initial(s.config,at);
+ // A saved position inside a building needs its furniture collision data
+ // before the position can be validated.
+ if(abs(at.x)>4.5||abs(at.z)>24)modules.push('rooms');
+ return withScenes(modules,s.config.place,()=>activateGame(s,events,at,name,time,prefs))
+}
+function activateGame(s,events,at,name,time,prefs){
+ if(!gpu){
+  try{gpu=renderer($('view'))}catch(err){console.error(err)}
+  if(!gpu){popup('unsupported','图形支持','需要 WebGL 2',note('当前浏览器未提供 WebGL 2。请启用浏览器硬件加速后重新打开，或换用新版 Chrome、Edge、Firefox 或 Safari。'),btn('close','返回'));return}
+ }
+ resetView();gpu.clear();state=s;ops=events;cam={...startPos(),...at};level=world(gpu,state);speed=s.day===Sim.END?0:prefs.speed??1;hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
+ if(level.collides(cam.x,cam.z,0))cam=startPos();
+ cam.pitch=clamp(cam.pitch,-1.34,1.34);
+ focus=null;$('focus').hidden=true;
+ $('front').hidden=true;$('view').hidden=$('hud').hidden=false;
+ closePanel();save('auto');
+ toast(events.length?'已回到「'+name+'」 · '+dateY(state.year):state.log[0].text+'　按 F 行动。',6200);
+ last=performance.now();cancelAnimationFrame(frameId);frameId=requestAnimationFrame(loopOnce);
+ if(s.day===Sim.END){addRank();scores()}
+}
+function start(){
+ if(read('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
+ enterGame(Sim.create(custom))
+}
+const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
+function nearest(){
+ let best=null,score=Infinity;
+ for(let f of [...level.folks,...level.sites,...level.around(cam.x,cam.z).sites]){
+  if(f.kind&&level.roomAt(cam.x,cam.z)!==level.roomAt(f.x,f.z))continue;
+  let d=dist(f,cam),dot=((f.x-cam.x)*sin(cam.yaw)-(f.z-cam.z)*cos(cam.yaw))/(d||1),cost=d-dot;
+  if(d<(f.kind?3.75:4.25)&&(dot>-.12||d<1.5)&&cost<score){best=f;score=cost}
+ }
+ return best
+}
+function region(){
+ const room=level.roomAt(cam.x,cam.z);
+ if(room)return room.type==='shop'?'织坊内室':'民居内院';
+ const n=level.stops.slice(0,9).reduce((a,b)=>hypot(cam.x-a[0],cam.z-a[1])<hypot(cam.x-b[0],cam.z-b[1])?a:b);
+ return hypot(cam.x-n[0],cam.z-n[1])<23?n[2]:'郊野'
+}
+const dates=day=>Math.floor(day%360/30)+1+'月'+(day%30+1)+'日',eventDate=d=>'第 '+(floor(d/360))+' 年 · '+dates(d);
+const aims={
+ grow:['新法入乡',['开一块试田','传授一次新法','让一半人家采用新法'],s=>!s.counts.farm?0:!s.counts.teach?1:s.adoption<50?2:3],
+ friend:['四海知己',['认识一位乡人','与三位乡人交谈','赢得 20 点信任'],s=>s.reach<1?0:s.reach<3?1:s.trust<20?2:3],
+ help:['守望一方',['植树护土','修一条水渠','开仓赈济'],s=>!s.counts.plant?0:!s.counts.irrigate?1:!s.counts.relief?2:3],
+ free:['自在行旅',[],()=>0]
+};
+function hud(){
+ let s=state;if(!s)return;
+ $('stats').innerHTML='<b>'+esc(s.config.place.slice(0,9))+' · '+region()+'</b><div>'+dateY(s.year)+'　'+dates(s.day)+'　'+String(floor(hour)).padStart(2,'0')+' 时</div><div class="row" id="resources">'+[['life',s.health,'体力'],['food',s.food,'口粮'],['cash',s.coins,'钱'],['people',s.trust,'信任']].map(([k,n,v])=>'<span title="'+v+'">'+icon(k)+fmt(n)+'</span>').join('')+'</div>';
+ let [name,steps,progress]=aims[goal],i=progress(s);
+ $('mission').innerHTML='<strong>'+signal()+' · '+(s.dead?'遗泽传世':name)+'</strong><br>'+(s.dead?'打开推演，查看此后的岁月':steps[i]?('可选 '+(i+1)+'/3　'+steps[i]):goal==='free'?'自由探索，无指定目标':'已达成 · 可在纪事更换目标')+'<br>第 '+floor(s.day/360)+' / 100 年　功业 '+fmt(Sim.score(s).total);
+ if($('clock').dataset.mode!==speed+'-'+(s.day>=Sim.END)){
+ $('clock').dataset.mode=speed+'-'+(s.day>=Sim.END);
+ $('clock').innerHTML=[0,1,10,100,1000].map(v=>btn('speed:'+v,v?v+'×':icon('pause'),v===speed?'on':'',s.day>=Sim.END)).join('');
+ $('clock').firstChild.title='暂停日历';$('clock').firstChild.setAttribute('aria-label','暂停日历');
+ }
+ drawMap($('mini'),true)
+}
+function refreshNearby(){
+ let f=nearest();
+ if(f!==focus||$('focus').hidden!==(!f||state.dead||state.day===Sim.END)){
+  focus=f;$('focus').hidden=!f||state.dead||state.day===Sim.END;
+  if(f)$('focus').innerHTML='<kbd>E</kbd> '+esc(nearName(f))+'　互动'
+ }
+ const headings=['北','东北','东','东南','南','西南','西','西北'];
+ let angle=cam.yaw,way='';
+ if(nav){const dx=nav.x-cam.x,dz=nav.z-cam.z,d=hypot(dx,dz),bearing=Math.atan2(dx,-dz)-angle;
+  way='　'+(cos(bearing)>.94?'↑':sin(bearing)>0?'→':'←')+' '+Math.round(d)+'m';if(d<2.5){toast('已抵达 · '+nav.name);nav=null}}
+ $('compass').textContent='·　'+headings[(Math.round(angle*4/PI)%8+8)%8]+'　·'+way
+}
+function jump(){if(state&&!modal&&cam.feet<=.001)cam.vy=4.2}
+function move(dt){
+ let a=(keys.KeyW||0)-(keys.KeyS||0)-stickY,b=(keys.KeyD||0)-(keys.KeyA||0)+stickX;
+ let speed=(level.river(cam.x,cam.z)?1.5:keys.ShiftLeft||keys.ShiftRight?6.7:3.8)/max(1,hypot(a,b));
+ const k=1-Math.exp(-dt*14);
+ cam.yaw+=dt*1.93*((keys.ArrowRight||0)-(keys.ArrowLeft||0));cam.pitch=clamp(cam.pitch+dt*1.53*((keys.ArrowUp||0)-(keys.ArrowDown||0)),-1.34,1.34);
+ const c=cos(cam.yaw),d=sin(cam.yaw);
+ cam.vx+=((d*a+c*b)*speed-cam.vx)*k;cam.vz+=((-c*a+d*b)*speed-cam.vz)*k;
+ cam.vy-=9.81*dt;cam.feet+=cam.vy*dt;if(cam.feet<0){cam.feet=0;cam.vy=0}
+ let n=Math.ceil(dt*60);for(let i=0;i<n;i++){
+  const can=(x,z)=>!level.collides(x,z,cam.feet)&&!level.folks.some(f=>hypot(f.x-x,f.z-z)<.51&&dist(cam,f)>hypot(f.x-x,f.z-z));
+  let x=cam.x+cam.vx*dt/n,z=cam.z+cam.vz*dt/n;
+  if(can(x,cam.z))cam.x=x;else cam.vx=0;
+  if(can(cam.x,z))cam.z=z;else cam.vz=0
+ }
+ cam.y=1.57+cam.feet+(level.river(cam.x,cam.z)?-.76:0)+min(.036,.009*hypot(cam.vx,cam.vz))*sin(elapsed*11)
+}
+let last=0,lastHud=0,frameId=0;
+function fillAvatar(scene,t){
+ const velocity=hypot(cam.vx,cam.vz),walking=velocity>.32,airborne=cam.feet>.05;
+ const pose=inspect>.03?'reach':lantern?'lantern':airborne?'jump':walking?(velocity>4.2?'run':'walk'):'idle';
+ const frame=pose==='reach'?Math.round(inspect*8):walking&&!airborne?Math.round(gait*16/TAU)%16:-1;
+ const phase=pose==='reach'?frame*PI/16:walking&&!airborne?frame*TAU/16:null;
+ const compact=innerWidth/innerHeight<.90;
+ const mesh=gpu.mesh('avatar:'+pose+frame+(compact?'mobile':''),g=>buildBody(g,state.config.era,state.role,state.config.seed,phase,pose,compact));
+ const x=cam.x,z=cam.z,y=cam.y-1.57,rot=-cam.yaw;
+ scene.push({mesh,x,z,y,rot,radius:1.9,person:true});
+ // The head casts a shadow, but must never cover the eye camera.
+ const head=gpu.mesh('avatar:head',g=>{
+  for(let j=0;j<6;j++)for(let k=0;k<10;k++){
+   const v=(i,l)=>[.104*cos(i*TAU/10)*sin(l*PI/6),1.53+.155*cos(l*PI/6),.05+.124*sin(i*TAU/10)*sin(l*PI/6)];
+   g.quad(v(k,j),v(k+1,j),v(k+1,j+1),v(k,j+1),'#302523')
+  }
+ });
+ scene.push({mesh:head,x,z,y,rot,radius:2,onlyShadow:true})
+}
+function portraitCamera(person){
+ const dx=person.x-cam.x,dz=person.z-cam.z,heading=Math.atan2(dx,-dz);
+ const narrow=innerWidth<=780&&innerHeight>550,aspect=innerWidth/innerHeight;
+ const reach=min(.94,hypot(dx,dz)*.92),child=person.job===6;
+ const focal=(narrow?1.39:2.15)*reach/.9;
+ const angle=narrow?0:Math.atan(.443*aspect/focal);
+ return {x:person.x-sin(heading)*reach,z:person.z+cos(heading)*reach,y:child?1.21:1.562,
+  yaw:heading+angle,pitch:narrow?-.361:-.139,focal}
+}
+function drawFrame(dt){
+ const smooth=1-Math.exp(-dt*9);
+ inspect+=((glance?1:0)-inspect)*smooth;
+ zoom+=((keys.KeyZ?1:0)-zoom)*smooth;
+ gait=(gait+dt*hypot(cam.vx,cam.vz)*3.27)%TAU;
+ let camera=conversation?portraitCamera(conversation):{...cam,pitch:cam.pitch*(1-inspect)-.76*inspect,focal:1.44+zoom*1.45};
+ if(!conversation&&innerWidth/innerHeight<.86)camera.focal*=.78;
+ let expression=0;
+ if(conversation){
+  const t=portraitTime;
+  const a=t%(3.77+conversation.seed%8*.108);
+  if(a>=2.18&&a<2.431)expression=abs(a-2.305)<.061?3:4;
+  else if(t<4.15&&t>.13&&sin(t*4.7) > -.83)expression=Math.round(2*Math.pow(abs(sin(t*10.7)),1.57));
+ }
+ let scene=level.visible(camera,elapsed,hour,conversation,expression);
+ if(!conversation)fillAvatar(scene,elapsed);
+ if(lantern&&inspect<.04){
+  const offset=innerWidth/innerHeight<.9?.112:.305;
+  scene.lights.unshift([cam.x+offset*cos(cam.yaw)+.455*sin(cam.yaw),cam.y-.145,cam.z+offset*sin(cam.yaw)-.455*cos(cam.yaw),.75,1])
+ }
+ gpu.render(camera,scene,elapsed+portraitTime,hour,state.day,detail)
+}
+function loopOnce(now){
+ if(!state)return;
+ frameId=requestAnimationFrame(loopOnce);
+ if(busy||document.hidden){last=now;return}
+ if(modal){
+  if(conversation&&now-last>=40){portraitTime+=min(.15,(now-last)/1000);last=now;drawFrame(0)}
+  else if(!conversation)last=now;
+  return
+ }
+ const dt=clamp((now-last)/1000,.00001,.09);last=now;elapsed+=dt;
+ move(dt);
+ if(speed&&state.day<Sim.END){
+  const before=hour;hour+=dt*.2*speed;
+  if(hour>=24){
+   let days=floor(hour/24);hour%=24;apply('wait',days,true,before)
+  }
+ }
+ refreshNearby();
+ if(now-lastHud>240){hud();lastHud=now}
+ drawFrame(dt)
+}
+function apply(id,arg='',silent=false,startHour=hour){
+ if(state.day===Sim.END){scores();return}
+ const skip=id==='wait',why=skip?'':Sim.cost(state,id,arg);
+ if(why){toast(why);return}
+ if(ops.length>=49998&&id!=='wait'){toast('轨迹已满，请推演至百年或从较早节点分叉。');return}
+ const old=state.day,wasDead=state.dead,n=state.achievements.length;
+ const text=skip?Sim.advance(state,arg):Sim.act(state,id,arg);
+ const at=[Math.round(cam.x*100)/100,Math.round(cam.z*100)/100];
+ let prev=ops[ops.length-1];
+ if(skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998)) {prev[1]+=state.day-old}
+ else ops.push([id,skip?state.day-old:arg,old,at,silent?1:0,startHour]);
+ if(state.day===Sim.END||!wasDead&&state.dead)speed=0;
+ if(!silent)closePanel();
+ level.update();save('auto');hud();
+ if(state.day===Sim.END){speed=0;addRank();scores();return}
+ if(!wasDead&&state.dead){speed=0;popup('after','时间线还在继续','此生已尽',block(state.log.filter(e=>e.text.includes('此生止于')).at(-1)?.text||'你留下的影响仍在延续。')+note('仍可行走旁观、推演至百年，也可在纪事中选择先前的节点，另开一世。'),btn('journal','回看纪事')+btn('time','推演后世','primary'));return}
+ if(!silent||n!==state.achievements.length||floor(old/360)<floor(state.day/360)&&state.shock){
+  toast((silent?(state.shock?.type||'岁月流转'):text)+(n<state.achievements.length?'　✦ '+state.achievements.slice(n).join(' · '):''),4800);
+  if(n<state.achievements.length)clickSound(true)
+ }
+}
+function actionCard(id,npc=''){
+ let a=Sim.actions[id],why=Sim.cost(state,id,npc);
+ return btn('act:'+id+':'+npc,'<div class="flex"><b>'+a.name+'</b><span class="tag">'+(a.days?a.days+' 日':'即时')+'</span></div><span class="note">'+a.hint+(id==='sail'?' · 风险 '+fmt(Sim.seaRisk(state)*100)+'%':'')+'</span>'+(why?'<span class="warn note">'+why+'</span>':''),'',!!why)
+}
+const partner=(id,f)=>['talk','learn','trade'].includes(id)?f.id:'';
+function checkChoice(choice,f){
+ const draft=JSON.parse(JSON.stringify(state));
+ for(let id of choice.ids){
+  const who=partner(id,f),why=Sim.cost(draft,id,who);if(why)return why;
+  Sim.act(draft,id,who)
+ }
+ return ''
+}
+function reply(npc,i){
+ const f=level.folks.find(a=>a.id===npc);
+ if(!f||modal!=='actions'||nearest()!==f)return;
+ const choice=encounter(state,f).choices[i],why=checkChoice(choice,f);
+ if(why){toast(why);return}
+ for(let id of choice.ids)apply(id,partner(id,f));
+ if(!modal)toast(choice.outcome+' '+state.log.at(-1).text,5500)
+}
+function actions(interact=false){
+ if(state.dead||state.day===Sim.END){scores();return}
+ let f=nearest();
+ if(interact&&!f){toast('走近街坊、井或摊位，朝向它再互动。');return}
+ let npc=f?.kind?f.id:'',intro='';
+ if(interact){
+  if(npc){
+   let rel=Sim.relation(state,npc),story=encounter(state,f);
+   intro=block('<p class="song" style="font-size:18px">「'+esc(story.line)+'」</p>'+note('往来 '+rel.visits+' 次 · 私交 '+rel.trust+(state.abilities.includes('通言')?' · 通言提示，先作揖，再问来意。':'')))
+   intro+='<div class="grid">'+story.choices.map((choice,i)=>{
+    const why=checkChoice(choice,f),days=choice.ids.reduce((n,id)=>n+Sim.actions[id].days,0);
+    return btn('reply:'+npc+':'+i,'<b>'+esc(choice.label)+'</b>'+note(days+' 日 · '+choice.ids.map(id=>Sim.actions[id].hint).join('，'))+(why?'<span class="warn">'+why+'</span>':''),'',!!why)
+   }).join('')+'</div>'
+  }else intro=note('你停在'+f.name+'，可就地安排以下事务。')
+ }else intro=note((state.known?esc(state.host):'身份未明 · 先观察自身')+'　/　体力 '+state.health+'　/　口粮 '+state.food+'　/　钱 '+state.coins+'　/　'+signal());
+ let tabs=interact?{'眼前可做':f.list}:{'起居':['observe','work','eat','rest','explore'],'人情':['talk','learn','trade','organize','petition'],'营生与远行':['farm','irrigate','craft','teach','plant','relief','sail']};
+ popup('actions',region()+'  /  '+dates(state.day),interact?nearName(f):'今日做什么',intro+Object.entries(tabs).map(([label,list])=>'<h3>'+label+'</h3><div class="grid">'+list.map(id=>actionCard(id,['talk','learn','trade'].includes(id)?npc:'')).join('')+'</div>').join('')+(interact?'':block(note('可就近找人交往，或通过行动面板委托街坊处理远方事务。'+(npc?'眼前是'+nearName(f)+'。':'')))),interact?btn('actions','全部行动')+btn('close','告辞'):'',!interact)
+ if(interact&&npc)framing(f)
+}
+function waitFor(h){
+ const before=hour;
+ if(state.day===Sim.END||!Number.isFinite(h))return;
+ hour=h;speed=0;closePanel();
+ if(h<before)apply('wait',1,true,before);
+ if(!modal){hud();save('auto');toast('已等到 '+String(h).padStart(2,'0')+' 时 · 按 P 继续日历')}
+}
+function timePanel(){
+ const s=state;
+ popup('time','历法  /  '+dateY(s.year)+' '+dates(s.day),'推演岁月',
+ '<div class="metric">'+floor(s.day/360)+' 年 '+s.day%360+' 日</div>'+note('距百年结算还有 '+fmt(Sim.END-s.day)+' 日。')+
+ block(s.dead?'你已离世，仍可以看见新法的传播与世界的变化。':Sim.settled(s)?'你已经安顿，日常供给稳定。岁月流逝，宿主也会老去。':'你还没有安顿。缺粮将损耗体力，直接推演可能导致饥亡。')+
+ '<h3>等到指定时辰</h3><div class="row wrap">'+[6,12,18,22].map((n,i)=>chip('hour:'+n,['晨曦 · 06 时','正午 · 12 时','黄昏 · 18 时','入夜 · 22 时'][i])).join('')+'</div>'+note('已过的时辰会等到次日。到达后暂停日历，按 P 继续。')+
+ '<h3>跳过一段时间</h3><div class="grid">'+[1,30,360,3600].map((n,i)=>btn('wait:'+n,['一日','一月','一年','十年'][i])).join('')+'</div>'+
+ '<h3>连续流逝</h3><div class="row wrap">'+[0,1,10,100,1000].map(n=>chip('speed:'+n,n?n+'×':'暂停',speed===n)).join('')+'</div>'+note('面板打开时暂停。1× 约两分钟度过一日。跳跃和连续推演使用同一套日历。'),
+ btn('close','返回')+btn('finish','推演至百年','primary'))
+}
+function finish(){
+ popup('confirm','百年挑战','让后世作答？',note('将直接演化到百年终点，其间无法手动干预。结算时仍可从纪事创建分支。'),btn('time','再想想')+btn('wait:36000','确认推演','primary'))
+}
+function mapCenter(){
+ return {x:Math.round(cam.x/256)*256+19,z:Math.round(cam.z/256)*256}
+}
+function drawMap(canvas,tiny=false){
+ const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=tiny?5.2:3.75,ox=tiny?cam.x:mapCenter().x,oz=tiny?cam.z:mapCenter().z;
+ g.save();g.fillStyle='#ded9af';g.fillRect(0,0,w,h);g.translate(w/2,h/2);g.scale(scale,scale);g.translate(-ox,-oz);
+ let rect=(x,z,b,d,col)=>{g.fillStyle=col;g.fillRect(x,z,b,d)},dot=(x,z,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,z,r,0,TAU);g.fill()};
+ const cx=Math.round(ox/256)*256,cz=Math.round(oz/256)*256;
+ for(let i of [-256,0,256]){
+  rect(cx+i-4,oz-100,8,200,'#faf0d2');rect(cx+i+36,oz-100,13,200,'#78a9a2');
+  rect(ox-100,cz+i-3,200,6,'#faf0d2');rect(cx+35.8,cz+i-3,13.4,6,'#b58257');
+ }
+ for(let o of level.cell(cx/256,cz/256)){
+  if(!o.flat&&o.radius===9)dot(o.x,o.z,1.48*o.scale,'#8f9e6d');
+ }
+ for(let o of level.walls)rect(o.x-o.w,o.z-o.d,2*o.w+.15,2*o.d+.15,'#836048');
+ for(let j of [36,49])rect(cx-24.5,cz+j-5.5,17,11,'#b6b05c');
+ if(cx||cz)for(let i of [-1,1])for(let j of [-1,1])rect(cx+12*i-4,cz+j*10-3,8,6,'#95573f');
+ if(!cx&&!cz){
+  if(state.irrigation)rect(-7,29,1.6,26,'#53989b');
+  for(let j=0;j<min(3,Math.ceil(state.adoption/34));j++)rect(4.5,29.5+j*12,17,11,'#cfa74e');
+ }
+ for(let f of level.folks)dot(f.x,f.z,.61,'#c04625');
+ for(let f of [...level.sites,...level.around(ox,oz).sites])dot(f.x,f.z,.92,'#a57929');
+ if(!tiny){
+  g.font='bold 6.4px sans-serif';g.textAlign='center';g.lineWidth=.76;g.strokeStyle='#fff2d6';g.fillStyle='#163b33';
+  for(let [x,z,t] of (cx||cz?level.around(ox,oz).sites.map(f=>[f.x,f.z,f.name]):level.stops)){g.strokeText(t,x,z-2);g.fillText(t,x,z-2)}
+ }
+ if(nav){dot(nav.x,nav.z,1.9,'#ffaf27');dot(nav.x,nav.z,.95,'#914621')}
+ g.translate(cam.x,cam.z);g.rotate(cam.yaw);g.fillStyle='#163d36';g.strokeStyle='white';g.lineWidth=.4;
+ g.beginPath();g.moveTo(0,-2.5);g.lineTo(1.65,1.95);g.lineTo(0,1.25);g.lineTo(-1.65,1.95);g.closePath();g.fill();g.stroke();g.restore();
+ g.font='bold '+(tiny?21:17)+'px serif';g.fillStyle='#183832';g.textAlign='center';g.fillText('北',w/2,26)
+}
+function mapPanel(){
+ popup('map','本地舆图  /  '+state.config.lat+'°, '+state.config.lon+'°','行路问津',
+ note('红点是居民，金点是场所，墨箭是你。点击地图标记方向，或选择下方地点直接前往。')+
+ '<canvas id="mapCanvas" width="760" height="660"></canvas><div class="row wrap">'+level.stops.map((e,i)=>chip('go:'+i,e[2])).join('')+'</div>'+
+ note('当前位置 · 东 '+Math.round(cam.x)+' 米，北 '+Math.round(-cam.z)+' 米。图外仍可行走。')+(nav?chip('clearNav','移除标记'):''),
+ btn('close','收起舆图'));
+ let el=$('mapCanvas');drawMap(el);el.onclick=e=>{let b=el.getBoundingClientRect();nav={x:mapCenter().x+((e.clientX-b.left)/b.width-.5)*760/3.75,z:mapCenter().z+((e.clientY-b.top)/b.height-.5)*660/3.75,name:'标记地点'};closePanel();toast('已标记方向 · 跟随上方罗盘')}
+}
+function go(i){
+ const current=level;
+ let [x,z,t]=level.stops[i];if(i===8)z-=3.65;if(i===7)z+=3.6;
+ return withScenes(level.needs(x,z),t,()=>{
+  if(level!==current)return;
+  if(level.collides(x,z,0)){toast('落点被占用，请在舆图标记附近空地。');return}
+  cam={...startPos(),x,z,pitch:i>=9?-.17:i>=7?.18:-.055,yaw:i===2||i>=9?-PI/2:i===3?PI/2:i===8?PI:i===0?-.13:0};
+  glance=false;inspect=zoom=0;viewButtons();nav=null;closePanel();save('auto');toast('抵达 · '+t)
+ })
+}
+function chart(){
+ const el=$('chart'),g=el.getContext('2d'),data=state.history,top=max(...data.flatMap(e=>[e.population,e.baselinePopulation]))*1.08;
+ g.font='18px sans-serif';g.textAlign='right';g.lineWidth=1;g.strokeStyle='#e5dfcd';g.fillStyle='#6d705e';
+ for(let j=0;j<=4;j++){let y=218-46*j;g.beginPath();g.moveTo(107,y);g.lineTo(850,y);g.stroke();g.fillText(fmt(Math.round(j*top/4)),97,y+5)}
+ for(let [k,col] of [['baselinePopulation','#b59368'],['population','#146253']]){
+  g.strokeStyle=g.fillStyle=col;g.lineWidth=4;g.beginPath();let x,y;
+  data.forEach((e,i)=>{x=107+i/max(1,data.length-1)*743;y=218-184*e[k]/top;i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.beginPath();g.arc(x,y,5,0,TAU);g.fill()
+ }
+ g.fillStyle='#61604e';g.textAlign='left';g.fillText('开局',107,245);g.textAlign='right';g.fillText('第 '+(data.length-1)+' 年',850,245)
+}
+function scores(){
+ const s=state,r=Sim.score(s),end=s.day===Sim.END;
+ popup('score',dateY(s.config.year)+' — '+dateY(s.year)+'  /  '+(end?'百年结算':'行旅中'),end?'百年之后':'此世功业',
+ '<div class="flex wrap"><div><div class="big">'+fmt(r.total)+'</div>'+note('功业积分 · 开局倍率 ×'+(s.known||s.dead||end?r.multiplier:'？'))+'</div><div class="end">'+note('已历 '+floor(s.day/360)+' 年 '+s.day%360+' 日<br>'+s.achievements.length+' 项成就')+'</div></div>'+
+ '<div class="grid">'+[['累计社会净增产',s.surplus,'份'],['额外人口',s.population-s.baselinePopulation,'人'],['地方年产出',s.production,'份'],['新法采用率',s.adoption,'%']].map(([k,n,u])=>block(note(k)+'<span class="metric">'+fmt(n)+'</span> '+u)).join('')+'</div>'+
+ '<div class="flex"><b>地方人口 · '+fmt(s.population)+'</b><small>墨绿　此世　　赭色　无干预</small></div><canvas id="chart" width="880" height="260"></canvas>'+
+ note('两条时间线共享气候与灾变。净增产每年结算，私人钱财不直接计分。'+(s.day<360?'推演满一年后可比较曲线。':''))+
+ '<h3>成就印记</h3><div class="row wrap">'+(s.achievements.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')||note('开一块试田，或和街坊完成第一笔买卖。'))+'</div>'+
+ '<details class="det"><summary>查看九项评分与开局倍率</summary>'+r.dimensions.map(x=>'<div class="flex lineitem"><span>'+x.name+' × '+fmt(x.weight*100)+'%</span><b>'+fmt(x.value)+'</b></div>').join('')+block(s.known||s.dead||end?Object.entries(s.factors).map(([k,n])=>k+' ×'+n).join('　'):'身份尚未揭晓，开局倍率暂时隐藏。')+note('各项原始分乘以权重后求和，再乘以全部开局倍率。生存时间以年为单位。')+'</details>',
+ btn('journal','纪事与分叉')+btn(end?'rank':'time',end?'百年榜':'推演岁月')+btn('export','导出轨迹','primary'));chart()
+}
+function journal(){
+ let s=state;
+ popup('journal','平行历史  /  '+escTitle(),'行旅纪事',
+ block('<b>'+ (s.known?esc(s.host):'陌生的衣袖 · 身份未明')+'</b>'+note('此刻 '+(s.dead?'已离世':s.known?s.age+' 岁':'尚在辨认身份')+' · 乡音 '+s.skill+' · 权力 '+s.power+' · 技术 '+s.tech+' · 民生 '+s.welfare+' · 生态 '+s.ecology+' · 防灾 '+s.resilience))+
+ '<h3>随身系统</h3>'+(s.abilities.map(k=>'<div class="lineitem"><b>'+k+' · '+min(3,1+floor((s.training[k]||0)/3))+' 级</b>　'+Sim.effects[k]+'</div>').join('')||note('此行未携带系统。'))+
+ '<h3>可选目标</h3><div class="row wrap">'+Object.entries(aims).map(([k,a])=>chip('goal:'+k,a[0],goal===k)).join('')+'</div>'+
+ note(aims[goal][1].map((x,i)=>(i<aims[goal][2](s)?'✓ ':'○ ')+x).join('　'))+
+ '<h3>历史分叉</h3>'+note('选择一项决定，将在它发生前另开时间线。旧时间线保存在「分叉前」，再次分叉会替换此备份。')+
+ (ops.length?'<select id="forkAt" aria-label="分叉节点">'+ops.map(([a,b,d],i)=>'<option value="'+i+'">'+(i+1)+' · '+eventDate(d)+' · '+(a==='wait'?'推演 '+b+' 日':Sim.actions[a].name)+'</option>').reverse().join('')+'</select><div class="row wrap" style="margin-top:10px">'+chip('fork','从此处另开一世')+chip('replay','逐步回看')+'</div>':note('行动之后，便会留下可分叉的节点。'))+
+ '<h3>岁月留痕</h3>'+s.log.slice(-100).reverse().map(e=>'<div class="lineitem">'+note(eventDate(e.day))+esc(e.text)+'</div>').join(''),btn('book','管理存档')+btn('close','返回世界','primary'))
+}
+function escTitle(){return title.slice(0,30)}
+let archive=null;
+function replayView(i,record=null){
+ archive=record;
+ const ops=record?record.events:packet().events;
+ i=clamp(i,0,ops.length);
+ let s=rebuild(record?record.config:state.config,ops.slice(0,i)),e=ops[i-1];
+ popup('replay','确定性重放  /  '+i+' of '+ops.length,'回看此世',
+ '<input aria-label="轨迹进度" id="scrub" type="range" min="0" max="'+ops.length+'" value="'+i+'">'+
+ block('<b>'+dateY(s.year)+' '+dates(s.day)+'　'+(e?e[0]==='wait'?'推演 '+e[1]+' 日':Sim.actions[e[0]].name:'入世')+'</b><p>'+esc(s.log.at(-1).text)+'</p>')+
+ note('人口 '+fmt(s.population)+' · 年产 '+fmt(s.production)+' · 累计净增产 '+fmt(s.surplus)+' · 功业 '+fmt(Sim.score(s).total))+
+ '<div class="row wrap">'+btn('step:'+(i-1),'上一步','outline',i===0)+btn('step:'+(i+1),'下一步','outline',i===ops.length)+'</div>',record?btn('rank','返回百年榜'):btn('journal','返回纪事')+btn('fork:'+i,'在此分叉','primary',i===ops.length));
+ $('scrub').onchange=e=>replayView(+e.target.value,record)
+}
+const dataVersion='hy-1';
+function fingerprint(s){
+ let v=0x811c9dc5;
+ for(const c of JSON.stringify(s))v=Math.imul(v^c.codePointAt(0),16777619);
+ return (v>>>0).toString(16).padStart(8,'0')
+}
+function rebuild(c,events){
+ const error=checkConfig(c);if(error)throw Error(error);
+ const s=Sim.create(c);
+ if(!Array.isArray(events)||events.length>50000)throw Error('轨迹数量异常');
+ for(let e of events){
+  if(!Array.isArray(e)||![5,6].includes(e.length)||e.length===6&&(!Number.isFinite(e[5])||e[5]<0||e[5]>=24)||e[2]!==s.day||s.day===Sim.END||!Array.isArray(e[3])||e[3].length!==2||!e[3].every(n=>Number.isFinite(n)&&abs(n)<=1e6)||![0,1].includes(e[4]))throw Error('轨迹时序或坐标错误');
+  const [id,arg]=e;
+  if(id==='wait'){
+   if(!Number.isInteger(arg)||arg<1||arg+s.day>Sim.END)throw Error('推演跨度异常');
+   Sim.advance(s,arg)
+  }else{
+   if(typeof id!=='string'||!Object.hasOwn(Sim.actions,id)||typeof arg!=='string'||arg!==''&&(!['talk','learn','trade'].includes(id)||!/^p([0-9]|1[0-9]|2[0-46-9]|30)$/.test(arg)||c.environment==='山林'&&!['p0','p28','p29','p30'].includes(arg))||Sim.cost(s,id,arg))throw Error('轨迹含无效行动');
+   Sim.act(s,id,arg)
+  }
+ }
+ return s
+}
+function packet(){
+ const p={version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],goal,speed,digest:fingerprint(state)};
+ p.check=fingerprint(p);return p
+}
+function verify(p){
+ if(p?.version!==dataVersion||typeof p.name!=='string'||p.name.length>50||!Number.isFinite(p.clock)||p.clock<0||p.clock>=24||!Array.isArray(p.camera)||p.camera.length!==4||!p.camera.every(n=>Number.isFinite(n)&&abs(n)<=1e6))throw Error('版本或视角信息不符');
+ if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&![0,1,10,100,1000].includes(p.speed))throw Error('旅程设置无效');
+ if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
+ const s=rebuild(p.config,p.events);
+ if(fingerprint(s)!==p.digest){
+  if(p.check!==undefined)throw Error('模拟结果与存档不符');
+  const legacy=JSON.parse(JSON.stringify(s));legacy.reach=0;
+  const seen=new Set();
+  for(let [id,who] of p.events)if(['talk','trade','learn'].includes(id)){if(id==='talk'&&!seen.has(who))legacy.reach++;seen.add(who)}
+  for(let r of Object.values(legacy.relations))delete r.talked;
+  if(fingerprint(legacy)!==p.digest)throw Error('模拟结果与存档不符')
+ }
+ return s
+}
+function save(slot){
+ if(!state)return false;const ok=write(slot,packet());if(!ok)toast('本地空间不足或存储被禁用，请导出轨迹备份。',6000);return ok
+}
+let pendingLoad=null;
+function previewLoad(p){
+ try{
+  const s=verify(p);
+  pendingLoad=p;
+  popup('confirm','已校验 · '+p.digest,'载入这段旅程？',
+   block('<b>'+esc(s.config.place)+' · '+dateY(s.year)+'</b>'+note('已历 '+floor(s.day/360)+' 年 · 功业 '+fmt(Sim.score(s).total)))+
+   note('载入会替换最近一世的自动存档，手动存档不受影响。'),
+   btn('book','返回存档')+btn('applyLoad','确认载入','primary'))
+ }catch(e){toast('无法读取 · '+e.message)}
+}
+function openPacket(p){
+ try{const s=verify(p);let [x,z,yaw,pitch]=p.camera;enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,p)}
+ catch(e){toast('无法读取 · '+e.message)}
+}
+function fork(i){
+ const sub=ops.slice(0,i),s=rebuild(state.config,sub);
+ if(!save('fork'))return;
+ let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
+ enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{goal,speed:0});toast('已在第 '+i+' 次行动后分叉，原时间线已保留。')
+}
+function rankList(){let arr=read('rank',[]);return Array.isArray(arr)?arr.filter(p=>p&&typeof p.digest==='string').slice(-40):[]}
+function addRank(){
+ const p=packet();if(verify(p).day!==Sim.END)return;
+ const arr=rankList().filter(a=>a.digest!==p.digest);arr.push(p);
+ if(!write('rank',arr.slice(-40)))toast('榜单保存失败，请导出备份。')
+}
+function rank(){
+ let entries=[];for(let p of rankList()){
+  try{const s=verify(p);if(s.day===Sim.END)entries.push([p,Sim.score(s).total])}catch{}
+ }
+ entries.sort((a,b)=>b[1]-a[1]);const normal=entries.filter(([p])=>String(p.config.weights)===String(defaultW));
+ popup('rank','本机记录  /  完成百年后入榜','百年榜',
+ note('已重算每条轨迹。默认权重同榜，自定权重另列。只保留最近 40 条完整记录，导入他人百年轨迹也可同场比较。')+
+ (entries.length?[normal,entries.filter(item=>!normal.includes(item))].map((arr,j)=>arr.length?'<h3>'+(j?'自定权重 · 仅展示':'默认权重')+'</h3>'+arr.map(([p,n],i)=>'<div class="lineitem flex"><div><b>'+(i+1)+'　'+esc(p.config.place)+' · '+dateY(p.config.year)+'</b>'+note(esc(p.name)+' · '+p.digest)+'</div><div class="metric">'+fmt(n)+'</div>'+chip('review:'+p.digest,'回看')+'</div>').join(''):'').join(''):block('尚无人走完百年。'+note('先开试田、授业，再点「推演至百年」，看看你能留下什么。'))),
+ btn('import','导入轨迹')+btn('close','返回','primary'))
+}
+function book(){
+ let html=note('自动存档记录最近一世。手动存档用于保留不同旅程，本机与在线页面分别存储。');
+ for(let [k,label] of Object.entries({auto:'最近一世',fork:'分叉前',one:'卷一',two:'卷二',three:'卷三'})){
+  const p=read(k);let info='空白';
+  if(p){try{const s=verify(p);info=esc(p.config.place)+' · '+dateY(s.year)+' · '+floor(s.day/360)+' / 100 年 · '+esc(p.name)}catch{info='版本不符或轨迹损坏'}}
+  html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,p?'覆盖':'写入'):'')+'</div>'
+ }
+ popup('book','本地时间线','行旅存档',html+block(note('导出的 JSON 包含开局坐标、系统描述、视角及行动记录。分享前请确认没有私人信息。导入会更新最近一世，建议先手动存档。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
+}
+function exportRun(){
+ const p=packet();verify(p);
+ let u=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:'application/json'})),a=document.createElement('a');
+ a.download='hundred-years-'+p.digest+'.json';a.href=u;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);toast('轨迹已重放校验 · '+p.digest)
+}
+$('upload').onchange=async e=>{
+ let file=e.target.files[0];e.target.value='';if(!file)return;
+ try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());previewLoad(p)}catch(e){toast('导入失败 · '+e.message)}
+};
+function menu(){
+ popup('menu','百年行旅 / 离线单机','旅途小憩',note('日历与行动已暂停。'+(storageWarn?'当前本地存储不可用。':'退出到标题画面时自动保存。'))+
+ '<h3>画面精度</h3><div class="row wrap">'+[.67,1,1.24].map((n,i)=>chip('quality:'+n,['流畅','标准','精细'][i],detail===n)).join('')+'</div>'+note('V 低头看手，L 点灯，按住 Z 凝视，U 隐藏界面。')+
+ '<div class="grid" style="margin-top:16px">'+btn('guide','游玩指南')+btn('book','行旅存档')+btn('rank','百年榜')+btn('home','返回标题')+'</div>',btn('close','继续行旅','primary'))
+}
+function command(op){
+ if(busy)return;
+ let [k,id,arg]=op.split(':');
+ if(k==='sound'){sound=!sound;write('sound',sound);soundIcon();clickSound();return}
+ clickSound();
+ switch(k){
+ case 'enter':start();break;
+ case 'retryScene':if(retryScene){closePanel();retryScene()}break;
+ case 'hour':waitFor(+id);break;
+ case 'glance':glance=!glance;$('toast').hidden=true;viewButtons();break;
+ case 'lantern':lantern=!lantern;if(lantern)glance=false;viewButtons();break;
+ case 'immersive':hiddenUI=!hiddenUI;framing();$('toast').hidden=true;break;
+ case 'quality':detail=+id;write('quality',detail);closePanel();break;
+ case 'fresh':enterGame(Sim.create(custom));break;
+ case 'era':choose(id);break;
+ case 'setup':setup();break;
+ case 'accept':case 'begin':if(confirmConfig()&&k==='begin')start();break;
+ case 'ability':{const t=['','语言礼仪','农业水利','医疗救护','工艺技术','航海贸易','政治外交'][+id];$('system').value=t?[$('system').value,t].filter(Boolean).join('，').slice(0,180):'';preview();break}
+ case 'dice':$('seed').value=numSeed();break;
+ case 'resetW':document.querySelectorAll('#weights input').forEach((el,i)=>el.value=defaultW[i]);break;
+ case 'close':closePanel();break;
+ case 'guide':guide();break;
+ case 'menu':menu();break;
+ case 'actions':case 'interact':actions(k==='interact');break;
+ case 'act':apply(id,arg);break;
+ case 'reply':reply(id,+arg);break;
+ case 'time':timePanel();break;
+ case 'wait':apply('wait',+id);break;
+ case 'speed':speed=+id;save('auto');closePanel();toast(speed?'时间流速 ×'+speed:'日历已暂停，仍可自由走动');break;
+ case 'finish':finish();break;
+ case 'journal':journal();break;
+ case 'goal':goal=id;save('auto');journal();break;
+ case 'score':scores();break;
+ case 'rank':rank();break;
+ case 'map':mapPanel();break;
+ case 'go':go(+id);break;
+ case 'clearNav':nav=null;closePanel();break;
+ case 'fork':fork(+(id??$('forkAt').value));break;
+ case 'replay':replayView(0);break;
+ case 'step':replayView(+id,archive);break;
+ case 'book':book();break;
+ case 'load':if(id==='auto')openPacket(read(id));else previewLoad(read(id));break;
+ case 'applyLoad':openPacket(pendingLoad);pendingLoad=null;break;
+ case 'review':{
+  const record=rankList().find(p=>p.digest===id);
+  try{verify(record);replayView(record.events.length,record)}catch{toast('该轨迹无法回看')}break
+ }
+ case 'save':if(read(id))popup('save','手动存档','替换这份存档？',note('此卷旧内容将被当前时间线覆盖。'),btn('book','取消')+btn('write:'+id,'确认覆盖','primary'));else if(save(id))book();break;
+ case 'write':if(save(id))book();break;
+ case 'import':$('upload').click();break;
+ case 'export':exportRun();break;
+ case 'home':home();break;
+ }
+}
+document.addEventListener('click',e=>{let b=e.target.closest('button[data-do]');if(b&&!b.disabled)command(b.dataset.do);else if(e.target===$('veil'))closePanel()});
+window.addEventListener('keydown',e=>{
+ if(busy)return;
+ if(e.code==='Escape'&&hiddenUI&&!modal){hiddenUI=false;framing();return}
+ if(e.code==='Escape'){if(modal)closePanel();else if(state&&!document.pointerLockElement)menu();return}
+ if(modal){
+  if(e.code==='Tab'){let nodes=Array.from($('panel').querySelectorAll('button:enabled,select:enabled,input:enabled,summary,textarea')).filter(n=>n.offsetWidth);
+   if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}
+  return
+ }
+ if(!state)return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const cmd={KeyV:'glance',KeyL:'lantern',KeyU:'immersive',KeyE:'interact',KeyF:'actions',KeyM:'map',KeyT:'time',KeyJ:'journal',KeyC:'score',KeyB:'book',KeyP:'speed:'+(speed?0:1),KeyH:'guide'}[e.code];
+ if(cmd){e.preventDefault();if(!e.repeat)command(cmd);return}
+ if(e.code==='Space'){e.preventDefault();if(!e.repeat)jump()}
+ keys[e.code]=1
+});
+window.addEventListener('keyup',e=>keys[e.code]=0);
+window.addEventListener('blur',release);
+window.addEventListener('pagehide',()=>{if(state)save('auto')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){release();if(state)save('auto')}last=performance.now()});
+let drag=null;
+const look=(dx,dy)=>{if(state&&!modal){if(glance&&abs(dy)>1){glance=false;viewButtons()}cam.yaw+=dx*.0043;cam.pitch=clamp(cam.pitch-dy*.0043,-1.34,1.34)}};
+$('view').onpointerdown=e=>{if(!drag&&!document.pointerLockElement){drag={id:e.pointerId,x:e.clientX,y:e.clientY};$('view').setPointerCapture(e.pointerId)}};
+$('view').onpointermove=e=>{if(drag?.id===e.pointerId&&!document.pointerLockElement){look(e.clientX-drag.x,e.clientY-drag.y);drag.x=e.clientX;drag.y=e.clientY}};
+$('view').onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
+$('view').ondblclick=()=>{if(matchMedia('(pointer:fine)').matches)$('view').requestPointerLock?.()?.catch(()=>toast('拖动画面也可以环视。'))};
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement=== $('view'))look(e.movementX,e.movementY)});
+function joy(e){const b=$('pad').getBoundingClientRect();let x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,m=max(34,hypot(x,y));stickX=x/m;stickY=y/m;$('knob').style.transform='translate('+stickX*34+'px,'+stickY*34+'px)'}
+$('pad').onpointerdown=e=>{$('pad').setPointerCapture(e.pointerId);joy(e)};
+$('pad').onpointermove=e=>{if($('pad').hasPointerCapture(e.pointerId))joy(e)};
+$('pad').onlostpointercapture=()=>{stickX=stickY=0;$('knob').style.transform=''};
+$('jump').onpointerdown=jump;
+window.addEventListener('resize',()=>{if(!state)paint($('art'),custom.era)});
+$('view').addEventListener('webglcontextlost',e=>{e.preventDefault();if(state)save('auto');toast('图形上下文丢失，请刷新后读取最近一世。',30000)});
+soundIcon();front();
