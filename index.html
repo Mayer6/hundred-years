@@ -53,7 +53,7 @@ h1{font-size:clamp(66px,min(8.3vw,14vh),150px);line-height:1.28;letter-spacing:-
 .era b{display:block;font:600 18px var(--serif);letter-spacing:.13em}.era small{display:block;font-size:12px;letter-spacing:.08em;margin-top:7px}
 .era:hover,.era[aria-pressed=true]{color:#ffca80}
 .era[aria-pressed=true]:before{background:#ffbf70;box-shadow:0 0 0 4px #263930,0 0 0 5px #ffc073,0 0 18px 4px #ffb060}
-#verse{position:absolute;top:20%;right:11vw;writing-mode:vertical-rl;font:500 17px var(--serif);letter-spacing:.33em;text-shadow:0 0 6px #fff2d5;color:#203836}
+#verse{position:absolute;top:7%;right:26vw;writing-mode:vertical-rl;font:500 16px var(--serif);letter-spacing:.26em;text-shadow:0 0 6px #fff2d5;color:#203836}
 #verse:after{content:"";display:inline-block;height:34px;width:1px;background:currentColor;vertical-align:middle;margin-top:10px}
 #hud{color:#fff7dc;pointer-events:none;text-shadow:0 1px 3px #0007}
 #hud button{pointer-events:auto;text-shadow:inherit}
@@ -107,7 +107,7 @@ textarea{resize:vertical}
 .lineitem{padding:10px 0;border-bottom:1px solid var(--rule);line-height:1.6}
 .lineitem:last-child{border-bottom:0}
 #mapCanvas,#chart{display:block;border-radius:6px;max-width:100%;width:100%;margin:10px auto;touch-action:manipulation}
-#mapCanvas{cursor:crosshair}
+#mapCanvas{cursor:crosshair;width:min(100%,52vh);border:1px solid #8e865376}#summary{max-width:44vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#starting{white-space:nowrap}#stats{max-width:31vw}#stats b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#resources{font-variant-numeric:tabular-nums}.lineitem{overflow-wrap:anywhere}#pBottom button{min-width:max-content}
 #chart{background:#fdf8e9}
 .metric{font:700 27px/1.3 var(--serif);color:var(--red);font-variant-numeric:tabular-nums}
 .big{font:700 42px/1.35 var(--serif);color:var(--red)}
@@ -128,7 +128,7 @@ button:focus:not(:focus-visible){outline:0}
 #radar,#hud kbd,#instructions{display:none}
 #hudBottom{gap:5px;bottom:max(12px,env(safe-area-inset-bottom))}#hudBottom button{font-size:12px;padding:8px;gap:4px;flex-direction:column;min-width:50px}
 #hudTop .round{width:35px;height:35px}#hudTop>.row{gap:5px}
-#stats{font-size:12px;padding:8px 10px}#stats b{font-size:16px}
+#stats{max-width:59vw;font-size:12px;padding:8px 10px}#stats b{font-size:16px}
 #resources{gap:8px;margin-top:2px}#clock{top:97px;padding:2px;left:16px;transform:none}#clock button{height:28px;min-width:32px}
 #mission{display:none}#compass{left:auto;right:12px;transform:none;top:96px;width:140px;font-size:12px}
 #toast{bottom:26%;font-size:14px;max-width:78vw}
@@ -136,7 +136,7 @@ button:focus:not(:focus-visible){outline:0}
 @media(max-aspect-ratio:23/20){
 #intro{inset:16% 7.5vw auto;width:85vw;transform:none}h1{font-size:min(16.6vw,11.8vh);margin:1.2vh 0}
 #poem{font-size:min(4.1vw,2.5vh);margin-bottom:3.6vh}#mast{inset:3.6% 6vw auto}
-#starting{font-size:19px}#summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#summary{font-size:13px;margin-bottom:12px}
+#starting{font-size:19px}#summary{max-width:84vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#summary{font-size:13px;margin-bottom:12px}
 #enter,#setup{height:47px;min-width:0;padding:9px 16px;gap:9px;font-size:16px}
 #saves .txt{padding:0 10px;background:#fff3d994;border-radius:4px}
 #saves{gap:10px}#verse{display:none}
@@ -335,7 +335,7 @@ const Sim = (() => {
   }
   function affinity(s,id,amount) {
     const r=relation(s,id);
-    s.relations['#'+String(id||'街坊').slice(0,90)] = {trust:clamp(r.trust+amount),visits:r.visits+1,lastDay:s.day};
+    s.relations['#'+String(id||'街坊').slice(0,90)] = {...r,trust:clamp(r.trust+amount),visits:r.visits+1,lastDay:s.day};
     s.trust=clamp(s.trust+Math.max(1,Math.ceil(amount/(2+r.visits/2))));
     if (r.trust<30 && r.trust+amount>=30) unlock(s,'异乡知己');
     return r;
@@ -476,7 +476,7 @@ const Sim = (() => {
         if(t||s.skill>=12) text=r.visits? '「又见面了。上回的事，我还记着呢。」':'「新来此地？先找份活计，街坊会照应你。」';
         else text='乡音难辨。你跟着对方拱手回礼，听懂了几句问候。';
         if (t) text+=' 礼数提示 · 先问安，再问来意。';
-        if (r.visits===0) s.reach++;
+        if (!r.talked) { s.reach++; s.relations['#'+String(npcId||'街坊').slice(0,90)].talked=true; }
         if (s.trust>=8) unlock(s,'立足乡里');
         break;
       }
@@ -1529,10 +1529,378 @@ function renderer(canvas){
  }
  return {mesh,render,clear(){for(let m of cache.values())dispose(m);cache.clear();lastShadow=-1}}
 }
+// Two seeded wayside clearings per valley, backed by weathered earthen bluffs.
+// Mesh keys are bounded. World offsets, site locations and colliders stay per cell.
+function landmarks(R,s,obj,str,X,Z) {
+  const {era,lat=0,lon=0}=s.config, objects=[], sites=[], walls=[];
+  const seed=hash(s.config.seed,hash(Math.round(lat*1e5),Math.round(lon*1e5)));
+  const ox=X*256, oz=Z*256, roll=rng(hash(X,Z)^hash(seed,397)),
+    old=era==='shang'||era==='qin', magical=era==='myth';
+  const roof=era==='shang'?'#b38d52':magical?'#2b716e':'#425555',
+    post=old?'#72412f':'#94482f', ochre='#d9ad59', red=old?'#a9492c':'#cd4029',
+    timber='#70432b', sandstone='#a68968', fern='#617939';
+  const types=[
+    ['山道驿亭',['rest','eat','explore','organize']],
+    ['祈年古树',['plant','relief','rest','explore']],
+    ['陶窑旧址',['craft','work','explore']],
+    ['山下药圃',['plant','farm','rest','explore']],
+    ['塬边泉眼',['irrigate','explore','rest','plant']]
+  ];
+  const postMesh=(key,gen)=>R.mesh('wild:'+era+':'+key,gen);
+  // Each patch is independent of the order in which the player visits cells.
+  function rock(g,x,z,w,d,h,col,f,green=true){
+    const n=8;
+    let last;
+    const dx=(f()-.5)*w*.2,dz=(f()-.5)*d*.19;
+    for(const [j,a,b] of [[0,-.06,1],[1,.43,.87],[2,.9,.655],[3,1,.477]]){
+      const row=[];
+      for(let i=0;i<n;i++){
+        const angle=TAU*(i+.5)/n, r=b*(.91+f()*.145);
+        row.push([x+w*sin(angle)*r+dx*j*.33,h*(a+(j?(f()-.5)*.106:0)),z+d*cos(angle)*r+dz*j*.33]);
+      }
+      if(last)for(let i=0;i<n;i++){
+        const k=(i+1)%n, c=j===3&&green?'#96a354':j===1?'#877860':col;
+        g.tri(last[i],last[k],row[k],c);g.tri(last[i],row[k],row[i],j===3&&green?'#859844':f()<.5?c:col);
+      }
+      last=row;
+    }
+    for(let i=0;i<n;i++)g.tri(last[i],last[(i+1)%n],[x+dx,h*1.04,z+dz],green?'#9aac64':col);
+  }
+  function bluff(g,k){
+    const f=rng(2307+k*587), c=['#b9996d','#b39266','#9b9080'][k];
+    rock(g,0,0,7.15,6.91,[8.6,13.4,10.7][k],c,f);
+    for(let i=0;i<12;i++){
+      const a=TAU*i/12, r=4+f()*2.1;
+      rock(g,sin(a)*r,cos(a)*r,1.6+f()*2,1.7+f()*2,1.43+f()*3.9,c,f,f()>.36);
+    }
+    // Sparse dark pines growing from the crown of the loess outcrop.
+    for(let i=0;i<3;i++){
+      const x=i*1.64-1.7,z=f()*1.6-.85,h=[8.6,13.4,10.7][k]-.93,top=h+2+f()*2.7;
+      g.beam([x,h-.67,z],[x+.37,top,z],.14,timber);
+      for(let j=0;j<3;j++){
+        const y=top-j*.66,w=.85+j*.27;
+        for(let b=0;b<7;b++){
+          const p=a=>[x+.33+w*sin(a*TAU/7),y-.72+cos(a*TAU/7)*.21,z+w*cos(a*TAU/7)];
+          g.tri(p(b),p(b+1),[x+.35,y+.7,z],j===2?'#345e4a':'#49754d');
+        }
+      }
+    }
+  }
+  function clearing(g,k){
+    const f=rng(k*137+16);
+    for(let i=0;i<17;i++){
+      const p=j=>[sin(j*TAU/17)*(5.6+sin((j%17)*4)*.55),.021,cos(j*TAU/17)*5.46];
+      g.tri([0,.021,0],p(i),p(i+1),i%4?'#be9f6b':'#c1a371');
+    }
+    for(let i=0;i<66;i++){
+      const a=f()*TAU,b=4.5+f()*4.6,x=sin(a)*b,z=cos(a)*b;
+      if(abs(x)<1.45&&z>0)continue;
+      for (let j=0;j<4;j++){
+        const d=f()*.32,h=.17+f()*.429;
+        g.tri([x+d-.083,.01,z],[x+d+f()*.52-.26,h,z+f()*.27],[x+d+.072,.01,z+.069],j%2?fern:'#a4a84c');
+      }
+      if(i%3===0)g.box(x,.42,z,.12,.075,.125,magical?'#eb94ad':'#f1be4d',0,a,.31);
+    }
+    for(let i=0;i<5;i++){
+      const x=(f()-.5)*.86,z=i*1.16+4.24;
+      g.box(x,.031,z,1.13+f()*.63,.054,.64+f()*.224,'#bca67f',0,(f()-.5)*.45);
+    }
+    g.box(-3.67,1.08,3.4,.115,2.19,.124,timber);
+    g.box(-3.67,1.75,3.4,1.18,.34,.16,'#885533');
+    for(const t of [-1,1])g.beam([-3.4,1.75,3.488],[-3.56,1.75+t*.11,3.488],.048,ochre);
+    g.box(-3.771,1.75,3.489,.45,.059,.05,ochre);
+    g.box(-3.67,2.076,3.4,.167,.118,.16,red);
+  }
+  function pavilion(g){
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const x=sx*2.07,z=sz*2.07;
+      g.box(x,1.7,z,.26,3.4,.26,post);
+      g.box(x,.19,z,.45,.38,.45,'#908477');
+      for(const u of [-1,1]){
+        g.beam([x,2.6,z],[x+.712*u,3.31,z],.107,timber);
+        g.beam([x,2.6,z],[x,3.31,z+.71*u],.107,timber);
+      }
+      g.box(x,3.12,z,.61,.155,.61,ochre);
+      g.box(x,3.24,z,.86,.17,.86,post);
+      for(const h of [2.41,2.83])g.box(x,h,z,.283,.075,.283,ochre);
+      if(sz>0) {
+        g.box(x,2.85,z+.39,.043,.715,.048,timber);
+        g.box(x,2.4,z+.39,.31,.436,.31,red,0,.28);
+        g.box(x,2.123,z+.39,.156,.115,.152,ochre);
+      }
+    }
+    for(const t of [-1,1]){
+      g.box(t*2.07,3.29,0,.34,.25,5.25,timber);
+      g.box(0,3.29,t*2.07,5.25,.25,.34,timber);
+      g.box(t*1.96,.49,0,.47,.12,3.84,'#ab7848');
+      for(const z of [-1.37,1.37])g.box(t*1.96,.24,z,.27,.476,.19,timber);
+      g.box(t*2.065,.95,0,.125,.129,4.16,timber);
+    }
+    for(let i=0;i<4;i++){
+      const point=(u,v)=>{
+        const x=u*3.18*v,z=3.18*v,h=3.45+2.44*(1-v)**1.65+(old?.18:.67)*u**4*v*v;
+        return [[x,h,z],[z,h,-x],[-x,h,-z],[-z,h,x]][i];
+      };
+      for(let j=0;j<10;j++){
+        const a=j/5-1,b=(j+1)/5-1;
+        for(let k=0;k<4;k++){
+          const u=k/4,v=(k+1)/4,c=j%2?roof:era==='shang'?'#b89560':'#4d6364';
+          g.tri(point(a,u),point(a,v),point(b,v),c);
+          if(k)g.tri(point(a,u),point(b,v),point(b,u),c);
+          if(j===0)g.beam(point(a,u),point(a,v),.13,ochre);
+        }
+        g.beam(point(a,1),point(b,1),.142,post);
+      }
+    }
+    g.box(0,6.03,0,.29,.42,.29,ochre,0,pi4);
+    g.box(0,6.414,0,.089,.443,.091,post);
+  }
+  function ribbons(g) {
+    const f=rng(8101);
+    for(let i=0;i<15;i++){
+      const a=i*TAU/15,u=sin(a),v=cos(a),r=1.32+f()*1.92;
+      const x=u*r,z=v*r,y=5.68+f()*.98,dy=1.5+f()*2.32;
+      const p=[x,y,z],b=[x+.155,y-dy*.64,z+.093],c=[x*.93,y-dy,z+.184];
+      g.beam([0,4.68,0],p,.121,timber);
+      g.beam(p,b,.096,i%5?red:ochre);
+      g.beam(b,c,.109,i%5?red:ochre);
+      g.box(c[0],c[1]-.148,c[2],.164,.318,.048,ochre,0,a);
+      g.box(c[0],c[1]-.354,c[2],.035,.135,.035,red);
+    }
+    for(let i=0;i<9;i++)g.box(0,1.34+i*.066,0,.91,.065,.91,i%3?red:ochre,0,i*.23);
+    for(let i=0;i<14;i++){
+      const a=i*TAU/14;
+      g.box(sin(a)*1.66,.22,cos(a)*1.66,.697,.44,.491,'#988f78',0,a);
+    }
+  }
+  function kiln(g){
+    const f=rng(87654);
+    rock(g,0,0,3.48,3.12,3.89,'#ae6847',f,false);
+    for(const t of [-1,1]){
+      g.box(1.52*t,2.69,-.96,.93,5.38,.93,'#945238');
+      g.box(1.52*t,5.41,-.96,1.07,.26,1.07,'#753c28');
+      g.box(1.52*t,5.547,-.96,.73,.024,.73,'#432c23');
+      g.box(1.03*t,.68,2.42,.45,1.36,1.7,'#c08c58');
+    }
+    g.box(0,.55,2.952,1.66,1.14,.586,'#492c26');
+    for(let i=0;i<10;i++){
+      const a=i*PI/10,b=a+PI/10;
+      g.tri([0,1.1,3.245],[.982*cos(a),1.1+.981*sin(a),3.245],[.982*cos(b),1.1+.981*sin(b),3.245],'#492c26');
+      g.box(cos((a+b)/2),1.102+sin((a+b)/2),2.73,.426,.307,1.08,i%2?'#b17750':'#c3966a',0,0,(a+b)/2);
+    }
+    for(let i=0;i<6;i++)g.box(-.62+i*.25,.09,3.09,.133,.174,.86,i%2?'#cf5125':'#863c24',0,.02*i);
+    for(let i=0;i<5;i++){
+      const x=(i%2?1:-1)*(1.78+i*.396);
+      g.box(x,.156,2.74,.443,.316,.452,'#a25e37',0,pi4);
+      g.box(x,.373,2.74,.286,.147,.283,'#994d35',0,pi4);
+      g.box(x,.482,2.74,.351,.089,.353,'#c98550',0,pi4);
+    }
+  }
+  function garden(g){
+    const f=rng(553);
+    for(const a of [-1,1]){
+      g.box(2.66*a,.071,0,2.92,.139,6.6,'#9a7441');
+      for(const b of [-1,1])g.box(2.66*a+1.49*b,.161,0,.129,.31,6.71,timber);
+      for(let i=0;i<6;i++)for(let j=0;j<13;j++){
+        const x=2.66*a+i*.45-1.13,z=j*.48-2.863,h=.44+f()*.38;
+        for(let n=0;n<3;n++){
+          const u=cos(n*2.094),v=sin(n*2.094);
+          g.tri([x-.07*v,.146,z+.07*u],[x+.32*u,h,z+.32*v],[x+.07*v,.146,z-.07*u],n===1?'#85933a':'#548446');
+        }
+        if(f()<.25)g.box(x,h-.14,z,.105,.096,.109,'#f0c35b',0,j);
+      }
+    }
+    for(let i=-4;i<=4;i+=2)g.box(i,1.12,-3.42,.119,2.24,.119,timber);
+    for(let i=0;i<4;i++)g.box(0,.74+i*.423,-3.42,8.49,.056,.091,timber);
+    for(let i=-8;i<=8;i++){
+      const x=i*.413;
+      g.beam([x,2.04,-3.41],[x+.31,.836,-3.43],.061,'#6d873f');
+      g.box(x+.18,1.362+f()*.37,-3.29,.15,.36,.18,i%4?'#99743a':red,0,.4,-.19);
+    }
+  }
+  function spring(g) {
+    const f=rng(837);
+    for(let i=0;i<19;i++){
+      const a=i*TAU/19,b=(i+1)*TAU/19, r=3.36;
+      g.tri([0,.096,0],[sin(a)*r,.096,cos(a)*r],[sin(b)*r,.096,cos(b)*r],i%3?'#479393':'#529d9a');
+      rock(g,sin(a)*r,cos(a)*r,.76,.764,.39+f()*.52,sandstone,f,false);
+    }
+    for(let k=0;k<4;k++)rock(g,-1.81+k*1.18,-2.83,1.38,1.57,k===2?4.91:2.9,sandstone,f);
+    g.beam([.45,2.427,-2.1],[0,2.28,-.57],.30,timber);
+    g.beam([0,2.28,-.57],[0,.103,-.39],.14,'#add6bd');
+    for(let i=0;i<27;i++){
+      const a=f()*TAU,b=f()*2.67;
+      g.box(sin(a)*b,.112,cos(a)*b,.37,.014,.047,'#a2d7c6',0,a);
+    }
+  }
+  const pi4=PI/4, generators=[pavilion,ribbons,kiln,garden,spring];
+  const first=(!X&&!Z), n=first?0:floor(roll()*5);
+  for(const sign of [-1,1]){
+    const id=sign<0?n:first?1:(n+1+floor(roll()*4))%5;
+    const k=floor(roll()*3), x=ox+82+floor(roll()*8), z=oz+sign*(73+floor(roll()*8)), ang=sign===1?PI:0;
+    const local=(dx,dz,w,d,h)=>walls.push({x:x-dx*sign,z:z-dz*sign,w,d,h});
+    const mesh=postMesh('feature'+id,g=>generators[id](g));
+    objects.push(obj(mesh,x,z,ang,0,1,11));
+    objects.push(obj(postMesh('earth'+k,g=>clearing(g,k)),x,z,ang,0,1,13));
+    const bx=ox+100+roll()*1.22,bz=oz+sign*(88+roll()*1.4);
+    const ridgeAngle=roll()*TAU;
+    objects.push(obj(postMesh('ridge'+k,g=>bluff(g,k)),bx,bz,ridgeAngle,0,1,19));
+    walls.push({x:bx,z:bz,w:5.53,d:5.53,h:8});
+    for(let j=0;j<12;j++){
+      const a=j*TAU/12+ridgeAngle;
+      walls.push({x:bx+sin(a)*5.79,z:bz+cos(a)*5.79,w:1.42,d:1.42,h:5});
+    }
+    local(-3.67,3.4,.074,.074,2.19);
+    if(id===0) for(const i of [-1,1])local(i*2.048,0,.305,2.274,3.49);
+    if(id===1){
+      objects.push(obj(str('tree',2),x,z,0,0,1.79,13));
+      local(0,0,.52,.52,7);
+      for(let i=0;i<14;i++)local(sin(i*TAU/14)*1.66,cos(i*TAU/14)*1.66,.291,.291,.44);
+    }
+    if(id===2)local(0,0,2.64,3.19,4.1);
+    if(id===3)local(0,-3.42,4.26,.069,2.24);
+    if(id===4)local(0,-.479,3.54,3.86,1.1);
+    for(const j of [-1,1]){
+      const tx=x+j*9.46,tz=z+sign*(3.88+roll()*3.15),scale=.82+roll()*.57;
+      objects.push(obj(str('tree',floor(roll()*6)),tx,tz,roll()*TAU,0,scale,10));
+      walls.push({x:tx,z:tz,w:.285*scale,d:.285*scale,h:3.1*scale});
+    }
+    sites.push({x,z:z-sign*[.33,2.41,3.93,0,4.04][id],name:types[id][0],list:types[id][1],type:'place'});
+  }
+  return {objects,sites,walls};
+}
+// Dialogue proposes ordinary simulation actions. It neither grants rewards nor
+// mutates the timeline. f.job follows the occupation order in world().
+function encounter(s,f) {
+  const j=f.job, bond=Sim.relation(s,f.id), count=s.counts, era=s.config.era;
+  const option=(label,ids,outcome)=>({label,ids:ids.split(' '),outcome});
+  const scene=(line,a,b)=>({line,choices:[option(...a),option(...b)]});
+  const listen=['先听听来龙去脉','talk','话说开了，对方的神色也松了些。'];
+  if(!s.abilities.includes('通言') && s.skill<12) {
+    const [motion,thing]=[
+      ['捧起一把谷子，摊开手比了个数','谷子'],
+      ['捡了根树枝，在地上画出一道弯渠','水渠'],
+      ['指着地上的几笔字，等你跟着念','名字'],
+      ['把手一抬，又朝路口指了指','路口'],
+      ['拉直一根线，在指间绕了两圈','丝线'],
+      ['翻过手腕，轻轻按了两下','手腕'],
+      ['蹲在地上，学小鸡一伸一缩地啄食','小鸡'],
+      ['掌心朝下，顺着水流慢慢一推','河水'],
+      ['捡起落叶，举到你眼前','树叶']
+    ][j];
+    return scene('……听不清乡音。对方'+motion+'。',
+      ['跟着学说“'+thing+'”','learn','对方慢慢重复了两遍。你终于分清了几个音。'],
+      ['微笑回礼，试着搭话','talk','你们靠手势交换了问候。']);
+  }
+  const familiar=bond.visits>=2 && bond.trust>=10;
+  const close=bond.trust>=30;
+  // The active shock expires at next annual settlement. Every occupation
+  // sees a different aspect of the same loss and can suggest a response.
+  if(s.shock && s.shock.year===s.year) {
+    const crisis={
+      大旱:[
+        '往常换一袋粮的布，眼下只够换半袋了。','渠尾只剩白泥，再不引水，根就要干透了。','册上有田的人家，不见得有一口井。','天没亮，取水的队伍就排到路口了。','染缸里最后一瓢水，我给门外那家送去了。','来看病的人，十有八九先讨口水。','井绳接了三截，还是碰不着水。','船底搁上了沙，连粮也运不进来。','一路走来，井边只看见空桶。'],
+      洪涝:[
+        '仓底的粮都湿了，得趁天晴摊开晾晾。','水退了，田里却多了半尺沙。','乡亲们挤在高处，得把走散的人记下来。','水漫过旧路了，得有人守着岔口。','布匹泡了泥，还好能撕作绑带。','井里浑得很，连烧水的干柴也难寻。','水进院子时，我家的鸡飞上了屋脊。','昨夜摆了六趟渡，岸上还有人等。','河岸塌了，老柳底下倒留住一块地。'],
+      时疫:[
+        '摊前冷清，隔壁那家三天没来取粮了。','帮我收谷的几户都病了，眼看就要误农时。','学生来得少了，我挨家问过，都是病倒了。','少了好几个人值夜，送粮还得另找人手。','我把布裁成小块，托人送到病家门外。','病人家里连煮粥的米都没了。','娘病着，今天没人给我们做饭。','船拴在岸边好些天了，船上人吃什么呢？','路旁几户都闭着门，炊烟也不见了。'],
+      兵乱:[
+        '来路断了，存粮得留给逃难的人。','人都走了一半，犁还扔在田头。','逃难的人记不清去路，我在替他们寻亲。','夜里来投宿的人太多，得有人帮着照应。','只剩几块粗布，缝起来还能挡一夜风。','赶路的伤者挤满了门前，先给他们一口饭吧。','过路的人都背着包袱，怎么没一个往家走？','对岸又来了几家人，我这小船可坐不下。','有人把家门钥匙交给我，说来年就回。'],
+      地动:[
+        '墙倒了两面，粮袋还压在木梁下。','地裂了一道缝，田里的水全漏了。','屋子塌了，我把学生都带到了空地。','先把巷口的碎瓦清出来，担架才能过。','木架倒了，线还在，能拿来捆一捆木料。','屋里待不住，得把吃的送到空地上。','地面晃的时候，我抱着小狗跑了出来。','岸边石头松了，搭一条木板好上下船。','那棵老树还立着，今晚就到树下歇吧。']
+    };
+    const h=s.shock.type;
+    if(Object.hasOwn(crisis,h)) {
+      const reply=h==='大旱'&&(j===1||j===7)?['带人疏渠引水','talk irrigate','水路通了，渠尾的人家也有了盼头。']:
+        h==='洪涝'&&(j===8||j===1)?['沿塌岸补栽树苗','talk plant','湿土上插满了新枝，守岸还需些时日。']:
+        (j===3||j===2)&&s.trust>=8?['召集街坊轮值','talk organize','各家认下了值守的时辰。']:
+        ['拿出四份口粮救急','talk relief','粮交到了急需的人家手里。'];
+      return scene((close?'你来得正好。':'')+crisis[h][j],reply,
+        ['一道出力，换些钱粮','talk work','几日忙下来，你也攒下了能救急的口粮。']);
+    }
+  }
+  // Flavor is keyed to the selected fictional template. No invented quotation
+  // is attributed to a historical figure or presented as an attested event.
+  const detail={
+    shang:['拿贝来换的客人多。','黍穗要一把把挑。','木头上也能刻记号。','土垣才夯实。','捻麻线急不得。','熬汤还缺个陶罐。','我拾到一枚贝！','独木舟轻，坐稳些。','那棵老桑树，三个人才抱得住。'],
+    qin:['各地来的客人，都先看我的量器。','新路边的地夯得硬。','刻在简上的字，各地来的人也要认。','车辙深，别走正中间。','麻布得量足了尺。','背药走直道，脚底也起泡。','我能数清一辆车的辐条！','渭水的沙洲又挪了。','我一路沿着车辙走。'],
+    han:['近来车队走得慢。','出门的人多，田里缺手。','这一卷竹简，背着可沉。','这几日巡夜的人添了一倍。','有人拿旧帛来补行囊。','路上多是赶远路的人。','过路的车上堆满了竹筐。','上游来的船，带着北边的消息。','路远，结伴走才安心。'],
+    tang:['市鼓一响，来问价的人就多了。','城里收粟，乡下留种。','里巷里的孩子都爱听故事。','听见暮鼓，就该认好归路。','新裁的窄袖，干活利索。','坊里几家人轮着来问药。','我会学街上的鼓声！','往城里送粮的船最怕误时辰。','驮队一过，满路都是铃声。'],
+    song:['茶摊的客人最懂得比价。','客商上门收粮，连糠都要。','印出来的书，一页也舍不得扔。','夜里摊多，路别堵死了。','茶坊来订门帘了。','卖药的招幌被风卷了。','街头又有人说书了！','码头上，挑担的比掌船的还忙。','我赶着听一场说书。'],
+    ming:['新搬来的几家人都缺粮。','荒地翻开，尽是草根。','旧册残了，得重新誊一遍。','新砌的墙还没干透。','添置家什，少不了一匹布。','新来的人不熟这里的水土。','我在新墙上数过砖！','河埠刚修好，头一批货到了。','老路口多了几间新屋。'],
+    myth:['过路的客人也有长尾巴的。','昨夜有只白鹿来吃苗。','山里的石头也想听课。','天黑后，别跟着会走的灯。','昨夜的月光，像极了一匹绢。','山猴也来讨药了。','我听见河里的鱼说话了！','昨日有朵云跟了我一路。','山那头有座桥，只在雨后才现身。'],
+    custom:['客来客往，消息就多。','地里刚翻过土。','我常在树下教人。','路口人多，走慢些。','针线活最磨心性。','赶路的人总爱来这里歇脚。','我认得附近每条小路！','风从上游来。','这条路，我走过好几回。']
+  };
+  const greeting=close?'老友，来听我说说。':familiar?'又遇见你了。':bond.visits?'上回见过你。':'';
+  const say=(familiar?greeting:greeting+(detail[era]||detail.custom)[j]);
+  const spread=s.adoption>=30, skilled=s.tech>=s.baseTech+6;
+  const stories=[
+    [
+      ['你若有余粮，我出钱收。若是缺粮，倒有几袋货要搬。',
+        ['匀两份粮换钱','trade','秤杆平了，粮钱也当面数清了。'],['帮忙搬货抵饭钱','talk work','最后一袋落了地，商贩把工钱和口粮一并递给你。']],
+      [count.trade?'你做过买卖，知道一杆秤能惹多少是非。想个公道法子？':'熟客多了，各家用的量器却不一样。谁来教他们校一校？',
+        ['教街坊核对秤量','talk teach','两家摊主把量器并排摆好，当场试了一回。'],['再做一笔粮食买卖','trade','你们当面过秤，省去了好一番讨价还价。']]
+    ],
+    [
+      ['这把穗子粒粒饱满，你看该留种，还是磨了吃？',
+        ['挑几穗开一块试田','talk farm','你们给选种的那块地插上了木签。'],['跟着辨认好种子','learn','农人摊开手，让你细看干瘪和饱满的两粒谷。']],
+      [s.irrigation?'上游有水，下游也得有。能教各家轮着放水么？':count.farm?'种法有了，只怕明年旱。能把水引来么？':'我留了一把好种，正想找人一起试试。',
+        s.irrigation?['教各家依次分水','talk teach','渠旁多了几道记号，谁先谁后一目了然。']:count.farm?['带人开渠','talk irrigate','水从第一道田埂漫了过去。']:['一起试种','talk farm','留下的种子终于有了去处。'],
+        ['帮忙整地挣口粮','talk work','农人把锄头往肩上一扛，招呼你去领粮。']]
+    ],
+    [
+      ['这几个孩子想学一门手艺。你肯露一手么？',
+        ['摆开架势教一回','talk teach','有人照着你的样子做了一遍，又教给旁人。'],['向先生学本地称谓','learn','你把几种容易混淆的称谓念顺了。']],
+      [spread?'已有许多人用了你的法子，偏远的人家还没学会。':skilled?'新器具再好，也得有人肯学。':'只教几个学生，怕是传不了多远。',
+        s.adoption>0&&(s.trust>=20||s.power>=12)?['议请各家推广新法','talk petition','这回有人愿意把法子带到邻里之外了。']:['多教几位学徒','talk teach','新来的学徒挤满了门口。'],
+        ['打听谁还需要帮忙','talk','先生掰着指头，给你说起几家人的难处。']]
+    ],
+    [
+      ['过路人听不懂口令。你是来问路，还是帮忙引路？',
+        ['学几句问路的话','learn','你照着卫士的口音，把几个路名念了一遍。'],['带路换些钱粮','talk work','最后一位过路人找到住处时，天色已经暗了。']],
+      ['只靠几个人值守可不成。街坊愿意一同照看路口吗？',
+        ['召集街坊轮值','talk organize','你们排好轮次，夜里总有人照看这条路。'],listen]
+    ],
+    [
+      ['梭子又卡住了。你帮我理线，还是听我讲讲这花纹？',
+        ['挽起袖子帮忙理线','talk work','线头各归各的地方，织机又响了起来。'],['请教花纹的来历','learn','你认得了一种当地人常用的纹样。']],
+      [skilled?'你手巧。能把做工具的诀窍教给邻家么？':'我看过田里的旧木柄。手上起茧的人，苦处都一样。',
+        skilled?['教邻居修整工具','talk teach','几双手比着你的动作，把木柄打磨圆了。']:['试改一件农具','talk craft','新的木柄更合手，试用的人不肯放下。'],
+        ['留下来做几日帮工','talk work','织工留了你的工钱，还捎上几份口粮。']]
+    ],
+    [
+      ['赶路累了吧？这里能歇脚，后院也有些活要做。',
+        ['借个地方休养','talk rest','日头斜了又升，你总算缓过劲来。'],['帮忙分拣草叶','talk work','空筐一只只摞起来，你领到了几日的工钱。']],
+      [count.relief?'有人问起上回送粮的恩人，我没说你的名字。':'有几户人家连吃饭都成了问题。咱们能凑点粮吗？',
+        ['分四份粮给邻里','talk relief','灶上升起了烟，门里有人轻声道谢。'],['先问清各家的情形','talk','你听完了几户人家的近况。']]
+    ],
+    [
+      ['我知道哪儿有果子。你会学鸟叫吗？',
+        ['跟去找野果','talk explore','枝叶一晃，果子落得满地都是。'],['学一段当地童谣','learn','你才唱到第二句，就被笑着纠正了口音。']],
+      [count.plant?'我拿小石头给树苗围了个圈，明年能比我高吗？':'要是把果核埋下去，往后是不是人人都有果子？',
+        ['陪孩子栽几棵树','talk plant','孩子把一小捧土拍得又平又实。'],['再去野地找果子','talk explore','你们沿着鸟儿飞去的方向找到了野果。']]
+    ],
+    [
+      ['这趟船还缺个搭手。想随我走一趟，还是只学几句船上话？',
+        ['备粮随船远行','talk sail','你把行囊系紧，船离了岸。'],['学认船上的口令','learn','船家一边比划，一边教你听懂靠岸的号子。']],
+      [count.sail?'走过水路就知道，船上的本事值得传给后来人。':'你若愿意出一趟远门，我就给你留个位置。',
+        ['凑齐盘缠出航','talk sail','缆绳一松，水流推着船离开了岸。'],
+        count.sail?['向新手传授见闻','talk teach','几个年轻人挤过来，听你说路上的见闻。']:['在岸边帮忙装货','talk work','货都上了船，你也攒下些盘缠。']]
+    ],
+    [
+      ['树荫能留住过路人。可惜这一路，能歇脚的地方太少。',
+        ['在路边种树','talk plant','路旁有了几株新苗，来年或许能遮一小片荫。'],['结伴踏勘野径','talk explore','你们走过一道坡，在背风处找到了野果。']],
+      [s.ecology<65?'开田多了，下雨时泥沙便顺坡而下。':count.plant?'你栽下的树，往后自有人照看。':'走得再远，总还是要有个落脚处。',
+        s.ecology<65?['先把坡地护住','talk plant','你们顺着坡脚栽了一排树。']:['教人护林的法子','talk teach','几个过路人答应，把护林的法子带回去。'],
+        ['坐下来听一段旅途见闻','talk','故事从一条小路讲起，讲到了你从没去过的地方。']]
+    ]
+  ];
+  const [line,a,b]=stories[j][+familiar];
+  return scene(say+line,a,b);
+}
 // Landscape cells regenerate from their own coordinates. A river crosses each valley.
 const jobs=['merchant','farmer','scholar','guard','weaver','healer','child','sailor','monk'];
 const titles=['商贩','农人','先生','卫士','织工','医者','孩童','船家','行者'];
-const quips=['布帛易得，好粮难求。客人带了多少粮？','庄稼只盼两件事，种要好，水要足。','若有一技傍身，何不教给街坊？','城门外是田。过了桥，便是山野。','这匹布还差几梭。你可愿搭把手？','备粮以待荒年，胜过到处求医。','我追着鸡跑，一直跑到井旁！','看水色，辨风向，切莫拿一船人去赌。','树下乘凉时，可曾想起栽树的人？'];
 function world(R,s){
  const {era,environment,lat,lon}=s.config,seed=hash(s.config.seed,hash(Math.round(lat*1e5),Math.round(lon*1e5))), items=[],walls=[],folks=[],sites=[],cells=new Map();
  const sparse=environment==='山林',r=rng(seed),str=(t,k=0)=>R.mesh(t+k,g=>buildStructure(g,t,era,k+seed));
@@ -1613,13 +1981,14 @@ function world(R,s){
    const free=(!X&&!Z&&sparse),count=free?305:122;
    for(let j=0;j<count;j++){
     let x=q()*252-126,z=q()*252-126;
-    if(abs(x)<5||abs(z)<5||x>33&&x<51||abs(x)<34&&abs(z)<61&&!free||abs(x)<18&&abs(z)<20||x<0&&x>-38&&z>28&&z<55)continue;
+    if(x>=67&&x<=113&&abs(z)>=57&&abs(z)<=103||abs(x)<5||abs(z)<5||x>33&&x<51||abs(x)<34&&abs(z)<61&&!free||abs(x)<18&&abs(z)<20||x<0&&x>-38&&z>28&&z<55)continue;
     cell.push(obj(str('tree',j%6),x+256*X,z+256*Z,j,0,.63+q()*.82))
    }
    for(let z of [36,49])cell.push(obj(field,-16+256*X,z+256*Z,0,0,1,13));
    if(X||Z){
     for(let i of [-1,1])for(let j of [-1,1])cell.push(obj(str('house',j+1),256*X+i*12,256*Z+j*10,j===1?PI:0));
    }
+   cell.landmarks=landmarks(R,s,obj,str,X,Z);
    cells.set(id,cell)
   }
   return cells.get(id)
@@ -1653,22 +2022,25 @@ function world(R,s){
  for(let i of [-1,1]){items.push(obj(str('boat',1),39,i*11,0,-.15));add('tree',32,i*6,0,4)}
  site(-15,36,'试验田',['farm','irrigate','plant']);site(35,0,'河埠',['sail','trade','work']);site(54,0,'河岸林地',['explore','plant']);
  function npc(i,x,z,job,walk=0){
-  const f=rng(hash(seed,i+30)),pick=str=>str[floor(f()*str.length)];
+  const f=rng(hash(s.config.seed,i+30)),pick=str=>str[floor(f()*str.length)];
   let name=pick('白王李崔赵韦张杜温苏韩林宋陈何严')+pick('青阿仲秋元长景行兰安云怀若灵')+pick('禾川书简远生娘玉山平宁七九石柳');
-  folks.push({x,z,homeX:x,homeZ:z,name,job,id:'p'+i,kind:titles[job],walk,rot:0,seed:hash(i,seed),list:['talk','learn',...([['trade','work'],['farm','irrigate'],['teach','petition'],['organize','petition'],['craft','work'],['rest','relief'],['explore'],['sail','trade'],['teach','plant']][job])]})
+  folks.push({x,z,homeX:x,homeZ:z,name,job,id:'p'+i,kind:titles[job],walk,rot:0,seed:hash(i,s.config.seed),list:['talk','learn',...([['trade','work'],['farm','irrigate'],['teach','petition'],['organize','petition'],['craft','work'],['rest','relief'],['explore'],['sail','trade'],['teach','plant']][job])]})
  }
  npc(0,-1.27,10.64,4);
  if(!sparse){
   for(let i=1;i<25;i++){
    let j=i%2?1:-1;
    if(i<=6)npc(i,j*2.15,(floor((i-1)/2)-1)*9, [0,0,1,2,5,0,4][i]);
-   else if(i<=14)npc(i,j*(.6+r()*1.2),-19+r()*38,i%9,3+r()*3);
+   else if(i<=14)npc(i,j*(.6+r()*.63),-18+floor((i-7)/2)*7.4,i%9,2.7+r()*.53);
    else npc(i,j*17,(i-19)*3.2,i%9,4)
   }
   npc(26,-2,-23,3);npc(27,7,-37,2)
  }
  npc(28,34,2,7);npc(29,-5,34,1);npc(30,53,-2,8);
  const animals=[['horse',19,3.9],['dog',-2.3,5],['hen',1.9,16],['hen',2.4,16.9],['horse',-8,32]];
+ const originLandmarks=getCell(0,0).landmarks;
+ for(let t of originLandmarks.sites)stops.push([t.x,t.z,t.name]);
+ const around=(x,z)=>getCell(Math.round(x/256),Math.round(z/256)).landmarks;
  const upgrades=[];
  function update(){
   upgrades.length=0;
@@ -1683,11 +2055,15 @@ function world(R,s){
   for(let [id] of cells){let [a,b]=id.split('/').map(Number);if(abs(a-cx)>1||abs(b-cz)>1)cells.delete(id)}
   for(let j=cx-1;j<=cx+1;j++)for(let k=cz-1;k<=cz+1;k++){
    if(abs(x-j*256)>281||abs(z-k*256)>281)continue;
+   out.push(...getCell(j,k).landmarks.objects);
    for(let o of getCell(j,k))if(o.flat||hypot(o.x-x,o.z-z)<(o.scale>1?111:92))out.push(o)
   }
   for(let f of folks){
    const phase=t*.32+f.seed%70,walking=f.walk&&hour>5&&hour<21&&hypot(f.x-x,f.z-z)>2.6;
-   if(walking)f.z=f.homeZ+f.walk*sin(phase);
+   if(walking){
+    const next=f.homeZ+f.walk*sin(phase);
+    if(!folks.some(other=>other!==f&&hypot(other.x-f.x,other.z-next)<.65)&&hypot(x-f.x,z-next)>.72&&!collides(f.x,next,0))f.z=next
+   }
    let d=hypot(x-f.x,z-f.z);if(d>65)continue;
    f.rot=d<4?Math.atan2(x-f.x,z-f.z):walking?(cos(phase)>0?0:PI):f.x>0?-PI/2:PI/2;
    let frame=walking&&d<24?floor((t*9+f.job)%8):-1;
@@ -1704,6 +2080,8 @@ function world(R,s){
  function collides(x,z,y){
   let a=x-256*Math.round(x/256),b=z-256*Math.round(z/256);
   if(a>35.5&&a<49.5&&abs(abs(b)-3.3)<.34&&y<1.3)return true;
+  for(let wall of around(x,z).walls)if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
+  if(upgrades.some(o=>o.radius===9&&o.z===31&&hypot(o.x-x,o.z-z)<.33*o.scale+.2))return true;
   if(abs(x)>128||abs(z)>128){
     let u=abs(a)-12,v=abs(b)-10;
     if(abs(u)<4.28&&abs(v)<3.3&&(abs(u)>3.58||v>2.63||v< -2.63&&abs(u)>.83))return true
@@ -1712,7 +2090,7 @@ function world(R,s){
   return false
  }
  function river(x,z){x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,sites,stops,walls,visible,collides,river,update}
+ return {items,folks,sites,cell:getCell,around,stops,walls,visible,collides,river,update}
 }
 const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2}),dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const paths={
@@ -1764,7 +2142,7 @@ function popup(tag,kicker,heading,html,footer='',wide=false){
  $('dismiss').focus({preventScroll:true})
 }
 function closePanel(){modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
-function release(){keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
+function release(){drag=null;keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
 function home(){
  if(state)save('auto');
  state=null;level=null;gpu?.clear();speed=1;closePanel();$('hud').hidden=$('view').hidden=true;$('front').hidden=false;
@@ -1772,7 +2150,7 @@ function home(){
 }
 function front(){
  const c=custom;
- $('starting').innerHTML=icon('pin')+eras[c.era][0]+' · '+esc(c.place)+'<small>'+dateY(c.year)+'</small>';
+ $('starting').innerHTML=icon('pin')+eras[c.era][0]+' · '+esc(c.place.length>9?c.place.slice(0,8)+'…':c.place)+'<small>'+dateY(c.year)+'</small>';
  $('summary').textContent=(c.mode==='body'?'身穿':c.memory?'魂穿 · 继承记忆':'魂穿 · 零记忆')+'　/　'+(c.role==='random'?'随机身份':roles[c.role])+'　/　'+(Sim.preview(c.system).join('、')||'无')+'系统';
  $('verse').textContent=eras[c.era][3];
  $('rail').innerHTML=Object.entries(eras).map(([id,[name,y]])=>'<button class="era" data-do="era:'+id+'" aria-pressed="'+(c.era===id)+'"><b>'+name+'</b><small>'+(id==='custom'?'时空坐标':id==='myth'?'神话世界':dateY(y))+'</small></button>').join('');
@@ -1843,16 +2221,19 @@ function guide(){
 }
 const startPos=()=>({x:0,z:13.5,y:1.58,yaw:-.13,pitch:-.065,vy:0,feet:0,vx:0,vz:0});
 const signal=()=>state.day>=Sim.END?'百年已满':state.dead?'后世旁观':Sim.settled(state)?'已安顿':'未安顿';
-function enterGame(s,events=[],at=startPos(),name='初行',time=9){
+function enterGame(s,events=[],at=startPos(),name='初行',time=9,prefs={}){
  if(!gpu){
   try{gpu=renderer($('view'))}catch(err){console.error(err)}
   if(!gpu){popup('unsupported','图形支持','需要 WebGL 2',note('当前浏览器未提供 WebGL 2。请启用浏览器硬件加速后重新打开，或换用新版 Chrome、Edge、Firefox 或 Safari。'),btn('close','返回'));return}
  }
- gpu.clear();state=s;ops=events;cam={...startPos(),...at};level=world(gpu,state);speed=1;hour=time;nav=null;goal='grow';elapsed=0;title=name;
+ gpu.clear();state=s;ops=events;cam={...startPos(),...at};level=world(gpu,state);speed=s.day===Sim.END?0:prefs.speed??1;hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
+ if(level.collides(cam.x,cam.z,0))cam=startPos();
+ cam.pitch=clamp(cam.pitch,-1.34,1.34);
+ focus=null;$('focus').hidden=true;
  $('front').hidden=true;$('view').hidden=$('hud').hidden=false;
  closePanel();save('auto');
  toast(events.length?'已回到「'+name+'」 · '+dateY(state.year):state.log[0].text+'　按 F 行动。',6200);
- last=performance.now();requestAnimationFrame(loopOnce)
+ last=performance.now();cancelAnimationFrame(frameId);frameId=requestAnimationFrame(loopOnce)
 }
 function start(){
  if(read('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
@@ -1861,7 +2242,7 @@ function start(){
 const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
 function nearest(){
  let best=null,score=Infinity;
- for(let f of [...level.folks,...level.sites]){
+ for(let f of [...level.folks,...level.sites,...level.around(cam.x,cam.z).sites]){
   let d=dist(f,cam),dot=((f.x-cam.x)*sin(cam.yaw)-(f.z-cam.z)*cos(cam.yaw))/(d||1),cost=d-dot;
   if(d<(f.kind?3.75:4.25)&&(dot>-.12||d<1.5)&&cost<score){best=f;score=cost}
  }
@@ -1883,13 +2264,16 @@ function hud(){
  $('stats').innerHTML='<b>'+esc(s.config.place.slice(0,9))+' · '+region()+'</b><div>'+dateY(s.year)+'　'+dates(s.day)+'　'+String(floor(hour)).padStart(2,'0')+' 时</div><div class="row" id="resources">'+[['life',s.health,'体力'],['food',s.food,'口粮'],['cash',s.coins,'钱'],['people',s.trust,'信任']].map(([k,n,v])=>'<span title="'+v+'">'+icon(k)+fmt(n)+'</span>').join('')+'</div>';
  let [name,steps,progress]=aims[goal],i=progress(s);
  $('mission').innerHTML='<strong>'+signal()+' · '+(s.dead?'遗泽传世':name)+'</strong><br>'+(s.dead?'打开推演，查看此后的岁月':steps[i]?('可选 '+(i+1)+'/3　'+steps[i]):goal==='free'?'自由探索，无指定目标':'已达成 · 可在纪事更换目标')+'<br>第 '+floor(s.day/360)+' / 100 年　功业 '+fmt(Sim.score(s).total);
+ if($('clock').dataset.mode!==speed+'-'+(s.day>=Sim.END)){
+ $('clock').dataset.mode=speed+'-'+(s.day>=Sim.END);
  $('clock').innerHTML=[0,1,10,100,1000].map(v=>btn('speed:'+v,v?v+'×':icon('pause'),v===speed?'on':'',s.day>=Sim.END)).join('');
  $('clock').firstChild.title='暂停日历';$('clock').firstChild.setAttribute('aria-label','暂停日历');
+ }
  drawMap($('mini'),true)
 }
 function refreshNearby(){
  let f=nearest();
- if(f!==focus||!f||$('focus').hidden){
+ if(f!==focus||$('focus').hidden!==(!f||state.dead||state.day===Sim.END)){
   focus=f;$('focus').hidden=!f||state.dead||state.day===Sim.END;
   if(f)$('focus').innerHTML='<kbd>E</kbd> '+esc(nearName(f))+'　互动'
  }
@@ -1918,15 +2302,15 @@ function move(dt){
 }
 let last=0,lastHud=0,frameId=0;
 function loopOnce(now){
- cancelAnimationFrame(frameId);if(!state)return;
+ if(!state)return;
  frameId=requestAnimationFrame(loopOnce);
  if(modal||document.hidden){last=now;return}
  const dt=clamp((now-last)/1000,.00001,.09);last=now;elapsed+=dt;
  move(dt);
  if(speed&&state.day<Sim.END){
-  hour+=dt*.2*speed;
+  const before=hour;hour+=dt*.2*speed;
   if(hour>=24){
-   let days=floor(hour/24);hour%=24;apply('wait',days,true)
+   let days=floor(hour/24);hour%=24;apply('wait',days,true,before)
   }
  }
  refreshNearby();
@@ -1934,16 +2318,18 @@ function loopOnce(now){
  const skyLight=clamp(.6+.66*sin((hour-6)*PI/12),.135,1);
  gpu.render(cam,level.visible(cam,elapsed,hour),elapsed,skyLight)
 }
-function apply(id,arg='',silent=false){
+function apply(id,arg='',silent=false,startHour=hour){
  if(state.day===Sim.END){scores();return}
  const skip=id==='wait',why=skip?'':Sim.cost(state,id,arg);
  if(why){toast(why);return}
+ if(ops.length>=49998&&id!=='wait'){toast('轨迹已满，请推演至百年或从较早节点分叉。');return}
  const old=state.day,wasDead=state.dead,n=state.achievements.length;
  const text=skip?Sim.advance(state,arg):Sim.act(state,id,arg);
  const at=[Math.round(cam.x*100)/100,Math.round(cam.z*100)/100];
  let prev=ops[ops.length-1];
- if(skip&&silent&&prev?.[0]==='wait'&&prev[4]===1) {prev[1]+=state.day-old;prev[3]=at}
- else ops.push([id,skip?state.day-old:arg,old,at,silent?1:0]);
+ if(skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998)) {prev[1]+=state.day-old}
+ else ops.push([id,skip?state.day-old:arg,old,at,silent?1:0,startHour]);
+ if(state.day===Sim.END||!wasDead&&state.dead)speed=0;
  if(!silent)closePanel();
  level.update();save('auto');hud();
  if(state.day===Sim.END){speed=0;addRank();scores();return}
@@ -1957,6 +2343,23 @@ function actionCard(id,npc=''){
  let a=Sim.actions[id],why=Sim.cost(state,id,npc);
  return btn('act:'+id+':'+npc,'<div class="flex"><b>'+a.name+'</b><span class="tag">'+(a.days?a.days+' 日':'即时')+'</span></div><span class="note">'+a.hint+(id==='sail'?' · 风险 '+fmt(Sim.seaRisk(state)*100)+'%':'')+'</span>'+(why?'<span class="warn note">'+why+'</span>':''),'',!!why)
 }
+const partner=(id,f)=>['talk','learn','trade'].includes(id)?f.id:'';
+function checkChoice(choice,f){
+ const draft=JSON.parse(JSON.stringify(state));
+ for(let id of choice.ids){
+  const who=partner(id,f),why=Sim.cost(draft,id,who);if(why)return why;
+  Sim.act(draft,id,who)
+ }
+ return ''
+}
+function reply(npc,i){
+ const f=level.folks.find(a=>a.id===npc);
+ if(!f||modal!=='actions'||nearest()!==f)return;
+ const choice=encounter(state,f).choices[i],why=checkChoice(choice,f);
+ if(why){toast(why);return}
+ for(let id of choice.ids)apply(id,partner(id,f));
+ if(!modal)toast(choice.outcome+' '+state.log.at(-1).text,5500)
+}
 function actions(interact=false){
  if(state.dead||state.day===Sim.END){scores();return}
  let f=nearest();
@@ -1964,8 +2367,12 @@ function actions(interact=false){
  let npc=f?.kind?f.id:'',intro='';
  if(interact){
   if(npc){
-   let rel=Sim.relation(state,npc),language=state.abilities.includes('通言')||state.skill>=12;
-   intro=block('<p class="song" style="font-size:18px">「'+(language?quips[f.job]:'……乡音太重，你只能听出问候。')+'」</p>'+note('往来 '+rel.visits+' 次 · 私交 '+rel.trust+(state.abilities.includes('通言')?' · 通言提示，先作揖，再问来意。':'')))
+   let rel=Sim.relation(state,npc),story=encounter(state,f);
+   intro=block('<p class="song" style="font-size:18px">「'+esc(story.line)+'」</p>'+note('往来 '+rel.visits+' 次 · 私交 '+rel.trust+(state.abilities.includes('通言')?' · 通言提示，先作揖，再问来意。':'')))
+   intro+='<div class="grid">'+story.choices.map((choice,i)=>{
+    const why=checkChoice(choice,f),days=choice.ids.reduce((n,id)=>n+Sim.actions[id].days,0);
+    return btn('reply:'+npc+':'+i,'<b>'+esc(choice.label)+'</b>'+note(days+' 日 · '+choice.ids.map(id=>Sim.actions[id].hint).join('，'))+(why?'<span class="warn">'+why+'</span>':''),'',!!why)
+   }).join('')+'</div>'
   }else intro=note('你停在'+f.name+'，可就地安排以下事务。')
  }else intro=note((state.known?esc(state.host):'身份未明 · 先观察自身')+'　/　体力 '+state.health+'　/　口粮 '+state.food+'　/　钱 '+state.coins+'　/　'+signal());
  let tabs=interact?{'眼前可做':f.list}:{'起居':['observe','work','eat','rest','explore'],'人情':['talk','learn','trade','organize','petition'],'营生与远行':['farm','irrigate','craft','teach','plant','relief','sail']};
@@ -1983,8 +2390,11 @@ function timePanel(){
 function finish(){
  popup('confirm','百年挑战','让后世作答？',note('将直接演化到百年终点，其间无法手动干预。结算时仍可从纪事创建分支。'),btn('time','再想想')+btn('wait:36000','确认推演','primary'))
 }
+function mapCenter(){
+ return {x:Math.round(cam.x/256)*256+19,z:Math.round(cam.z/256)*256}
+}
 function drawMap(canvas,tiny=false){
- const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=tiny?5.2:6,ox=tiny?cam.x:6,oz=tiny?cam.z:0;
+ const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=tiny?5.2:3.75,ox=tiny?cam.x:mapCenter().x,oz=tiny?cam.z:mapCenter().z;
  g.save();g.fillStyle='#ded9af';g.fillRect(0,0,w,h);g.translate(w/2,h/2);g.scale(scale,scale);g.translate(-ox,-oz);
  let rect=(x,z,b,d,col)=>{g.fillStyle=col;g.fillRect(x,z,b,d)},dot=(x,z,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,z,r,0,TAU);g.fill()};
  const cx=Math.round(ox/256)*256,cz=Math.round(oz/256)*256;
@@ -1992,13 +2402,21 @@ function drawMap(canvas,tiny=false){
   rect(cx+i-4,oz-100,8,200,'#faf0d2');rect(cx+i+36,oz-100,13,200,'#78a9a2');
   rect(ox-100,cz+i-3,200,6,'#faf0d2');rect(cx+35.8,cz+i-3,13.4,6,'#b58257');
  }
+ for(let o of level.cell(cx/256,cz/256)){
+  if(!o.flat&&o.radius===9)dot(o.x,o.z,1.48*o.scale,'#8f9e6d');
+ }
  for(let o of level.walls)rect(o.x-o.w,o.z-o.d,2*o.w+.15,2*o.d+.15,'#836048');
- for(let j of [36,49])rect(-24.5,j-5.5,17,11,'#b6b05c');
+ for(let j of [36,49])rect(cx-24.5,cz+j-5.5,17,11,'#b6b05c');
+ if(cx||cz)for(let i of [-1,1])for(let j of [-1,1])rect(cx+12*i-4,cz+j*10-3,8,6,'#95573f');
+ if(!cx&&!cz){
+  if(state.irrigation)rect(-7,29,1.6,26,'#53989b');
+  for(let j=0;j<min(3,Math.ceil(state.adoption/34));j++)rect(4.5,29.5+j*12,17,11,'#cfa74e');
+ }
  for(let f of level.folks)dot(f.x,f.z,.61,'#c04625');
- for(let f of level.sites)dot(f.x,f.z,.92,'#a57929');
+ for(let f of [...level.sites,...level.around(ox,oz).sites])dot(f.x,f.z,.92,'#a57929');
  if(!tiny){
-  g.font='bold 2.8px sans-serif';g.textAlign='center';g.lineWidth=.76;g.strokeStyle='#fff2d6';g.fillStyle='#163b33';
-  for(let [x,z,t] of level.stops){g.strokeText(t,x,z-2);g.fillText(t,x,z-2)}
+  g.font='bold 6.4px sans-serif';g.textAlign='center';g.lineWidth=.76;g.strokeStyle='#fff2d6';g.fillStyle='#163b33';
+  for(let [x,z,t] of (cx||cz?level.around(ox,oz).sites.map(f=>[f.x,f.z,f.name]):level.stops)){g.strokeText(t,x,z-2);g.fillText(t,x,z-2)}
  }
  if(nav){dot(nav.x,nav.z,1.9,'#ffaf27');dot(nav.x,nav.z,.95,'#914621')}
  g.translate(cam.x,cam.z);g.rotate(cam.yaw);g.fillStyle='#163d36';g.strokeStyle='white';g.lineWidth=.4;
@@ -2011,10 +2429,10 @@ function mapPanel(){
  '<canvas id="mapCanvas" width="760" height="660"></canvas><div class="row wrap">'+level.stops.map((e,i)=>chip('go:'+i,e[2])).join('')+'</div>'+
  note('当前位置 · 东 '+Math.round(cam.x)+' 米，北 '+Math.round(-cam.z)+' 米。图外仍可行走。')+(nav?chip('clearNav','移除标记'):''),
  btn('close','收起舆图'));
- let el=$('mapCanvas');drawMap(el);el.onclick=e=>{let b=el.getBoundingClientRect();nav={x:6+((e.clientX-b.left)/b.width-.5)*760/6,z:((e.clientY-b.top)/b.height-.5)*110,name:'标记地点'};closePanel();toast('已标记方向 · 跟随上方罗盘')}
+ let el=$('mapCanvas');drawMap(el);el.onclick=e=>{let b=el.getBoundingClientRect();nav={x:mapCenter().x+((e.clientX-b.left)/b.width-.5)*760/3.75,z:mapCenter().z+((e.clientY-b.top)/b.height-.5)*660/3.75,name:'标记地点'};closePanel();toast('已标记方向 · 跟随上方罗盘')}
 }
 function go(i){
- let [x,z,t]=level.stops[i];cam={...startPos(),x,z,yaw:i===2?-PI/2:i===3?PI/2:0};nav=null;closePanel();save('auto');toast('抵达 · '+t)
+ let [x,z,t]=level.stops[i];if(i===8)z-=3.65;if(i===7)z+=3.6;cam={...startPos(),x,z,pitch:i>=7?.18:-.055,yaw:i===2?-PI/2:i===3?PI/2:i===8?PI:0};nav=null;closePanel();save('auto');toast('抵达 · '+t)
 }
 function chart(){
  const el=$('chart'),g=el.getContext('2d'),data=state.history,top=max(...data.flatMap(e=>[e.population,e.baselinePopulation]))*1.08;
@@ -2049,15 +2467,18 @@ function journal(){
  '<h3>岁月留痕</h3>'+s.log.slice(-100).reverse().map(e=>'<div class="lineitem">'+note(eventDate(e.day))+esc(e.text)+'</div>').join(''),btn('book','管理存档')+btn('close','返回世界','primary'))
 }
 function escTitle(){return title.slice(0,30)}
-function replayView(i){
+let archive=null;
+function replayView(i,record=null){
+ archive=record;
+ const ops=record?record.events:packet().events;
  i=clamp(i,0,ops.length);
- let s=rebuild(state.config,ops.slice(0,i)),e=ops[i-1];
+ let s=rebuild(record?record.config:state.config,ops.slice(0,i)),e=ops[i-1];
  popup('replay','确定性重放  /  '+i+' of '+ops.length,'回看此世',
  '<input aria-label="轨迹进度" id="scrub" type="range" min="0" max="'+ops.length+'" value="'+i+'">'+
  block('<b>'+dateY(s.year)+' '+dates(s.day)+'　'+(e?e[0]==='wait'?'推演 '+e[1]+' 日':Sim.actions[e[0]].name:'入世')+'</b><p>'+esc(s.log.at(-1).text)+'</p>')+
  note('人口 '+fmt(s.population)+' · 年产 '+fmt(s.production)+' · 累计净增产 '+fmt(s.surplus)+' · 功业 '+fmt(Sim.score(s).total))+
- '<div class="row wrap">'+btn('step:'+(i-1),'上一步','outline',i===0)+btn('step:'+(i+1),'下一步','outline',i===ops.length)+'</div>',btn('journal','返回纪事')+btn('fork:'+i,'在此分叉','primary',i===ops.length));
- $('scrub').onchange=e=>replayView(+e.target.value)
+ '<div class="row wrap">'+btn('step:'+(i-1),'上一步','outline',i===0)+btn('step:'+(i+1),'下一步','outline',i===ops.length)+'</div>',record?btn('rank','返回百年榜'):btn('journal','返回纪事')+btn('fork:'+i,'在此分叉','primary',i===ops.length));
+ $('scrub').onchange=e=>replayView(+e.target.value,record)
 }
 const dataVersion='hy-1';
 function fingerprint(s){
@@ -2070,45 +2491,69 @@ function rebuild(c,events){
  const s=Sim.create(c);
  if(!Array.isArray(events)||events.length>50000)throw Error('轨迹数量异常');
  for(let e of events){
-  if(!Array.isArray(e)||e.length!==5||e[2]!==s.day||s.day===Sim.END||!Array.isArray(e[3])||e[3].length!==2||!e[3].every(n=>Number.isFinite(n)&&abs(n)<=1e6)||![0,1].includes(e[4]))throw Error('轨迹时序或坐标错误');
+  if(!Array.isArray(e)||![5,6].includes(e.length)||e.length===6&&(!Number.isFinite(e[5])||e[5]<0||e[5]>=24)||e[2]!==s.day||s.day===Sim.END||!Array.isArray(e[3])||e[3].length!==2||!e[3].every(n=>Number.isFinite(n)&&abs(n)<=1e6)||![0,1].includes(e[4]))throw Error('轨迹时序或坐标错误');
   const [id,arg]=e;
   if(id==='wait'){
    if(!Number.isInteger(arg)||arg<1||arg+s.day>Sim.END)throw Error('推演跨度异常');
    Sim.advance(s,arg)
   }else{
-   if(typeof id!=='string'||!Object.hasOwn(Sim.actions,id)||typeof arg!=='string'||!/^($|p([0-9]|[12][0-9]|30))$/.test(arg)||Sim.cost(s,id,arg))throw Error('轨迹含无效行动');
+   if(typeof id!=='string'||!Object.hasOwn(Sim.actions,id)||typeof arg!=='string'||arg!==''&&(!['talk','learn','trade'].includes(id)||!/^p([0-9]|1[0-9]|2[0-46-9]|30)$/.test(arg)||c.environment==='山林'&&!['p0','p28','p29','p30'].includes(arg))||Sim.cost(s,id,arg))throw Error('轨迹含无效行动');
    Sim.act(s,id,arg)
   }
  }
  return s
 }
 function packet(){
- return {version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],digest:fingerprint(state)}
+ const p={version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],goal,speed,digest:fingerprint(state)};
+ p.check=fingerprint(p);return p
 }
 function verify(p){
  if(p?.version!==dataVersion||typeof p.name!=='string'||p.name.length>50||!Number.isFinite(p.clock)||p.clock<0||p.clock>=24||!Array.isArray(p.camera)||p.camera.length!==4||!p.camera.every(n=>Number.isFinite(n)&&abs(n)<=1e6))throw Error('版本或视角信息不符');
- const s=rebuild(p.config,p.events);if(fingerprint(s)!==p.digest)throw Error('模拟结果与存档不符');return s
+ if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&![0,1,10,100,1000].includes(p.speed))throw Error('旅程设置无效');
+ if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
+ const s=rebuild(p.config,p.events);
+ if(fingerprint(s)!==p.digest){
+  if(p.check!==undefined)throw Error('模拟结果与存档不符');
+  const legacy=JSON.parse(JSON.stringify(s));legacy.reach=0;
+  const seen=new Set();
+  for(let [id,who] of p.events)if(['talk','trade','learn'].includes(id)){if(id==='talk'&&!seen.has(who))legacy.reach++;seen.add(who)}
+  for(let r of Object.values(legacy.relations))delete r.talked;
+  if(fingerprint(legacy)!==p.digest)throw Error('模拟结果与存档不符')
+ }
+ return s
 }
 function save(slot){
  if(!state)return false;const ok=write(slot,packet());if(!ok)toast('本地空间不足或存储被禁用，请导出轨迹备份。',6000);return ok
 }
+let pendingLoad=null;
+function previewLoad(p){
+ try{
+  const s=verify(p);
+  pendingLoad=p;
+  popup('confirm','已校验 · '+p.digest,'载入这段旅程？',
+   block('<b>'+esc(s.config.place)+' · '+dateY(s.year)+'</b>'+note('已历 '+floor(s.day/360)+' 年 · 功业 '+fmt(Sim.score(s).total)))+
+   note('载入会替换最近一世的自动存档，手动存档不受影响。'),
+   btn('book','返回存档')+btn('applyLoad','确认载入','primary'))
+ }catch(e){toast('无法读取 · '+e.message)}
+}
 function openPacket(p){
- try{const s=verify(p);let [x,z,yaw,pitch]=p.camera;enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock);if(s.day===Sim.END){addRank();scores()}}
+ try{const s=verify(p);let [x,z,yaw,pitch]=p.camera;enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,p);if(gpu&&s.day===Sim.END){addRank();scores()}}
  catch(e){toast('无法读取 · '+e.message)}
 }
 function fork(i){
  const sub=ops.slice(0,i),s=rebuild(state.config,sub);
  if(!save('fork'))return;
  let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
- enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year));toast('已在第 '+i+' 次行动后分叉，原时间线已保留。')
+ enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{goal,speed:0});toast('已在第 '+i+' 次行动后分叉，原时间线已保留。')
 }
+function rankList(){let arr=read('rank',[]);return Array.isArray(arr)?arr.filter(p=>p&&typeof p.digest==='string').slice(-40):[]}
 function addRank(){
  const p=packet();if(verify(p).day!==Sim.END)return;
- const arr=read('rank',[]).filter(a=>a.digest!==p.digest);arr.push(p);
+ const arr=rankList().filter(a=>a.digest!==p.digest);arr.push(p);
  if(!write('rank',arr.slice(-40)))toast('榜单保存失败，请导出备份。')
 }
 function rank(){
- let entries=[];for(let p of read('rank',[])){
+ let entries=[];for(let p of rankList()){
   try{const s=verify(p);if(s.day===Sim.END)entries.push([p,Sim.score(s).total])}catch{}
  }
  entries.sort((a,b)=>b[1]-a[1]);const normal=entries.filter(([p])=>String(p.config.weights)===String(defaultW));
@@ -2133,7 +2578,7 @@ function exportRun(){
 }
 $('upload').onchange=async e=>{
  let file=e.target.files[0];e.target.value='';if(!file)return;
- try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());verify(p);openPacket(p)}catch(e){toast('导入失败 · '+e.message)}
+ try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());previewLoad(p)}catch(e){toast('导入失败 · '+e.message)}
 };
 function menu(){
  popup('menu','百年行旅 / 离线单机','旅途小憩',note('日历与行动已暂停。'+(storageWarn?'当前本地存储不可用。':'退出到标题画面时自动保存。'))+
@@ -2154,14 +2599,16 @@ function command(op){
  case 'resetW':document.querySelectorAll('#weights input').forEach((el,i)=>el.value=defaultW[i]);break;
  case 'close':closePanel();break;
  case 'guide':guide();break;
+ case 'menu':menu();break;
  case 'actions':case 'interact':actions(k==='interact');break;
  case 'act':apply(id,arg);break;
+ case 'reply':reply(id,+arg);break;
  case 'time':timePanel();break;
  case 'wait':apply('wait',+id);break;
- case 'speed':speed=+id;closePanel();toast(speed?'时间流速 ×'+speed:'日历已暂停，仍可自由走动');break;
+ case 'speed':speed=+id;save('auto');closePanel();toast(speed?'时间流速 ×'+speed:'日历已暂停，仍可自由走动');break;
  case 'finish':finish();break;
  case 'journal':journal();break;
- case 'goal':goal=id;journal();break;
+ case 'goal':goal=id;save('auto');journal();break;
  case 'score':scores();break;
  case 'rank':rank();break;
  case 'map':mapPanel();break;
@@ -2169,10 +2616,14 @@ function command(op){
  case 'clearNav':nav=null;closePanel();break;
  case 'fork':fork(+(id??$('forkAt').value));break;
  case 'replay':replayView(0);break;
- case 'step':replayView(+id);break;
+ case 'step':replayView(+id,archive);break;
  case 'book':book();break;
- case 'load':openPacket(read(id));break;
- case 'review':openPacket(read('rank',[]).find(p=>p.digest===id));break;
+ case 'load':if(id==='auto')openPacket(read(id));else previewLoad(read(id));break;
+ case 'applyLoad':openPacket(pendingLoad);pendingLoad=null;break;
+ case 'review':{
+  const record=rankList().find(p=>p.digest===id);
+  try{verify(record);replayView(record.events.length,record)}catch{toast('该轨迹无法回看')}break
+ }
  case 'save':if(read(id))popup('save','手动存档','替换这份存档？',note('此卷旧内容将被当前时间线覆盖。'),btn('book','取消')+btn('write:'+id,'确认覆盖','primary'));else if(save(id))book();break;
  case 'write':if(save(id))book();break;
  case 'import':$('upload').click();break;
