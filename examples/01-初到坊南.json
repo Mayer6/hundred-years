@@ -1,0 +1,40 @@
+{
+  "version": "hy-1",
+  "name": "01-初到坊南",
+  "config": {
+    "era": "tang",
+    "year": 618,
+    "lat": 34.26,
+    "lon": 108.94,
+    "place": "长安里坊",
+    "mode": "soul",
+    "role": "artisan",
+    "memory": false,
+    "system": "通晓乡音、礼仪解释、选种与水利知识",
+    "environment": "都城",
+    "seed": 618729,
+    "weights": [
+      30,
+      20,
+      15,
+      15,
+      10,
+      5,
+      3,
+      2,
+      0
+    ]
+  },
+  "events": [],
+  "clock": 9,
+  "camera": [
+    0,
+    13.5,
+    -0.13,
+    -0.065
+  ],
+  "goal": "grow",
+  "speed": 0,
+  "digest": "cb0f087c",
+  "check": "ac5b1bcc"
+}
