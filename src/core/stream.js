@@ -3,7 +3,7 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 // Keep page, scene scripts and both worker dependency graphs in sync
 // across CDN upgrades. Plain files retain the original filesystem paths.
-const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.4.0':'';
+const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.4.1':'';
 const Stream=(()=>{
  const files={
   inquiry:'characters/neighborhood-conversation',props:'characters/carry-props',shoes:'graphics/foot-contact',streamPeople:'graphics/crowd-stream',facial:'characters/facial-rig',parcel:'scenes/parcel',pursuit:'characters/pursuit',traffic:'characters/traffic',carriage:'scenes/carriage',property:'characters/lost-property',pouch:'scenes/pouch',

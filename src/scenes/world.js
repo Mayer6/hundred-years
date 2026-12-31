@@ -248,7 +248,8 @@ function world(R,s,events=[]){
   }
   if(found)npc(index,x,z,3)
  }
- const residents=makeResidents({folks,s,buildings,walls,trees:getCell(0,0).filter(o=>!o.flat&&o.radius===9),
+ const recollections=makeRecollections({s,folks});
+ const residents=makeResidents({folks,s,recollections,buildings,walls,trees:getCell(0,0).filter(o=>!o.flat&&o.radius===9),
   collides,river,roomAt,canSee,stops,sites});
  const lost=makeLostProperty({folks,s,residents,collides,river,canSee});
  const pursuit=makePursuit({folks,s,residents,collides,river,canSee});
@@ -545,5 +546,5 @@ function world(R,s,events=[]){
   return amount
  }
  function river(x,z){if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,residents,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
+ return {items,folks,residents,recollections,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
 }

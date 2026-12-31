@@ -250,7 +250,7 @@ function renderer(canvas){
    rain.draw(camera,right,front,up,w/h,focal,time,daylight,objects.rain)
   }else if(!objects.rain&&rain){rain.release();rain=null}
   if(post){
-   lens.end(camera.focusAt||0,daylight,quality);lastLens=tick
+   lens.end(camera.focusAt||0,daylight,quality,focal);lastLens=tick
   }else if(lastLens>=0&&(quality<1||tick-lastLens>=120)){
    // Drop the full-resolution MSAA and depth targets after a short grace
    // period. Retain shader programs so the next portrait can restart.

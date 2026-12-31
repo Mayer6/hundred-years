@@ -184,7 +184,7 @@ function guide(){
  popup('guide','游玩指南  /  离线沙盒','初入此世',`
  <p>你只有一生，世界却会走满一百年。你可以随处行走，靠做工换取钱粮，也可以开一块试田，看看几代人后有多少家学会新耕法。</p>
  <h3>如何行走</h3>${note('WASD 移动，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。按 T 可等到清晨、正午、黄昏或入夜。按 Esc 在菜单中切换晴雨和薄雾。')}
- <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得上次往来。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。')}
+ <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得几件往事。街坊相遇时会互相传话。展开「过往见闻」可区分亲历、目击与听说。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。试玩中的「百年相簿」可以预览不同年份的同一户人家。')}
  <h3>两件街坊逸事</h3>${note('东街有一只红布货囊，可拾起、呼唤失主、当面交还。北市布摊附近按 Q 可介入追逐。按 R 报信，或跟着背绛红布卷的人跑，走到两米内对准他按 E 拦下。进入试玩路线可直接遇上这两件事。')}
  <h3>如何入户</h3>${note('沿着主街看向两侧，穿过敞开的木门便能进入民居和织坊。按 M 也可直达民居、渡口、驿亭或古树。前往田垄后按 E 开试田，可以等到作物拔节或成熟。场景随行程载入，下载版要保留完整的 src 目录。')}
  <h3>如何活下去</h3>${note('点「行动」或按 F，先观察身份、做工或开试田。每十天消耗 1 份口粮，安顿后每月获得口粮。原始人须开田，或学会乡音并赢得信任。用饭和休养恢复体力。')}
@@ -230,6 +230,7 @@ function activateGame(s,events,at,name,time,prefs){
  const prepare=()=>{
   const next=world(gpu,s,events);
   if(prefs.residents&&!next.residents.restore(prefs.residents))throw Error('居民记录无效');
+  if(!next.recollections.restore(prefs.recollections))throw Error('居民往事无效');
   if(prefs.lost&&!next.lost.restore(prefs.lost))throw Error('失物记录无效');
   if(prefs.pursuit&&!next.pursuit.restore(prefs.pursuit))throw Error('追踪记录无效');
   if(prefs.route===7)next.lost.act('start',position);
@@ -431,7 +432,8 @@ function drawFrame(dt){
  }
  camera.aspect=innerWidth/innerHeight;
  const expression=subject?faceMotion(portraitTime,subject.seed,
-  level.residents.describe(subject).attitude,speechDuration,portraitView.active):null;
+  subject.archive?0:level.residents.describe(subject).attitude,speechDuration,portraitView.active):null;
+ if(expression)portraitView.animate(expression,portraitTime,subject.seed);
  const speaking=voices.status().id;
  if(speaking){
   if(conversation&&!portraitView.active&&speaking===conversation.id)expression[0]=voices.mouth(conversation.id);
@@ -558,7 +560,7 @@ function actions(interact=false,selected=null){
   if(npc){
    let rel=level.residents.relation(f),story=encounter(state,f);
    intro=socialView.summary(f)+socialView.answer(f,story.line)+streetInquiry.field(f)+
-    socialView.controls(f,true)+socialView.proposal(f);
+    socialView.controls(f,true)+socialView.memories(f)+socialView.proposal(f);
    intro+='<div class="speechNote">往来 '+rel.visits+' 次　·　私交 '+rel.trust+(state.abilities.includes('通言')?'　·　通言已启用':'')+'</div>';
    intro+='<div class="grid">'+story.choices.map((choice,i)=>{
     const why=checkChoice(choice,f),days=choice.ids.reduce((n,id)=>n+Sim.actions[id].days,0);
@@ -753,6 +755,7 @@ function packet(withHistory=true){
  p.residents=level.residents.save();
  const lost=level.lost.save();if(lost)p.lost=lost;
  const pursuit=level.pursuit.save();if(pursuit)p.pursuit=pursuit;
+ const memories=level.recollections.save();if(memories&&withHistory)p.recollections=memories;
  if(withHistory&&streets){
   const history=streets.save(streetBudget(p));if(history)p.street=history
  }
@@ -763,6 +766,7 @@ function verify(p){
  if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&![0,1,10,100,1000].includes(p.speed))throw Error('旅程设置无效');
  if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
  const s=rebuild(p.config,p.events);
+ if(!validRecollections(p.recollections,s.day,s.config.environment,s.config.seed))throw Error('居民往事无效');
  if(!validStreetHistory(p.street,p.events,s.config.environment,s.config.seed))throw Error('街坊分叉记录无效');
  if(!validResidentSave(p.residents,s.day,s.config.seed)||p.residents?.people.some(row=>!validPersonId(row[0],s.config.environment)))throw Error('居民记录无效');
  if(!validLostSave(p.lost,s.day)||p.lost&&(s.config.environment==='山林'||p.lost.seen.some(id=>!validPersonId(id,s.config.environment))))throw Error('失物记录无效');
@@ -798,7 +802,12 @@ function openPacket(p){
  try{
   const s=verify(p);
   let [x,z,yaw,pitch]=p.camera;
-  enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed,residents:p.residents,lost:p.lost,pursuit:p.pursuit,street:p.street})
+  // Extending a loaded run can append actions and merge consecutive
+  // waits. Its verified import stays immutable, including nested positions.
+  const history=p.events.map(event=>{
+   const row=event.slice();row[3]=event[3].slice();return row
+  });
+  enterGame(s,history,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed,residents:p.residents,lost:p.lost,pursuit:p.pursuit,street:p.street,recollections:p.recollections})
  }
  catch(e){toast('无法读取 · '+e.message)}
 }
@@ -806,7 +815,7 @@ function fork(i){
  if(!Number.isSafeInteger(i)||i<0||i>ops.length)return;
  const sub=ops.slice(0,i),s=rebuild(state.config,sub);
  if(!save('fork'))return;
- const past=i===ops.length?{residents:level.residents.save(),lost:level.lost.save(),pursuit:level.pursuit.save(),street:streets.save()}:streets.fork(i);
+ const past=i===ops.length?{residents:level.residents.save(),lost:level.lost.save(),pursuit:level.pursuit.save(),street:streets.save(),recollections:level.recollections.save()}:streets.fork(i);
  let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
  enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{...past,goal,speed:0,trial:demo});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
 }

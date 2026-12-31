@@ -440,3 +440,58 @@ h1{font-size:12.6vh;margin:0 0 1.6vh}#summary{margin:4px 0 9px}#starting{font-si
 @media(max-height:550px) and (orientation:landscape){
  .portraitCast{top:58px;left:12px}
 }
+
+/* Personal and retold events retain their original speakers and dates. */
+.memories{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:12px 0 9px}
+.memories summary{cursor:pointer;font-size:14px;color:#684f2b;font-weight:600;letter-spacing:.04em;padding:8px 4px}
+.recollection{display:flex;gap:12px;align-items:flex-start;padding:9px 4px}
+.recollection+.recollection{border-top:1px dashed #7a714d46}
+.recollection>span{color:#2a564a;background:#34665315;padding:2px 8px;white-space:nowrap;border-radius:4px;font-size:12px}
+.recollection.heard>span{color:#875128;background:#bf7c3b24}
+.recollection.witness>span{color:#465367;background:#60758a1a}
+.recollection b{font:600 15px var(--serif)}
+.recollection small{margin-left:6px;color:#7c6c50}
+.recollection p{margin:3px 0;color:#3d443c}
+.portraitYears{position:absolute;left:3vw;top:145px;max-width:min(295px,31vw);font-size:14px;color:#ffefd0;background:#0e2824e8;border:1px solid #edd19a77;box-shadow:0 4px 14px #08171229;border-radius:7px;backdrop-filter:blur(10px)}
+.portraitYears summary{cursor:pointer;font-weight:600;font-family:var(--serif);color:#ffdf9c;letter-spacing:.04em;padding:10px 14px}
+.portraitYears[open] summary{border-bottom:1px solid #e8d8b734}
+.portraitYears p{font-size:14px;padding:8px 15px 0}
+.portraitYears p.tiny{color:#f2eee4c4;padding:10px 15px 13px;font-size:12px;line-height:1.6}
+#familyYear{accent-color:#efbd71;padding:0;margin:8px auto;width:calc(100% - 30px);cursor:ew-resize}
+#familyTicks{display:flex;margin:0 10px;gap:2px}
+#familyTicks button{padding:6px;flex:1;min-width:max-content;border-radius:4px;font-size:13px}
+#familyTicks button:hover{background:#6a3d25}
+#familyTicks button[aria-pressed=true]{background:#e9bf80;color:#293b32}
+@media(max-width:990px){
+ .portraitYears{top:141px;max-width:270px}
+ #familyTicks button{font-size:12px}
+}
+@media(max-width:780px){
+ .portraitYears{right:12px;left:auto;top:66px;max-width:min(265px,78vw)}
+ .portraitYears summary{font-size:13px;padding:7px 10px}
+ #familyTicks button{padding:5px}
+ #portraitDegree{display:none}
+}
+@media(max-width:348px){
+ .portraitCast button{width:24px}
+ .portraitCast{gap:3px}
+ .portraitYears summary{font-size:12px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .portraitYears{top:104px;left:12px;right:auto}
+}
+
+.portraitMood{position:absolute;top:88px;right:3vw;display:flex;gap:3px;padding:4px;background:#102925df;color:#f8edce;border:1px solid #f3dcac68;border-radius:7px}
+.portraitMood button{min-width:48px;padding:6px 9px;border-radius:4px;font-size:14px}
+.portraitMood button:hover{background:#854224}
+.portraitMood button[aria-pressed=true]{color:#28392d;background:#f2ce8c}
+@media(max-width:780px){
+ .portraitMood{top:auto;bottom:70px;right:50%;transform:translateX(50%);font-size:12px}
+ .portraitMood button{min-width:46px;font-size:13px;padding:4px 7px}
+}
+@media(max-width:510px){
+ .portraitMood{bottom:115px}
+}
+@media(max-height:550px) and (orientation:landscape){
+ .portraitMood{top:58px;right:12px;bottom:auto;transform:none}
+}

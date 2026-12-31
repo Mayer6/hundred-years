@@ -54,7 +54,7 @@ const NeighborhoodConversation=(()=>{
   const safeName=f=>typeof f?.name==='string'&&/^[白王李崔赵韦张杜温苏韩林宋陈何严郭陆许尹裴阎徐薛贺钱周章萧卢郑杨沈][青阿仲秋元长景行承安云怀若子德思信伯崇素玉如兰灵令惠明婉碧锦][禾川书简远生常玉山平宁七九石柳松和成明仁娘黛春知花瑛芷月香儿雪]$/.test(f.name)?f.name:'';
   const know=s=>s?.abilities?.includes('通言')||s?.skill>=12;
   const snapshot=x=>(typeof x?.status==='function'?x.status():x)||{};
-  function context({f,s,ai,lost,pursuit,folks=[],stops=[],cam,hour=9,rain=0}){
+  function context({f,s,ai,lost,pursuit,recollections,folks=[],stops=[],cam,hour=9,rain=0}){
     const person=f||{},job=Number.isInteger(person.job)&&person.job>=0&&person.job<9?person.job:8;
     const rel=ai?.describe?.(person)||{},stats=ai?.stats?.()||{};
     const story=snapshot(lost),chase=snapshot(pursuit);
@@ -103,7 +103,7 @@ const NeighborhoodConversation=(()=>{
       const who=candidates[0],n=safeName(who)||label;
       return mapped(who,n,n===label?'':'你找的'+label+'叫')
     };
-    return {person,job,rel,stats,story,chase,people,origin,ai,age,seed,variant,name,tone,attitude,
+    return {person,job,rel,stats,story,chase,people,origin,ai,recollections,age,seed,variant,name,tone,attitude,
       familiarity,wet,night,hidden,publicPlace,locate,mayLocate,mapped,hour,rain,s}
   }
   function incident(c,kind='news'){
@@ -150,6 +150,10 @@ const NeighborhoodConversation=(()=>{
       return say('那天你亲手把货囊还给我，我怎么会忘呢？');
     if(c.chase.phase==='caught'&&c.chase.owner===c.person.id&&(c.chase.day??0)>=born)
       return say('那日布匹失而复得，多亏你在场。');
+    const remembered=c.recollections?.describe(c.person)||[];
+    const firsthand=remembered.filter(record=>!record.hops);
+    if(firsthand.length>1)return say(firsthand.slice(0,2).map(record=>record.line).join(''));
+    if(remembered.length&&c.rel.memory==='初次相识')return say(remembered[0].line);
     const m=c.rel.memory;
     const replies=[
       [/归还了自己的货囊/,'你亲手把货囊还给我，我哪会忘。'],
@@ -243,6 +247,10 @@ const NeighborhoodConversation=(()=>{
       if(/^(你好|您好|早安|早上好|幸会|见过|作揖|问安|打个招呼|哈喽|嗨|hello)(啊|呀|了|啦|朋友|老友|先生|姑娘|大叔|老伯)?$/.test(q))
         return signal('greet',c.attitude>=7?'又见面了，近来可好？':'有礼了。','作揖')
     }
+    if(/谁告诉|听谁|听说过我|别人.*说我|街坊.*说我|谁在说|有关我的|谁传的|打听过我/.test(q)){
+      const rumor=c.recollections?.describe(c.person).find(event=>event.hops>0);
+      return say(rumor?.line||'眼下还没人跟我说过你的事。')
+    }
     if(/记得我|认得我|认识我|见过我|记不记得|还记得|上次|上回|我们熟|咱们熟|咱们认识|我们的关系|咱俩|对我.*(印象|看法)|我帮过你/.test(q))return memory(c);
     if(/家里|家人|亲人|父亲|母亲|父母|爹娘|成亲|婚配|兄弟|姐妹|孩子|你有儿女|媳妇|相公|你住|你家/.test(q))
       return say(j===6?'家里的事，我不随便跟人讲。':c.attitude>=24?'难得你挂念。家里的事，改日坐下来再谈吧。':
@@ -309,6 +317,7 @@ const NeighborhoodConversation=(()=>{
     if(!know(c.s))return ['你叫什么名字？','可以教我乡音吗？','你在忙什么？'];
     const list=[],add=t=>{if(!list.includes(t)&&list.length<3)list.push(t)};
     if(c.stats.investigation?.guard===f.id&&c.stats.investigation?.canExplain)add('请听我解释。');
+    if(c.recollections?.describe(f).some(e=>e.hops))add('你听谁说的？');
     if(c.chase.phase==='running')add('北市出了什么事？');
     if(['lost','carried'].includes(c.story.phase))add('谁在找货囊？');
     if(c.rel.alert||c.attitude< -5)add('我来赔礼。');

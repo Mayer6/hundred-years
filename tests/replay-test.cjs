@@ -7,7 +7,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
 const loaded = ['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
-  'characters/crowd','characters/traits','characters/generations','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/dialogue',
+  'characters/crowd','characters/traits','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');
 // Dynamic scripts have already been evaluated in this test. The GPU, cover

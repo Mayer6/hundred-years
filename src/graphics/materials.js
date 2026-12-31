@@ -87,20 +87,35 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
     float freckle=gauss2(spot,vec2(.105,.088))*smoothstep(.81,.99,hash2(floor(s)-1.));
     vec2 mark=vec2(randomKey>.48?1.:-1.,1.)*vec2(22.+fract(randomKey*18.)*34.,-44.-fract(randomKey*73.)*42.);
     float mole=gauss2(mm-mark,vec2(.86,1.03))*step(.56,fract(randomKey*9.));
-    vec3 tint=2.*(colorMap.rgb-.5);
+    // Sparse, individually placed facial hairs and pigment islands.
+    // Keep each stochastic field attached to the rig through the UV chart.
+    float stubbleRegion=stubble*(1.-phenotype.w)*(.218+.72*maturity);
+    vec2 f=mm*vec2(1.12,.98)+randomKey*130.;
+    float seed =hash2(floor(f)+24.);
+    vec2 at=fract(f)-.5+.48*(vec2(hash2(floor(f)+5.),hash2(floor(f)+9.))-.5);
+    float follicle=gauss2(at,vec2(.11,.18))*smoothstep(.47,.92,seed);
+    float island=field(mm*.119+randomKey*91.);
+    float exposure=phenotype.w>.5?.65:.83;
+    float tZone=gauss2(mm+vec2(0.,27.),vec2(15.,39.));
+    vec3 tint=1.88*(colorMap.rgb-.5);
+    tint+=vec3(.019,.024,.027)*(island-.5)*(.8+.9*melanin);
+    tint-=vec3(.12,.101,.082)*follicle*stubbleRegion;
+    tint-=vec3(.078,.092,.074)*smoothstep(.72,.974,island)*ageing*(.56+.44*malar);
+    tint+=vec3(.006,-.005,-.004)*field(mm*.68+randomKey)*tZone;
+    tint-=vec3(.039,.025,.018)*stubbleRegion*exposure;
     tint+=vec3(.038,.029,.026)*(speckle-.5)+vec3(.013,.041,.038)*(grain-.5);
     tint-=vec3(.237,.284,.242)*freckle*(.31+malar*.67+ageing*.39)*(1.13-.34*melanin);
     tint-=vec3(.392,.446,.437)*mole;
     tint-=vec3(.167,.188,.174)*eyeShade*(.19+.52*ageing);
     tint-=vec3(.139,.161,.143)*creases*(.094+.97*ageing);
-    tint-=vec3(.087,.066,.039)*stubble*(1.-phenotype.w)*(.22+.72*maturity);
+    tint-=vec3(.046,.038,.023)*stubbleRegion;
     tint+=vec3(.012,-.004,-.007)*(malar+.5*nose);
     base*=1.+fade*tint;
     base*=vec3(1.004,1.021,1.019);
     // A broader cheek highlight and a sharper lipid lobe on the nose.
-    rough=normalMap.b+.058*maturity;
-    ao=mix(1.,normalMap.a,.57);
-    n=basisNormal(n,baseUV,normalMap.xy,mix(.31,.55,maturity)*fade);
+    rough=normalMap.b+.045*maturity-.027*tZone+.039*(island-.5);
+    ao=mix(1.,normalMap.a,.74);
+    n=basisNormal(n,baseUV,normalMap.xy,mix(.4,.63,maturity)*fade);
    }else{
     // Hands, ears, forearms and back of neck use the same pore field,
     // without the cheek pigmentation and the large-scale forehead lines.
@@ -124,7 +139,12 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
      // A dark radial limbus, warm iris fibres and a clean pupil. The
      // clear outer cornea keeps its geometry normal for bright glints.
      base=mix(base,base*colorMap.rgb*vec3(1.94,2.14,2.21),.77);
-     rough=.218;
+     float distanceToPupil=length(surfaceUV-.5)*2.;
+     float lid=smoothstep(.535,.935,surfaceUV.y);
+     float irisLight=(1.-smoothstep(.75,1.,distanceToPupil))*smoothstep(.32,.451,distanceToPupil);
+     base*=1.-.30*lid;
+     base+=vec3(.046,.031,.017)*irisLight*(1.-lid);
+     rough=.236;
     }
    }
   }else if(wood||fur){
@@ -200,10 +220,20 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
  if(skin||lip){
   // Channel-dependent wrap approximates superficial and deeper scattering.
   // Soft red transmission is limited to a thin rim at backlit silhouettes.
-  vec3 wrap=vec3(.38,.233,.178);
+  vec3 wrap=vec3(.354,.195,.138);
   vec3 diff=clamp((nl+wrap)/(1.+wrap),0.,1.);
   vec3 warmth=vec3(.145,.059,.032)*(1.-smoothstep(-.3,.5,nl))*(.5+.5*day);
-  result+=albedo*(diff*sunlight*mix(.085,1.,shadow)+warmth*ao);
+  result+=albedo*(diff*sunlight*mix(.075,1.,shadow)+warmth*ao);
+  if(skin&&onChart&&category>1.5){
+   // Thin skin scatters the warm part of backlight preferentially.
+   vec2 mm=surfaceUV*vec2(190.,277.)-vec2(95.,15.);
+   float nose=gauss2(vec2(abs(mm.x)-8.,mm.y-74.),vec2(11.,9.));
+   float thin=gauss2(vec2(abs(mm.x)-29.,mm.y-111.),vec2(16.,10.));
+   float wrapMask=clamp(.123+nose*.61+thin*.48,0.,1.);
+   result+=albedo*sunlight*wrapMask*vec3(.089,.018,.006)*(.35+.65*shadow)*(1.-smoothstep(.01,.62,nl));
+   float peach=pow(clamp(1.-nv,0.,1.),3.1)*max(.0,dot(N0,normalize(e+sun)));
+   result+=vec3(.174,.117,.071)*peach*(.31+.69*day);
+  }
   result+=sunlight*shadow*(ggx(n,e,sun,rough,f0)*.49+ggx(n,e,sun,.29,f0)*.14);
   result+=vec3(.091,.026,.012)*edge*max(0.,-nl)*day;
  }else{
@@ -217,7 +247,16 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
  if(category>1.5){
   // A large, soft sky fill models light reflected from the street in front
   // of the player. Preserve relief instead of brightening all angles equally.
-  vec3 soft=normalize(e+vec3(-.52,.51,.18));
+  vec3 soft=normalize(.71*e-.66*rightV+.61*upV);
+  vec3 rim=normalize(-.34*e+.78*rightV+.53*upV);
+  // Broad sky reflection and warm bounce from the sunlit paving.
+  float rimLight=smoothstep(.05,.91,dot(N0,rim))*(1.-.28*weather.w);
+  float sideFill=clamp(.54+.46*dot(N0,normalize(.61*e-.82*rightV)),0.,1.);
+  if(skin||lip){
+   result*=.75+.30*sideFill;
+   result+=albedo*vec3(.105,.087,.071)*rimLight*day*ao;
+   result+=albedo*vec3(.078,.029,.012)*max(0.,dot(n,-upV))*(.29+.71*day);
+  }
   float facing=max(0.,dot(n,soft));
   if(skin&&onChart){
    vec2 mm=surfaceUV*vec2(190.,277.)-vec2(95.,15.);
@@ -230,13 +269,24 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
    float aoFace=.164*hollow+.214*underside+.127*lowerLip+.107*side;
    result*=1.-aoFace;ao*=1.-aoFace;
   }
-  float eyeFill=eyeBall&&!onChart?.61:1.;
-  result+=albedo*mix(vec3(.14,.154,.209),vec3(.254,.207,.184),day)*(.176+.824*facing)*ao*eyeFill;
+  float eyeFill=eyeBall&&!onChart?.46:1.;
+  result+=albedo*mix(vec3(.136,.148,.198),vec3(.271,.236,.202),day)*(.105+.895*facing)*ao*eyeFill;
+  if(hair&&onChart){
+   float reflection=pow(max(0.,dot(N0,normalize(e+rim))),31.);
+   result+=vec3(.042,.038,.035)*reflection*(.4+.6*day);
+  }
   if(skin||lip)result+=ggx(n,e,soft,max(.35,rough),gloss)*(.138+.16*day);
   if(eyeBall&&onChart){
-   vec2 spot=surfaceUV-vec2(.331,.661);
-   float glint=gauss2(spot,vec2(.068,.083))+.21*gauss2(spot-vec2(.284,-.234),vec2(.043,.036));
-   result+=vec3(.98,.96,.88)*glint*(.42+.58*day);
+   // Corneal reflection follows the key and the observer as the face
+   // turns. Highlights live on the tear film, above iris pigmentation.
+   vec2 source=vec2(dot(sun,rightV),dot(sun,upV));
+   vec2 tilt=vec2(dot(N0,rightV),dot(N0,upV));
+   vec2 spot=surfaceUV-vec2(.381,.638)-source*.059+tilt*.093;
+   float keyLight=gauss2(spot,vec2(.061,.068));
+   float edgeLight=gauss2(spot-vec2(.253,-.218),vec2(.049,.027));
+   float skyBand=gauss2(spot-vec2(.069,.033),vec2(.184,.037));
+   float glint=keyLight+.127*edgeLight+.073*skyBand;
+   result+=vec3(.943,.939,.88)*glint*(.44+.56*day);
   }
  }
  for(int j=0;j<7;j++){

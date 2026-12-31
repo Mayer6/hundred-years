@@ -28,13 +28,19 @@ const StreetHistory=(()=>{
     if(alarm!==null)data.residents.alarm=alarm.slice();
     if(lost!==null)data.lost=copy(lost);
     if(pursuit!==null)data.pursuit=copy(pursuit);
+    if(entry[7])data.recollections=copy(entry[7]);
     return data
   }
-  function encode(index,day,scene){
+  function encode(index,day,scene,seed){
     const read=v=>typeof v?.save==='function'?v.save():v;
     const r=read(scene.residents);
-    return [index,day,1,r.people.map(pack),r.alarm?.slice()||null,
-      copy(read(scene.lost))??null,copy(read(scene.pursuit))??null]
+    const item=[index,day,1,r.people.map(pack),r.alarm?.slice()||null,
+      copy(read(scene.lost))??null,copy(read(scene.pursuit))??null];
+    // The eighth field is optional, keeping original hy-1 checkpoints
+    // readable and not materialising a notebook in an untouched world.
+    const history=seed===undefined?null:read(scene.recollections);
+    if(history)item.push(copy(history));
+    return item
   }
   function archive(entry){
     const [index,day,,rows,,lost,pursuit]=entry;
@@ -51,11 +57,12 @@ const StreetHistory=(()=>{
   }
   const memoryKey=entry=>JSON.stringify([entry[3].map(r=>[r[0],r[5],r[6],r[7],r[8]]),entry[5],entry[6]]);
   function validEntry(entry,env,seed){
-    if(!Array.isArray(entry)||entry.length!==7)return false;
+    if(!Array.isArray(entry)||![7,8].includes(entry.length))return false;
     const [index,day,full,rows,alarm,lost,pursuit]=entry;
     if(!Number.isSafeInteger(index)||index<0||index>49999||!Number.isSafeInteger(day)||day<0||day>36000||
        (full!==0&&full!==1)||!Array.isArray(rows)||rows.length>count(env)||
        (full&&!rows.length)||alarm!==null&&(!Array.isArray(alarm)||alarm.length!==4))return false;
+    if(entry.length===8&&(!full||!entry[7]||!validRecollections(entry[7],day,env,seed)))return false;
     if(!full&&(alarm!==null||lost&&lost.phase!=='returned'||pursuit&&pursuit.phase==='running'))return false;
     for(const r of rows){
       if(!Array.isArray(r)||(r.length!==5&&r.length!==12)||!r.every(Number.isSafeInteger)||
@@ -108,7 +115,7 @@ const StreetHistory=(()=>{
       // before-image must survive, including after save/load halfway through.
       if(merged)return false;
       if(!scene||!scene.residents||!Number.isSafeInteger(i)||i<0||i>49999)return false;
-      const item=encode(i,day,scene);
+      const item=encode(i,day,scene,seed);
       if(!validEntry(item,env,seed))throw Error('无法保存街坊分叉记录');
       let prior=points.length-1;
       while(prior>=0&&points[prior][0]>=i)prior--;

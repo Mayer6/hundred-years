@@ -3,7 +3,9 @@
 // or package manager. Sequential execution keeps peak memory bounded.
 const fs=require('node:fs'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const files=fs.readdirSync(__dirname).filter(name=>name.endsWith('-test.cjs')).sort();
+const files=fs.readdirSync(__dirname)
+ .filter(name=>name.endsWith('.cjs')&&name!=='stream-endurance.cjs'&&name!==path.basename(__filename))
+ .sort();
 const runs=[...files.map(name=>[name]),['stream-endurance.cjs'],['stream-endurance.cjs','--worker']];
 const failed=[];
 for(const [file,...args] of runs){

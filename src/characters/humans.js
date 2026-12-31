@@ -320,8 +320,9 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
       [y+.011,.058,.068,x,z,.001,shade(linen,-.12)],[y+.017,.059,.068,x,z,.001,linen],[y+.026,.06,.068,x,z,.001,band],
       [y+.034,.081,.084,x,z,.003,shade(band,.14)],[y+.042,.081,.085,x,z,.003,band],
       [y+.063,.081,.085,x,z,.003],[y+.082,.079,.086,x,z,.003],
-      [grasp?1.119:1.003,.089,.092,s*.291,grasp? .074:.009,.006],
-      [grasp?1.145:1.077,.085,.097,s*.269,.001,.008],
+      [grasp?1.108:1.008,.087,.091,s*.291,grasp? .105:.013,.005],
+      [grasp?1.123:1.056,.086,.093,s*.287,grasp? .051:.009,.006],
+      [grasp?1.152:1.092,.084,.096,s*.259,.001,.007],
       [1.217,.085,.094,s*.215,-.003,.005],[1.251,.084,.094,s*.205,0,.003],
       [1.287,.077,.087,s*.193,0,.002],[1.309,.067,.073,s*.184,0,.001],
       [1.321,.055,.063,s*.172,0],[1.332,.036,.044,s*.16,0],[1.334,.015,.016,s*.143,0]];
@@ -1038,6 +1039,19 @@ void skinHuman(inout vec3 v,inout vec3 n){
  vec4 rest=joints[15][0];
  vec3 p=v/rest.x;
  mat4 skin=joints[i];
+ // Breathing is a change in rib-cage volume, with the sternum leading
+ // and the shoulders settling under the load. Cloth at the shoulder cap
+ // follows the same profile on both sides of the sleeve seam.
+ if((i==1||i==3||i==4||i==13)&&p.y>.946&&p.y<1.389){
+  float breath=joints[15][3].y;
+  float upper=smoothstep(1.06,1.245,p.y)*(1.-smoothstep(1.306,1.389,p.y));
+  float outside=smoothstep(.084,.22,abs(p.x)/rest.y);
+  float inhale=smoothstep(.946,1.145,p.y)*(1.-smoothstep(1.222,1.364,p.y));
+  float chest=inhale*(1.-smoothstep(.166,.258,abs(p.x)/rest.y));
+  v.y+=rest.x*upper*outside*(-.014+.0033*breath);
+  v.z+=rest.x*breath*.0041*chest*smoothstep(-.014,.088,p.z);
+  v.x+=breath*.011*chest*v.x;
+ }
  if(i==1||(i==13&&p.y>.935)){
   // The far LOD uses one continuous robe. Its upper rings follow the
   // identical waist-to-chest blend as the separate closer garment panels.
@@ -1051,6 +1065,15 @@ void skinHuman(inout vec3 v,inout vec3 n){
   vec4 face=joints[0][0],eyes=joints[0][1];
   float front=smoothstep(.032,.063,p.z);
   float dx=abs(abs(p.x)-eyes.x),dy=p.y-eyes.z-face.w*sign(p.x);
+  if(surfaceType==3.&&chartUV.x>=0.){
+   // Slide only the iris and pupil over the exposed cornea. Keep the
+   // tear line fixed; the upper and lower edges tuck underneath the lids.
+   float sight=joints[0][3].w*(1.-face.x);
+   float along=p.x-sign(p.x)*eyes.x;
+   float displace=sight*(1.-smoothstep(.0023,.005,abs(dy)));
+   v.x+=rest.x*displace;
+   v.z-=rest.x*displace*(.367*sign(p.x)+along*26.);
+  }
   if(face.x>0.&&abs(dy)<.018&&dx<eyes.y*1.61){
    // Sink the eye surface behind the closing lid. The dark upper lash
    // moves with it while the brow and cheeks keep their original shapes.
@@ -1076,6 +1099,15 @@ void skinHuman(inout vec3 v,inout vec3 n){
  }else if(i==3||i==4){
   float y=rest.w>.5&&i==4?1.123:1.056;
   float elbow=1.-smoothstep(y-.074,y+.074,p.y);
+  // Preserve a little volume at the joint on deep flexion. A uniform
+  // average of two rotations otherwise pinches through the sleeve.
+  if(elbow>.0&&elbow<1.){
+   float bend=1.-clamp(dot(joints[i][1].xyz,joints[i+2][1].xyz),-1.,1.);
+   float crease=elbow*(1.-elbow)*bend;
+   float midZ=rest.w>.5&&i==4?.042:.008;
+   v.z+=rest.x*(p.z-midZ)*crease*.47;
+   v.x+=rest.x*(p.x-sign(p.x)*rest.y*.287)*crease*.17;
+  }
   skin=skin*(1.-elbow)+joints[i+2]*elbow;
   // Inner shoulder vertices overlap the chest while the outside pivots freely.
   float anchor=smoothstep(1.213,1.34,p.y)*(1.-smoothstep(.134,.238,abs(p.x)/rest.y));
@@ -1145,6 +1177,8 @@ const humanPose=(()=>{
   const {sin,cos,min,max,hypot,sqrt,PI}=Math;
   const clamp=(v,a,b)=>min(b,max(a,v));
   const mix=(a,b,t)=>a+(b-a)*t;
+  const smooth=(a,b,x)=>{const f=clamp((x-a)/(b-a),0,1);return f*f*(3-2*f)};
+  const envelope=(x,a,b,c,d)=>smooth(a,b,x)*(1-smooth(c,d,x));
   const pi2=PI*2;
   function joint(out,j,parent,x,y,z,rx=0,ry=0,rz=0,dx=0,dy=0,dz=0){
     const i=j*16,p=parent*16;
@@ -1164,33 +1198,46 @@ const humanPose=(()=>{
     out[i+15]=1;
   }
   // Map an original segment onto a solved joint chain in the sagittal plane.
-  function align(out,j,x,by,bz,ey,ez,Y,Z,E,F,h){
+  function align(out,j,x,by,bz,ey,ez,X,Y,Z,E,F,h,bank,root){
     const angle=Math.atan2(F-Z,E-Y)-Math.atan2(ez-bz,ey-by);
-    joint(out,j,0,x*h,by*h,bz*h,angle,0,0,0,(Y-by)*h,(Z-bz)*h);
+    // Solve in the leg's own plane, then bank that plane about Z. The two
+    // adjacent bones share the exact knee point even during lateral sway.
+    const px=X+(root-Y)*sin(bank),py=root+(Y-root)*cos(bank);
+    joint(out,j,0,x*h,by*h,bz*h,angle,0,bank,(px-x)*h,(py-by)*h,(Z-bz)*h);
   }
-  function foot(phase,walk,run){
+  function foot(phase,walk,run,style,side){
     const t=phase/pi2-Math.floor(phase/pi2);
     // Stance speed equals travel speed. The swing matches the stance tangent
     // at toe-off and heel-strike, and neither foot slides at mid-stance.
     const half=PI*(walk/5.2+run/3.85)*.5;
-    if(t<.5)return [half*(1.-4*t),0];
+    // Neighbouring left and right steps can be different lengths without
+    // breaking the distance-to-phase conversion in resident navigation.
+    // This offset never varies during stance, so the sole cannot skate.
+    const lead=side*style.lead*(walk+.84*run);
+    if(t<.5)return [half*(1.-4*t)+lead,0];
     const u=t*2-1;
-    return [half*(-1.-2*u+12*u*u-8*u*u*u),(.111*walk+.222*run)*sin(PI*u)**2];
+    const swing=sin(PI*u),arc=swing*swing;
+    const drive=style.strideCurve+side*style.asymmetry;
+    const z=half*(-1.-2*u+12*u*u-8*u*u*u+drive*arc);
+    return [z+lead,(.104*walk+.219*run)*style.lift*arc*(1+drive*(1-2*u))];
   }
   // Solve both segments against the current ankle target. No joint state
   // accumulates across saves, time jumps or changes of mesh detail.
-  function leg(out,k,hipY,hipZ,ankleZ,raise,tall,breadth){
-    const y=.092+raise,z=ankleZ,dy=y-hipY,dz=z-hipZ,len=hypot(dy,dz);
+  function leg(out,k,hipY,hipZ,ankleZ,raise,tall,breadth,transfer,stance){
+    const side=k?1:-1,x=side*.102*breadth;
+    const X=x+transfer,lateral=side*stance-transfer;
+    const bank=Math.atan2(lateral,hipY-.092-raise);
+    const dy=-hypot(hipY-.092-raise,lateral),dz=ankleZ-hipZ,len=hypot(dy,dz);
     const L=.376**2+.016**2,S=.364**2+.016**2;
     const dist=(L-S+len*len)/(2*len);
     const bend=sqrt(max(0,L-dist*dist));
     const ky=hipY+(dy*dist+dz*bend)/len,kz=hipZ+(dz*dist-dy*bend)/len;
-    const x=(k?1:-1)*.102*breadth;
-    align(out,7+k,x,.832,0,.456,.016,hipY,hipZ,ky,kz,tall);
-    align(out,9+k,x,.456,.016,.092,0,ky,kz,y,z,tall);
+    align(out,7+k,x,.832,0,.456,.016,X,hipY,hipZ,ky,kz,tall,bank,hipY);
+    align(out,9+k,x,.456,.016,.092,0,X,ky,kz,hipY+dy,ankleZ,tall,bank,hipY);
     // Flat sole while planted. A small dorsiflexion only during free swing.
-    joint(out,11+k,0,x*tall,.092*tall,0,-raise*.62,0,0,0,raise*tall,z*tall);
-    out[244+k]=z-hipZ;out[246+k]=raise;out[248+k]=kz-.016-hipZ;out[254+k]=ky;
+    joint(out,11+k,0,x*tall,.092*tall,0,-raise*.62,0,0,side*stance*tall,raise*tall,ankleZ*tall);
+    out[244+k]=ankleZ-hipZ;out[246+k]=raise;out[248+k]=kz-.016-hipZ;
+    out[254+k]=hipY+(ky-hipY)*cos(bank);
   }
   const poses=['idle','walk','run','work','talk','wave','cower','guard','rest','point','help','bow','give'];
   // Pitch, gaze, torso turn and tempo, then two independent sets of
@@ -1219,7 +1266,18 @@ const humanPose=(()=>{
       b={tall:p.tall,breadth:p.breadth,age:p.maturity,offset:r()*pi2,rate:.86+r()*.28,tilt:r()-.5,
         chin:p.chin,eyeX:p.eyeX*p.breadth,eyeW:p.eyeW*p.breadth,eyeY:p.chin+p.eyeY*p.faceLength,
         faceLength:p.faceLength,mouthW:p.mouthW*p.breadth*(1+.086*fit.smile),
-        lipSlope:fit.lipSlope,mouthHeight:fit.mouthHeight,smirk:fit.smirk,eyeBias:fit.eyeBias*p.faceLength};
+        lipSlope:fit.lipSlope,mouthHeight:fit.mouthHeight,smirk:fit.smirk,eyeBias:fit.eyeBias*p.faceLength,
+        // Kinematic traits have their own stream. They do not depend on
+        // the order in which meshes finish loading or on previous frames.
+        lift:(.87+.31*r())*(job==='child'?1.16:1-.143*p.maturity),
+        strideCurve:r()*.28-.14,asymmetry:.056*(r()-.5),
+        stance:(r()-.47)*.042+(job==='guard'?.011:0),sway:.017+.012*r(),
+        reach:.78+.37*r(),carry:.19*r(),armLag:r()*.27-.075,
+        stoop:.033*r()+(job==='guard'?-.018:job==='farmer'?.018:0),
+        habit:r()>.5?1:-1,handRest:r()*.154,handCurl:.094+.27*r(),
+        cadence:7.38+4.3*r(),origin:41*r(),sequence:Math.floor(r()*4),
+        breathRate:1.53+r()*.516,inhale:.69+r()*.34,turnRate:.77+.34*r(),lead:(r()-.5)*.041,
+        stagger:(r()-.5)*(job==='guard'?.055:.149),posture:r(),relax:r()};
       if(proportions.size>=512)proportions.delete(proportions.keys().next().value);
       proportions.set(id,b);
     }
@@ -1237,66 +1295,117 @@ const humanPose=(()=>{
     const walk=part('walk'),run=part('run'),go=walk+run,work=part('work'),
       talk=part('talk'),wave=part('wave'),cower=part('cower'),watch=part('guard'),
       rest=part('rest'),point=part('point'),help=part('help'),bow=part('bow'),give=part('give');
-    const idle=1-go,clock=time*rate+offset,breath=sin(2.37*clock);
+    const idle=1-go,waiting=part('idle'),clock=time*rate+offset;
+    const cycle=clock*shape.breathRate+.147*sin(.674*clock);
+    const breath=(.865*sin(cycle)+.135*sin(2*cycle-.52))*shape.inhale;
+    // Independent pauses between self-contained gestures. The entire
+    // envelope is zero at both ends so wrapping never changes the pose.
+    const waitClock=time+shape.origin;
+    const period=Math.floor(waitClock/shape.cadence);
+    const u=waitClock-period*shape.cadence;
+    const index=(period+shape.sequence)&3;
+    const allow=waiting*(1-.84*smooth(.25,.69,Math.abs(look)));
+    const freeSide=prop?1:-1;
+    // A straw brim or helmet obstructs a forehead wipe. Uniformed guards
+    // and farmers look out along their route instead of reaching through it.
+    const adjust=allow*(index===0?envelope(u,.24,1.08,2.04,2.94):0);
+    const wipe=allow*(index===1&&!tool?envelope(u,.31,1.14,1.84,2.73):0);
+    const greet=allow*(index===2?envelope(u,.24,.99,1.87,2.52):0);
+    const watchRoad=allow*(index===3||index===1&&tool?envelope(u,.21,1.08,3.35,4.35):0);
+    const brush=smooth(1.11,1.9,u);
+    const adjusting=adjust+wipe+greet+watchRoad;
+    const gazeCue=allow*(index===0?envelope(u,.02,.616,2.2,3.15):
+      index===2?envelope(u,.03,.48,1.94,2.64):0);
+    const lookCycle=(clock*shape.turnRate+.37*sin(.47*clock))/4.77;
+    const glancePhase=lookCycle-Math.floor(lookCycle);
+    const glanceSign=(Math.floor(lookCycle)&1?-1:1)*shape.habit;
+    const attention=(waiting+.42*watch+.22*talk+.13*rest)*(1-.89*adjusting)*
+      (1-smooth(.13,.6,Math.abs(look)));
+    const neckTurn=attention*glanceSign*envelope(glancePhase,.224,.324,.526,.664);
+    const fixation=attention*glanceSign*envelope(glancePhase,.174,.208,.521,.574);
     const pulse=clock*style[3]+.237*sin(.739*clock);
     const rhythm=.5+.5*sin(pulse),beat=.5+.5*sin(2.46*clock+.39),nod=sin(clock*5.77);
-    const slope=walk*.038+run*.151,fold=work*(style[0]+(farmer?.224:child?.08:.012)*rhythm)+
-      cower*.52+rest*.155+bow*(.335+.189*beat);
-    const armSwing=sin(phase+PI/2),shift=sin(phase);
+    const slope=walk*(.023+shape.stoop)+run*(.135+shape.stoop),fold=work*(style[0]+(farmer?.224:child?.08:.012)*rhythm)+
+      cower*.52+rest*.155+bow*(.335+.189*beat)+adjust*.051;
+    const armSwing=cos(phase-shape.armLag),shift=sin(phase);
     out.fill(0);out[0]=out[5]=out[10]=out[15]=1;
-    const strideA=foot(phase,walk,run),strideB=foot(phase+PI,walk,run);
+    const strideA=foot(phase,walk,run,shape,-1),strideB=foot(phase+PI,walk,run,shape,1);
     // The hips settle at contact and rise over the supporting foot. Keep
     // both legs within reach during long strides, crouches and transitions.
+    const settle=shape.habit*Math.tanh(2.24*sin(clock*.597+.24*sin(clock*.832)));
+    const balance=(waiting+.59*talk+.41*rest+.34*watch+.36*work)*settle;
+    const transfer=shape.sway*(balance*1.28-go*shift)+watchRoad*freeSide*.014;
+    const stance=shape.stance*(1-.38*run);
     const dip=rest*(.182+.009*breath)+cower*(.208+.046*rhythm)+
-      work*(farmer?.022+.028*rhythm:child?.026*rhythm:.003)+bow*.024;
-    const hipZ=-dip*.591, ankleA=strideA[0],ankleB=strideB[0];
-    const reach=(z,lift)=>.092+lift+sqrt(max(.05,.737**2-(z-hipZ)**2));
-    const hipY=min(.828-dip-.013*go+.012*sin(phase*2)**2*go,
-      reach(ankleA,strideA[1]),reach(ankleB,strideB[1]));
-    leg(out,0,hipY,hipZ,ankleA,strideA[1],h,b);
-    leg(out,1,hipY,hipZ,ankleB,strideB[1],h,b);
+      work*(farmer?.022+.028*rhythm:child?.026*rhythm:.003)+bow*.024+
+      waiting*(.003+.004*(1-settle*settle))+.005*watchRoad;
+    const stagger=shape.stagger*(waiting+.82*talk+.6*watch+.63*work+.51*wave);
+    const hipZ=-dip*.591, ankleA=strideA[0]-stagger,ankleB=strideB[0]+stagger;
+    const reach=(z,lift,side)=>.092+lift+sqrt(max(.05,.737**2-(z-hipZ)**2-(side*stance-transfer)**2));
+    const hipY=min(.828-dip-.011*go+.009*shift*shift*go,
+      reach(ankleA,strideA[1],-1),reach(ankleB,strideB[1],1));
+    leg(out,0,hipY,hipZ,ankleA,strideA[1],h,b,transfer,stance);
+    leg(out,1,hipY,hipZ,ankleB,strideB[1],h,b,transfer,stance);
     out[240]=h;out[241]=b;out[242]=go;out[243]=tool?1:0;
     out[250]=.56*walk+run;
     out[251]=tool||job==='sailor'||child?.604:job==='weaver'||job==='monk'?.169:.297;
-    out[252]=.832-hipY;
-    const yaw=-armSwing*(.102*walk+.187*run)+talk*.064*sin(clock*3.14)+.108*wave-.155*point+
-      work*style[2]*sin(pulse+.31)+.036*idle*sin(clock*.872);
+    out[252]=.832-hipY;out[253]=breath;
+    const yaw=-armSwing*(.102*walk+.187*run)*shape.reach+talk*.064*sin(clock*3.14)+.108*wave-.155*point+
+      work*style[2]*sin(pulse+.31)+.027*idle*sin(clock*.872)+.052*balance+.046*neckTurn+
+      freeSide*(-.084*greet-.063*adjust+.115*watchRoad);
     const turn=clamp(look,-.85,.85);
-    const lean=.027*tilt+go*shift*.029+idle*.015*sin(clock*.949)-.053*wave-.045*point;
-    const pitch=slope+fold+.029*age+.009*idle*breath;
-    joint(out,13,0,0,0,0,0,0,0,0,(hipY-.832)*h,hipZ*h);
-    joint(out,1,13,0,.929*h,0,pitch,yaw+.19*turn,lean,0,h*.0032*breath,0);
-    const curious=idle*(.058+.039*watch)*(sin(clock*1.45)+.436*sin(clock*3.79));
+    const lean=.022*tilt+go*shift*.022+.041*balance+idle*.009*sin(clock*.949)-.053*wave-.045*point+
+      freeSide*(.027*adjust-.078*wipe-.049*greet+.04*watchRoad);
+    const pitch=slope+fold+.024*age+shape.stoop*(waiting+.45*talk)-.010*idle*breath;
+    joint(out,13,0,0,0,0,0,0,0,transfer*h,(hipY-.832)*h,hipZ*h);
+    joint(out,1,13,0,.929*h,0,pitch,yaw+.19*turn,lean,0,h*.0044*breath,0);
+    const curious=idle*(.024+.025*watch)*(sin(clock*1.24)+.32*sin(clock*3.26));
     const headPitch=-.64*slope-.27*fold+style[1]*work+.168*cower+.131*rest+.055*bow+
-      .032*talk*nod+.025*idle*sin(1.4*clock+.7)-.033*help;
+      .032*talk*nod+.018*idle*sin(1.4*clock+.7)-.033*help+.301*adjust+.066*gazeCue*(index===0?1:-.52)
+      +.055*greet*sin(6.2*u)-.074*wipe;
     const glance=guard?.42*sin(pulse-.09):prop?-.086+.07*sin(pulse+.52):child?.25*sin(pulse):.122;
-    joint(out,2,1,0,1.435*h,-.013*h,headPitch,.79*turn+curious-.657*yaw+.32*watch*sin(clock*.94)+work*glance,
-      -.65*lean+.024*idle*sin(clock*.793)+.054*talk*sin(clock*1.76));
+    const attentionYaw=neckTurn*(.214+.063*shape.habit)+freeSide*(.33*watchRoad-.09*adjust+.078*greet);
+    joint(out,2,1,0,1.435*h,-.013*h,headPitch,.79*turn+curious-.657*yaw+.32*watch*sin(clock*.94)+work*glance+attentionYaw,
+      -.65*lean+.018*idle*sin(clock*.793)+.054*talk*sin(clock*1.76)+.046*wipe*freeSide);
     for(let i=0;i<2;i++){
       const s=i?1:-1, gripping=i===1&&tool, carry=i===0&&prop;
       const primary=i===(prop?1:0)?1:0;
       const speak=sin(4.042*clock+s*.785),raise=wave*primary+help*(gripping||carry?0:1),reachOut=point*primary;
       const offer=give*(gripping?.22:1);
       const bent=gripping?.0:carry?.78:1;
-      let shoulder=s*armSwing*(.334*walk+.689*run)*(gripping?.114:carry?.39:1)
-        -.051*(1-go)*sin(1.842*clock+s)+.013*age;
-      let elbow=(.084+.076*beat)*bent+(.108*walk+1.011*run)*bent;
-      let open=s*(.009+.013*breath+run*.087);
-      let inward=0,wrist=0;
+      const pumping=s*armSwing;
+      const swing=pumping*(.294*walk+.651*run)*shape.reach*(1+shape.asymmetry*s);
+      let shoulder=swing*(gripping?.114:carry?.39:1)-.032*(1-go)*sin(1.842*clock+s)
+        +.013*age-(gripping?0:.072+.037*balance*s);
+      let elbow=(.168+.058*beat+shape.handRest)*bent+
+        (.098*walk+.791*run+.062*walk*pumping+.193*run*pumping)*bent;
+      let open=s*((gripping?.003:carry?.032:-.078)+.007*breath+run*.074+.018*s*balance);
+      let inward=-s*(gripping?0:.096+.041*breath),wrist=0;
+      if(!gripping&&!carry){
+        // Some people rest a hand close to the hip. Others carry the
+        // forearm a little forward. The other hand remains independent.
+        const relaxed=waiting*(1-adjusting);
+        const folded=smooth(.54,.99,shape.posture);
+        shoulder+=relaxed*(.045-.17*shape.relax+.059*folded);
+        elbow+=relaxed*(.095*shape.relax+.54*folded);
+        inward-=s*relaxed*(.152*shape.relax+.231*folded);
+        open+=s*relaxed*(.066*shape.posture+.017*sin(clock*1.066+s));
+        wrist+=s*relaxed*.097*(shape.posture-.33);
+      }
       if(!gripping){
         shoulder+=(.18+.14*speak+.163*primary)*talk+
           .814*raise+1.27*reachOut+.821*offer+.61*cower+.27*watch+.115*rest+.272*bow;
         elbow+=(.715+.239*speak)*talk+1.467*raise+.177*reachOut+
           .665*offer+1.582*cower+.396*watch+.455*rest+1.212*bow;
         open+=s*(raise*(.97+.182*nod)+help*.1+.093*cower+.056*reachOut-.099*bow);
-        inward=-s*(.462*offer+.666*bow+.705*cower+.203*talk+.587*rest-.855*raise);
-        wrist=s*(.36*raise*sin(clock*6.11)-.197*bow-.112*cower);
+        inward+=-s*(.462*offer+.666*bow+.705*cower+.203*talk+.587*rest-.855*raise);
+        wrist+=s*(.36*raise*sin(clock*6.11)-.197*bow-.112*cower+.042*go*sin(phase-.46));
         if(carry){
           const relaxed=max(0,1-go-work-bow-cower-give-rest-talk);
           shoulder+=.113*relaxed;
-          elbow+=((job==='monk'||job==='scholar')?.863:.468)*relaxed;
-          inward+=.215*relaxed;
-          open-=.081;
+          elbow+=((job==='monk'||job==='scholar')?.69:.27+shape.carry)*relaxed+.112*walk;
+          inward+=.134*relaxed;
+          open-=.059;
         }
       }else{
         shoulder+=.048*watch+.113*offer+.097*rest+.213*cower;
@@ -1312,6 +1421,23 @@ const humanPose=(()=>{
         inward=mix(inward,-s*(turnIn+(carry?.024:.074)*effort),work);
         open=mix(open,s*(space+(child?.13:.012)*cycle),work);
         wrist=mix(wrist,-s*.043*sin(pulse*1.7),work);
+      }
+      if(primary&&adjusting>0){
+        // Free hand only: thumb skims the lapel, pauses at the sash, then
+        // releases. The elbow opens first on the lift and follows on return.
+        const cuff=.17*sin(PI*adjust),arch=4*wipe*(1-wipe);
+        const stroke=1-smooth(1.16,1.82,u);
+        const flutter=sin((u-1.07)*8.72);
+        const target=1-adjusting;
+        shoulder=shoulder*target+adjust*(.716-.202*brush)+wipe*(2.116+.119*stroke)+
+          greet*(.918+.055*flutter)-.197*watchRoad+.13*arch;
+        elbow=elbow*target+adjust*(1.61-.498*brush)+wipe*(1.228-.194*stroke)+
+          greet*(1.98-.082*flutter)+1.48*watchRoad+.173*arch+cuff;
+        open=open*target+s*(adjust*(-.214+.097*brush)+wipe*(.178+.313*stroke)+
+          greet*(.327+.071*flutter)+.668*watchRoad+.208*arch);
+        inward=inward*target-s*(adjust*(1.248+.227*brush)+wipe*(.684-.117*stroke)-
+          greet*(.321+.213*flutter)+1.193*watchRoad);
+        wrist=wrist*target+s*(.04*adjust+.011*wipe+.139*greet*flutter+.032*watchRoad);
       }
       const shoulderX=.207*h*b*s;
       joint(out,3+i,1,shoulderX,1.27*h,0,-shoulder,0,open);
@@ -1351,8 +1477,12 @@ const humanPose=(()=>{
     out[1]=clamp(syllable,0,1)*(talk+.81*help+.44*wave+.26*point+.19*give);
     out[2]=shape.chin;out[3]=shape.eyeBias;
     out[4]=shape.eyeX;out[5]=shape.eyeW;out[6]=shape.eyeY;out[7]=shape.faceLength;
-    out[8]=shape.mouthW;out[9]=prop?1:-1;out[10]=point;out[11]=wave+.74*help;
+    out[8]=shape.mouthW;out[9]=freeSide;
+    out[10]=point+shape.handCurl*(waiting*(1-adjusting)+go)+.53*adjust+.39*watchRoad;
+    out[11]=wave+.74*help+.94*greet;
     out[12]=shape.lipSlope;out[13]=shape.mouthHeight;out[14]=shape.smirk;
+    out[15]=clamp(.00177*turn+.00117*fixation-.00071*neckTurn+
+      .00024*sin(clock*2.98)+.00038*watchRoad*freeSide,-.00171,.00171);
     return out;
   }
   pose.actions=Object.freeze(poses);

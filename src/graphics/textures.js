@@ -48,6 +48,19 @@ void main(){
   float freckleMask=clamp(cheek+tip*.39,0.,1.);
   vec2 w=q+vec2(noise(q*.42),noise(q*.67-4.))*.35;
   float tissue=layers(w*.128),mottle=layers(w*.43),capillary=layers(q*.088+80.);
+  // A finer branching mesh is strongest around the nostrils and nose.
+  float vessels=0.;
+  for(int branch=0;branch<3;branch++){
+   float j=float(branch);
+   vec2 cell=vec2(x,y)*vec2(.136,.055)+vec2(17.*j,-8.4*j);
+   float vein=noise(cell+1.25*layers(.46*cell+j))+.17*noise(q*.93+j);
+   float lineWeight=ridge(vein,.019)*smoothstep(.038,.31,noise(cell*.45-8.));
+   vessels+=lineWeight*(.43*cheek+.67*tip+.18*bridge+.156*orbit)/(1.+j);
+  }
+  float axes=.43*layers(q*.221+6.)+.57*layers(q*.057-14.);
+  vec2 cells=(q+.5*vec2(tissue,mottle))*vec2(.77,.96);
+  float fineCrease=pow(1.-abs(2.*fract(cells.x+axes+noise(cells*.74)*.72)-1.),9.);
+  fineCrease*=.69*ridge(noise(cells*.62),.24)+.26;
   float melanin=layers(q*.044+16.)+.5*mottle;
   float tZone=clamp(tip+bridge+.47*brow+.22*chin,0.,1.);
   // Stratified pore positions, uneven sizes, shallow rims and an oily
@@ -78,15 +91,18 @@ void main(){
   f+=ridge(seam,.39)*bell(vec2(ax-32.,y-102.),vec2(14.,6.));
   f+=ridge(ax-(15.5+.58*(69.-y)-.007*(69.-y)*(69.-y)),.64)*bell(vec2(ax-22.,y-55.),vec2(15.,14.));
   // Warm blood supply and independent cool/yellow variation.
-  alb+=vec3(.016,-.011,-.008)*cheek+vec3(.017,-.014,-.009)*tip;
+  alb+=vec3(.011,-.008,-.006)*cheek+vec3(.011,-.010,-.008)*tip;
+  alb+=vec3(.058,-.041,-.045)*vessels;
+  alb-=vec3(.009,.011,.011)*fineCrease*(.42+.37*orbit+.22*cheek);
+  alb+=vec3(.012,.01,.019)*axes;
   alb+=vec3(.048,.018,.014)*capillary+vec3(.028,.043,.034)*tissue-vec3(.038,.039,.032)*melanin;
   alb+=vec3(.018,.022,.025)*mottle+grain*.024;
   alb-=vec3(.071,.087,.072)*freckles+vec3(.021,.026,.022)*follicle;
   alb-=vec3(.013,.022,.025)*orbit;
   alb+=vec3(.011,.008,.002)*brow;
-  h=(rim-follicle)*.065+mottle*.032+noise(q*3.24)*.022+grain*.011-f*.033;
+  h=(rim-follicle)*.083+mottle*.034+noise(q*3.24)*.025+grain*.012-f*.033-.012*fineCrease;
   rough=clamp(.565-.184*tZone+.083*orbit+.17*mottle-.054*grain,.28,.82);
-  cavity=1.-.24*follicle-.086*freckles;
+  cavity=1.-.28*follicle-.086*freckles-.063*fineCrease;
   mask=clamp(f*.87,0.,1.);
  }else if(page==1){
   // A 2 x 2 sheet: left lower linen, right lower hair, left upper iris,
@@ -121,12 +137,14 @@ void main(){
    float rad=length(p)*2.,theta=atan(p.y,p.x);
    float fibre=layers(vec2(theta*36.+noise(p*7.)*.74,rad*2.1));
    float rays=sin(theta*125.+2.3*sin(theta*8.)+sin(rad*6.));
-   float ring=ridge(rad-.551,.056);
+   float crypts=noise(vec2(32.*theta,rad*14.));
+   float ribs=sin(rad*42.+.94*fibre+.18*rays)*smoothstep(.57,.74,rad);
+   float ring=ridge(rad-.551+.027*crypts,.042);
    float pupil=1.-smoothstep(.325,.397,rad);
    float limbus=smoothstep(.81,.988,rad);
    float lower=clamp(.58-p.y*1.38,0.,1.);
-   float gold=.123*ring+.051*rays+.274*fibre;
-   alb=mix(vec3(.33,.256,.19)+vec3(.35,.23,.13)*(lower*.48+gold),vec3(.065,.056,.057),pupil);
+   float gold=.157*ring+.062*rays+.321*fibre+.127*crypts+.063*ribs;
+   alb=mix(vec3(.361,.282,.221)+vec3(.35,.23,.13)*(lower*.48+gold),vec3(.065,.056,.057),pupil);
    alb=mix(alb,vec3(.086,.072,.062),limbus*.85);
    h=.036*fibre+.027*ring;rough=.13;mask=pupil;
   }else{

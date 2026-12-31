@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'../src');
 const read=file=>fs.readFileSync(path.join(root,file+'.js'),'utf8');
 const modules=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
-  'characters/crowd','characters/traits','characters/generations','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
+  'characters/crowd','characters/traits','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
   'characters/humans','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
   'scenes/harbor','scenes/wilderness','scenes/world'];
 const scripts=modules.map(read).join('\n')+`

@@ -10,13 +10,40 @@ function makeLens(gl,program){
  in vec2 tex;
  uniform highp sampler2D image,depthMap;
  uniform vec2 inverseSize;
- uniform float focusAt,night,clarity;
+ uniform float focusAt,night,clarity,projectionScale;
  out vec4 frag;
  // Inverse of the projection in renderer.js. Positive depth is in metres.
  float metres(vec2 p){
   return .0415/max(.00013,1.00013-texture(depthMap,p).r);
  }
  float brightness(vec3 color){return dot(color,vec3(.219,.698,.083));}
+ // Screen-space approximation of light diffusion in skin. Convert the
+ // scattering radii (metres) to projected pixels at the current surface.
+ // Compare each neighbour with its expected tangent-plane depth. A nose
+ // silhouette never bleeds through a cheek, nor a cheek into the eyes.
+ vec3 skinScatter(vec3 center,float z,vec2 plane){
+  vec3 total=center*center*vec3(.78,1.38,2.4);
+  vec3 weights=vec3(.78,1.38,2.4);
+  float ppm=projectionScale/max(.21,z);
+  vec2 axis=vec2(.169,.9856);
+  for(int i=0;i<12;i++){
+   float radius=i<5?.00078:i<9?.00198:.0038;
+   vec2 offset=axis*min(18.,radius*ppm);
+   vec2 at=tex+offset*inverseSize;
+   vec4 sampleCol=texture(image,at);
+   float delta=abs(metres(at)-z-dot(plane,offset));
+   float keep=(1.-smoothstep(.001,.0056+radius*.44,delta))*(1.-smoothstep(.05,.64,sampleCol.a));
+   // Hemoglobin absorbs green and blue over shorter distances.
+   vec3 result=i<5?vec3(.27,.315,.196):i<9?vec3(.161,.062,.019):vec3(.052,.011,.004);
+   vec3 w=keep*result;
+   total+=sampleCol.rgb*sampleCol.rgb*w;weights+=w;
+   axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+  }
+  vec3 diffused=sqrt(max(vec3(.0),total/weights));
+  // Retain the lipid highlights and fine pore contrast at the surface.
+  float energy=1.-smoothstep(.048,.22,abs(brightness(diffused-center)));
+  return mix(center,diffused,vec3(.49,.33,.25)*energy);
+ }
  vec3 lensBlur(float z,vec3 center){
   // Only the background participates. Sample rejection avoids halos at the
   // edge of the speaker's silhouette even on thin hair and ear ornaments.
@@ -38,7 +65,11 @@ function makeLens(gl,program){
  }
  void main(){
   float z=metres(tex);
-  vec3 center=texture(image,tex).rgb;
+  vec2 plane=vec2(dFdx(z),dFdy(z));
+  vec4 sampleCol=texture(image,tex);
+  vec3 center=sampleCol.rgb;
+  bool skin=focusAt>0.&&sampleCol.a<.08&&z<focusAt+.22;
+  if(skin)center=skinScatter(center,z,plane);
   vec3 c=lensBlur(z,center);
   float nl=brightness(c);
   if(clarity>.5&&z<23.&&(focusAt==0.||z<focusAt+.18)){
@@ -54,7 +85,22 @@ function makeLens(gl,program){
     ao+=proximity*smoothstep(.002+.00062*z,.034+.003*z,a+b);
     v=mat2(.809,.588,-.588,.809)*v;
    }
-   c*=1.-ao*.037;
+   c*=1.-ao*(skin?.032:.037);
+   if(skin){
+    // Cavity shading over the larger scale of an eye socket or alar fold.
+    vec2 axis=vec2(.5,.866);
+    float occ=0.,coverage=0.;
+    for(int i=0;i<6;i++){
+     vec2 px=axis*clamp(.009*projectionScale/z,2.,32.);
+     vec2 at=tex+px*inverseSize;
+     float delta=metres(at)-z;
+     float w=1.-smoothstep(.013,.044,abs(delta));
+     occ+=w*smoothstep(.0012,.0071,dot(plane,px)-delta);
+     coverage+=w;
+     axis=mat2(.5,.866,-.866,.5)*axis;
+    }
+    c*=1.-vec3(.082,.124,.146)*occ/max(coverage,2.);
+   }
   }
   // Gentle glow around warm light sources, kept off the interface layer.
   if(night>.12&&nl<.92){
@@ -125,7 +171,7 @@ function makeLens(gl,program){
   if(!target)return false;
   gl.bindFramebuffer(gl.FRAMEBUFFER,target.ms||target.fb);return true
  }
- function end(focus,daylight,clarity){
+ function end(focus,daylight,clarity,focal=1.44){
   if(target.ms){
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,target.ms);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,target.fb);
    gl.blitFramebuffer(0,0,width,height,0,0,width,height,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST)
@@ -134,6 +180,7 @@ function makeLens(gl,program){
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,target.color);gl.uniform1i(lens.image,1);
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,target.depth);gl.uniform1i(lens.depthMap,2);
   gl.uniform2f(lens.inverseSize,1/width,1/height);
+  gl.uniform1f(lens.projectionScale,height*.5*focal);
   gl.uniform1f(lens.focusAt,focus);gl.uniform1f(lens.night,1-daylight);gl.uniform1f(lens.clarity,clarity);
   gl.drawArrays(gl.TRIANGLES,0,3);
   gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0)

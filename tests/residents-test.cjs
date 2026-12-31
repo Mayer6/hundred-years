@@ -3,7 +3,7 @@
 // navigation and persistence code comes from the game. Only drawing is skipped.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=id=>fs.readFileSync(path.resolve(__dirname,'../src',id+'.js'),'utf8');
-const source=['core/math','core/simulation','core/resident-data','characters/traits','characters/generations','characters/dialogue','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel',
+const source=['core/math','core/simulation','core/resident-data','characters/traits','characters/generations','characters/recollections','characters/dialogue','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/harbor','scenes/world'].map(read).join('\n');
 const Stream={loaded:()=>true,request:()=>true,nearby:()=>[]};
 const {world,Sim,validResidentSave,encounter,makeResidents,makeLostProperty,validLostSave}=Function('Stream',source+

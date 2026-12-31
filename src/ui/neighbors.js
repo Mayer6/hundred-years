@@ -79,6 +79,15 @@ const socialView=(()=>{
   return '<div class="personMeta"><span>'+age+' 岁'+(f.generation?' · 第 '+(f.generation+1)+' 代':'')+'</span><span>'+esc(a.activity)+(a.partner?' · '+esc(a.partner):'')+'</span><span>'+esc(a.mood)+'</span><span>好感 '+attitude+'</span></div>'+
     '<p class="memory">'+esc(a.memory)+(a.following?'　·　正在同行':'')+'</p>'
  }
+ function memories(f){
+  const list=level.recollections.describe(f);
+  if(!list.length||!(state.abilities.includes('通言')||state.skill>=12))return '';
+  const label={direct:'亲历',witness:'见闻',heard:'听说'};
+  return '<details class="memories"><summary>过往见闻 · '+list.length+
+   (list.some(e=>e.hops)?'　有街坊传话':'')+'</summary>'+
+   list.map(e=>'<div class="recollection '+e.type+'"><span>'+label[e.type]+'</span><div><b>'+esc(e.label)+
+    '</b> <small>'+esc(e.time)+'</small>'+note(esc(e.line))+'</div></div>').join('')+'</details>'
+ }
  function controls(f,compact=false){
   const a=relation(f);
   const inquiry=f.job===3?status().investigation:null;
@@ -147,7 +156,9 @@ const socialView=(()=>{
   const a=relation(f),p=level.lost.status(),v=level.pursuit.status();
   const returned=p.phase==='returned'&&f.id===p.owner&&p.day>=(f.joinedDay||0);
   const aided=v.phase==='caught'&&f.id===v.owner&&v.day>=(f.joinedDay||0);
-  const line=conversationReply||a.line||(
+  const story=level.recollections.describe(f).find(e=>e.hops>0);
+  const heard=story&&!returned&&!aided&&!a.alert&&(state.abilities.includes('通言')||state.skill>=12)?story.line:'';
+  const line=conversationReply||a.line||heard||(
     returned?'是你呀！那回你把货囊还给我，我一直记在心上。':
     aided?'多亏你照应，先前那匹布才没丢。今天想看些什么？':
     a.memory==='记得你归还了自己的货囊'?'原来是恩人。那日多亏你找回货囊，今日有什么用得着我的地方？':
@@ -223,6 +234,12 @@ const socialView=(()=>{
   body+=chaseView.menuItem();
   if(pouch.marker)body+=btn('pouch:inspect','<b>东街遗物</b><span>'+esc(pouch.notice)+'</span>','offer');
   else if(pouch.phase==='returned')body+=block('物归原主 · '+esc(pouch.ownerName)+' 已取回货囊。');
+  const news=level.folks.reduce((n,p)=>n+Number(level.recollections.describe(p).some(item=>item.hops>0)),0);
+  if(news&&(state.abilities.includes('通言')||state.skill>=12)){
+   const listeners=list.filter(p=>level.recollections.describe(p).some(e=>e.hops>0));
+   body+=note('已有 '+news+' 位街坊听说过你的事。交谈时可问「你听谁说的？」');
+   if(listeners.length)body+='<div class="row wrap">'+listeners.slice(0,3).map(p=>chip('meet:'+p.id,'听'+esc(p.name)+'说说')).join('')+'</div>'
+  }
   if(level.traffic.vehicles.length||a.pairs){
    const line=[];
    if(a.pairs)line.push(a.pairs+' 组街坊正在往来');
@@ -231,7 +248,7 @@ const socialView=(()=>{
   }
   if(a.alert)body+=block('<b>现场警觉 '+a.alert+' / 3</b>'+note(a.witnessesNow+' 名居民知情，'+a.responding+' 名卫士正在响应。'));
   if(f){
-   body+='<h3>眼前的'+esc(f.kind)+' · '+esc(f.name)+'</h3>'+summary(f)+controls(f)+proposal(f)+btn('meet:'+f.id,'面对面交谈','primary')
+   body+='<h3>眼前的'+esc(f.kind)+' · '+esc(f.name)+'</h3>'+summary(f)+controls(f)+memories(f)+proposal(f)+btn('meet:'+f.id,'面对面交谈','primary')
   }
   const waiting=list.filter(p=>p!==f&&!contacts.includes(p));
   if(contacts.length)body+='<h3>同行街坊</h3>'+contacts.map(row).join('');
@@ -255,7 +272,7 @@ const socialView=(()=>{
   if(!f||dist(cam,f)>3.8||!level.canSee(cam,f)){toast('请走近再交谈。');return}
   actions(true,f)
  }
- return {reset,announce,reaction,menu,occupied,signal,answer,summary,controls,proposal,useOffer,locate,meet,pouchAct,pouchPanel}
+ return {reset,announce,reaction,menu,memories,occupied,signal,answer,summary,controls,proposal,useOffer,locate,meet,pouchAct,pouchPanel}
 })();
 
 // The physical encounter is simulated in characters/pursuit.js. Mark only

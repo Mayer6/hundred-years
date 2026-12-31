@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'../src');
 const read=id=>fs.readFileSync(path.join(root,id+'.js'),'utf8');
 const Traffic=read('characters/traffic');
 const source=['core/math','core/simulation','core/resident-data','scenes/town','scenes/landmarks','scenes/rooms',
- 'scenes/harbor','characters/traits','characters/generations','characters/residents','characters/lost-property','characters/pursuit','scenes/world'].map(read).join('\n');
+ 'scenes/harbor','characters/traits','characters/generations','characters/recollections','characters/residents','characters/lost-property','characters/pursuit','scenes/world'].map(read).join('\n');
 const {Sim,world,makeTraffic}=Function('Stream',source+'\n'+Traffic+'\nreturn {Sim,world,makeTraffic}')({loaded:()=>true,nearby:()=>[],request:()=>true});
 function setup(seed=42,environment='都城'){
  const s=Sim.create({seed,lat:34.26,lon:108.94,environment,era:'tang',role:'artisan',system:'翻译'});

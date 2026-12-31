@@ -4,7 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const read=id=>fs.readFileSync(path.join(__dirname,'..','src',id+'.js'),'utf8');
 const modules=['core/math','core/simulation','core/resident-data',
-  'characters/traits','characters/generations','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
+  'characters/traits','characters/generations','characters/recollections','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/harbor','scenes/world'];
 const {world,Sim,validPursuitSave,makePursuit}=Function('Stream',modules.map(read).join('\n')+
   '\nreturn {world,Sim,validPursuitSave,makePursuit}')({loaded:()=>true,request:()=>true,nearby:()=>[]});

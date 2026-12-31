@@ -593,6 +593,14 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
   // the visual axis about the globe, rather than moving the whole eye.
   const convergence=eyeX*.0116/.86;
   const closure=blink>.975?1:blink;
+  // A separate stream keeps grooming and equipment stable when these
+  // sub-millimetre differences between the two sides of the face change.
+  const expressionSeed=figureTools(g,'landmarks/'+job+'/'+seed,1).rand;
+  const signed=()=>2*expressionSeed()-1;
+  const eyeCant=signed(),palpebral=signed(),orbitSkew=signed();
+  const orbitalDepth=signed(),lidWeight=signed(),malarSkew=signed();
+  const wingSkew=signed(),tipSkew=signed(),lipSkew=signed(),philtrumBias=signed();
+  const earSkew=signed(),masseter=signed(),cheekBias=signed(),browBias=signed();
   const canthus=.996, rimSegments=40;
   const sideBias=vary(),browArch=vary(),browWidth=traits.browWidth+.74*vary(),lidFold=vary();
   const eyeBias=.00084*vary(),smirk=.00088*vary(),philtrum=.0014*vary();
@@ -623,7 +631,7 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
   const cheekTone=.125*shape(), upperLipSwing=shape()*.0006;
   const laughLine=.00018+.00097*maturity+.00044*delight;
   const foreheadLines=maturity>.49;
-  const blush=blend(skin,'#cc6a58',youth? .31:.25);
+  const blush=blend(skin,'#bd7964',youth? .293:.218);
   const profile=[
     [0,.0162,.020,.055],[.002,.0251,.032,.049],[.006,.0341,.044,.039],[.010,.04,.053,.031],
     [.017,.0485,.063,.021],[.026,.0566,.0725,.011],[.035,.0625,.08,.0038],
@@ -651,10 +659,13 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     const interp=k=>mix(a[k],b[k],tt*(3-2*t))+span*t*(1-t)*(
       (1-t)*(b[k]-c[k])/(b[0]-c[0])-t*(d[k]-a[k])/(d[0]-a[0]));
     // The angle of the mandible, menton and zygomatic arch vary independently.
-    const mandible=(jawRatio-1)*.84*bell(h-.037,.034);
-    const acrossChin=(chinWidth-1)*.79*bell(h-.006,.015);
+    const mandible=(jawRatio-1)*.775*bell(h-.037,.036)
+      +(.008+.011*masseter+.012*fat)*bell(h-.045,.021);
+    const acrossChin=(chinWidth-1)*.686*bell(h-.006,.016)
+      +(.033+.007*masseter)*bell(h-.011,.012);
     const jowl=.018*maturity*bell(h-.036,.019);
-    const zygoma=(angular? .015:broad? .003:-.007)*bell(h-.092,.021);
+    const zygoma=(angular? .012:broad? .003:-.004)*bell(h-.093,.019)
+      -.011*bell(h-.112,.017);
     let width=interp(1)*wide*(1+mandible+acrossChin+jowl+zygoma),depth=interp(2);
     if(monk){
       // Bring the crown to a tangent ellipsoid with no angular rim.
@@ -685,55 +696,81 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
   function sculpt(x,h) {
     if(h>.188)return 0;
     const ax=abs(x), E=ax-eyeX, hEye=h-level(x);
-    const mid=x-peakShift(h), an=abs(mid), r=an-alar;
-    const oval=sq(E/.0202)+sq((hEye-.0003)/.0143);
+    const mid=x-peakShift(h),an=abs(mid);
+    const side=cut(x/.006,-1,1);
+    const radius=alar+.00065*wingSkew*side, r=an-radius;
+    const oval=sq(E/.0197)+sq((hEye-.00021-.00047*orbitSkew*side)/.0141);
     const dimple=bell(E-.005,.018)*bell(hEye+.012,.0067);
-    const lowerOrbit=hEye+.0119-.0029*sq((E-.0016)/.014);
-    const bag=crowFeet*bell(E-.0018,.0142);
+    // The tear trough starts medially, then drops away toward the cheek.
+    // A broader, shallower form on younger faces avoids a pasted shadow.
+    const lowerOrbit=hEye+.01086+.00135*maturity-.00323*sq((E-.0017)/.014)
+      +.00053*side*orbitSkew;
+    const bag=(.18+.78*crowFeet+.135*delight)*bell(E-.0017,.0156);
     // Orbital rim, supraorbital notch and upper cheek sweep. The small
     // epicanthal pad is part of the skull surface, under the mobile lid.
     const orbital=(female? .00255:.00398)*bell(E+.002,.023)*bell(hEye-.019-browPose*.002,.011)
       +glabella*bell(ax,.014)*bell(h-.13,.015)
-      -eyeDepth*exp(-oval)+.00132*bell(E+.014,.007)*bell(hEye-.002,.008)
-      +(.00068+.00072*maturity)*bell(E,.016)*bell(hEye+.008,.00415)
-      -(.00043+.00075*maturity)*dimple
-      +bag*(.00072*bell(lowerOrbit,.00355)-.00031*bell(lowerOrbit+.0048,.00232))
+      -(eyeDepth+.00053*orbitalDepth)*exp(-oval)
+      +.00147*bell(E+.014,.0071)*bell(hEye-.0017,.0082)
+      +(.00063+.00061*maturity)*bell(E,.016)*bell(hEye+.0075,.00453)
+      -(.00047+.00049*maturity)*dimple
+      +bag*(.00113*bell(lowerOrbit,.00397)-.00045*bell(lowerOrbit+.00494,.00266))
+      -.00057*bell(E+.0092,.0091)*bell(lowerOrbit+.0037,.00296)
       -.00169*bell(ax-.064,.012)*bell(h-.124,.023);
     // Nasal bone, two lateral cartilages and a rounded columella. The tip
     // and alae have different widths and slopes. Their silhouettes stay
     // continuous even in profile, without spheres glued onto the nose.
     let bridge=0;
     if(an<.046&&h<.17){
-      const shaft=noseBridge*bell(mid,ridge*bridgeWidth)*bell(h-noseTip-.02,.034);
-      const apex=.622*bell(mid,tipRadius+.00061+.16*noseWidth)*bell(h-noseTip,.01032);
-      const wing=.422*bell(r,.0068)*bell(h-nostril-.00461,.00604);
-      const interDomal=bell(an-.00363,.0038)*bell(h-noseTip+.00078,.0062);
-      const wingRoot=bell(r-.00573,.00257)*bell(h-nostril-.00521,.0061);
-      const roof=bell(r+.00375,.00333)*bell(h-nostril-.00147,.00297);
-      bridge=nose*(shaft+apex+wing)+.00136*interDomal+.0055*bell(mid,.00463)*bell(h-nostril+.00015,.00696)
-        -(nasalDip+.0005)*wingRoot-.00136*roof-.00139*bell(r-.0008,.00331)*bell(h-nostril-.0114,.0047)
-        +.00054*bell(an-.015,.0038)*bell(h-nostril-.0044,.0039)
-        -.00127*bell(mid,.0089)*bell(h-.113,.0086);
+      // Bone and lateral cartilage broaden progressively. Each alar rim
+      // turns outward around the nostril before tapering into the cheek.
+      const tipY=noseTip+.00042*tipSkew*side*cut(an/.006);
+      const alarY=nostril+.00057*wingSkew*side;
+      const bulb=tipRadius+.00086+.155*noseWidth;
+      const shaft=(noseBridge-.019)*bell(mid,ridge*bridgeWidth+.00042)*bell(h-tipY-.0191,.0346);
+      const apex=.584*bell(mid,bulb)*bell(h-tipY,.01023);
+      const wing=.422*bell(r-.00028,.00688)*bell(h-alarY-.00455,.00633);
+      const lobule=bell(an-.0036,.00472)*bell(h-tipY+.0006,.0059);
+      const alarGroove=r-.0055+.28*(h-alarY-.0047);
+      const wingRoot=bell(alarGroove,.00279)*bell(h-alarY-.0051,.00634);
+      const roof=bell(r+.00389,.00371)*bell(h-alarY-.00086,.00253);
+      const fold=bell(r-.0014,.0039)*bell(h-alarY-.01083+.147*r,.00431);
+      const columella=bell(mid-.00039*tipSkew,.00487)*bell(h-nostril+.00047,.00654);
+      bridge=nose*(shaft+apex+wing)+.00153*lobule+.00501*columella
+        -(nasalDip+.00025)*wingRoot-.00148*roof-.00081*fold
+        +.00077*bell(r-.0027,.004)*bell(h-alarY-.0046,.0044)
+        -.00106*bell(mid,.0089)*bell(h-.1126,.00841);
     }
     // Differential cheek fat, a shallow tear trough, the muscle joining
     // the upper lip to the cheek and the fold in front of the jowl.
-    const cheekPad=bell(ax-cheekX,.0235)*bell(h-.0914-malar,.021);
-    const hollowB=bell(ax-.049,.019)*bell(h-.054,.023);
-    const foldX=.0188+foldSet+.41*(.07-h)+.0051*delight;
-    const cheeks=cheek*cheekPad+(.00097+.0042*fat)*bell(ax-.035,.028)*bell(h-.066,.024)
-      +.00205*bell(ax-.056,.016)*bell(h-.091,.016)
-      -(.00067+.00234*maturity)*(1-fat)*hollowB
-      -laughLine*bell(ax-foldX,.00328)*bell(h-.056,.016)
-      +(.00061+.00123*maturity)*bell(ax-foldX-.005,.0049)*bell(h-.055,.017)
-      +.0013*delight*bell(ax-.036,.018)*bell(h-.074,.02);
-    const phil=bell(h-mouthHeight-.011,.0067);
+    // Move the fat pad and lower zygomatic plane in slightly different
+    // directions. One side lifts first as a smile reaches the cheek.
+    const px=cheekX+side*.00147*cheekBias,py=.0911+malar+side*.00127*malarSkew;
+    const cheekPad=bell(ax-px,.0232)*bell(h-py+.179*(ax-px),.0214);
+    const lowerPad=bell(ax-.032-.00141*cheekBias*side,.0238)*bell(h-.0671+.137*(ax-.04),.0234);
+    const hollowB=bell(ax-.0503,.0187)*bell(h-.0553+.19*(ax-.048),.0201);
+    const foldX=.0189+foldSet+.408*(.07-h)+.0051*delight+.00054*wingSkew*side;
+    const buccal=(.00073+.00258*maturity+.00037*masseter)*(1-.83*fat);
+    const sweep=bell(ax-.054,.0164)*bell(h-.0929-.221*(ax-.049),.0157);
+    const jawSide=bell(ax-.052,.0164)*bell(h-.0378,.0167);
+    const cheeks=cheek*cheekPad*(1+.074*side*malarSkew)+(.00095+.00421*fat)*lowerPad
+      +(.00173+.00049*cheekBias)*sweep-buccal*hollowB
+      +(.00054+.00025*masseter)*jawSide
+      -laughLine*bell(ax-foldX,.00359)*bell(h-.0552,.0153)
+      +(.00057+.00113*maturity)*bell(ax-foldX-.0049,.0053)*bell(h-.055,.016)
+      +.00167*delight*bell(ax-.036,.017)*bell(h-.074,.02);
+    const phil=bell(h-mouthHeight-.011,.0071);
+    const philAxis=x-philtrum*.43-.00071*philtrumBias*bell(h-.058,.009);
+    const philWidth=.00348+.088*cut(h-.052,0,.014);
     const muzzle=h>.113?0:.0063*bell(x,.029)*bell(h-mouthHeight-.004,.0186)
-      -.00057*bell(x-philtrum*.42,.00345)*phil+.00047*bell(ax-.0047,.00245)*phil
+      -.00049*bell(philAxis,philWidth)*phil
+      +.00053*bell(abs(philAxis)-.00487,.00245)*phil
       -.00138*bell(ax-mouthW,.0044)*bell(h-mouthHeight-.0003-.0042*smile,.0057)
       -hollow*bell(x,.0164)*bell(h-mouthHeight+.0114,.004)
-      +chinDepth*bell(x,.022)*bell(h-.016,.011)
+      +chinDepth*.86*bell(x-.00067*lipSkew,.0229)*bell(h-.016,.0116)
+      +.00026*bell(ax-.007,.0087)*bell(h-.0165,.0078)
       +.00118*bell(ax-.032,.018)*bell(h-.024,.015)
-      -.00109*bell(ax-.043,.017)*bell(h-.039,.013)
+      -.00081*bell(ax-.043,.017)*bell(h-.039,.014)
       -.0024*speak*bell(x,.021)*bell(h-.041,.013);
     const temple=.00032*crowFeet*bell(E-.021,.012)*bell(hEye+.0035,.009)*sin(hEye*842+E*199);
     return orbital+bridge+cheeks+muzzle+temple+.00101*sideBias*(x/.05)*bell(h-.07,.053);
@@ -759,23 +796,25 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     const ax=abs(x),front=max(0,cos(a)),dx=ax-eyeX,dy=h-level(x);
     const side=front<.12? .1:.02;
     const temples=.03*bell(ax-.068,.016)*bell(h-.12,.033);
-    const eyeSocket=.129*bell(dx,.023)*bell(dy-.003,.011)+
-      (.02+.032*maturity)*bell(dx,.019)*bell(dy+.01,.0055);
+    const eyeSocket=.138*bell(dx,.0226)*bell(dy-.003,.0114)+
+      (.021+.027*maturity)*bell(dx,.019)*bell(dy+.0094,.0058)
+      +.042*bell(dx+.0113,.0067)*bell(dy+.0068,.0062);
     const noseRoot=ax>.035?0:.113*bell(ax-alar-.002,.0043)*bell(h-nostril-.003,.0075)+
       .112*bell(ax,.018)*bell(h-nostril+.001,.004);
     const mouthShadow=.088*bell(ax,.016)*bell(h-.034,.004)+
       .064*bell(ax-mouthW,.004)*bell(h-.044,.005);
-    const cheekbone=.048*bell(ax-cheekX+.002,.019)*bell(h-.097,.012);
+    const cheekbone=.047*bell(ax-cheekX+.0017,.0193)*bell(h-.0965-malar,.0124);
+    const sidePlane=(.011+.009*cheekBias)*bell(ax-.063,.013)*bell(h-.084,.029);
     const crease=foreheadLines? .023*sq(sin(h*351+1.26*cos(x*56)))*bell(x,.036)*bell(h-.157,.015):0;
     const foreheadGlow=.039*bell(x,.044)*bell(h-.162,.021)-crease;
-    const noseShine=.07*bell(x-deviation,.006)*bell(h-noseTip-.005,.025);
+    const noseShine=.043*bell(x-deviation,.0077)*bell(h-noseTip-.005,.023);
     const tint=blend(skin,blush,cut(
       (.62+cheekTone)*bell(ax-cheekX,.025)*bell(h-.084,.021)
       +.46*bell(ax,.018)*bell(h-noseTip,.014)
       +.43*bell(ax,.031)*bell(h-.044,.008)
       +.12*bell(dx,.014)*bell(dy,.014)));
     const mandible=.031*bell(ax-.035,.024)*bell(h-.027,.011);
-    const cheekHollow=(.029+.027*maturity)*bell(ax-.049,.021)*bell(h-.051,.022);
+    const cheekHollow=(.027+.023*maturity)*bell(ax-.049,.021)*bell(h-.052-.17*(ax-.043),.022);
     const jawShade=.141*bell(h-.001,.011)+.087*bell(h-.014-.007*(1-front),.013)*(1-front);
     const weathered=sunWear*bell(h-.097,.039);
     const hollowEye=.019*crowFeet*bell(dx-.012,.016)*bell(dy+.01,.009)
@@ -784,7 +823,7 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     const fringe=monk? .061*smooth(.135,.217,h):.141*bell(h-hairline(a),.009);
     const gray=monk?blend(tint,'#686966',smooth(.159,.231,h)*.148):tint;
     return shade(gray,front*(foreheadGlow+cheekbone+noseShine-eyeSocket-noseRoot-mouthShadow-temples)
-      -jawShade-fringe-side*(1-front)-weathered-nasolabial-hollowEye+mandible-cheekHollow);
+      -jawShade-fringe-side*(1-front)-weathered-nasolabial-hollowEye+mandible-cheekHollow-sidePlane);
   }
   // Concentrate samples at the mouth, nose, tear line and under the brow.
   // Wider steps suffice over the back of the head and below the jaw.
@@ -816,36 +855,46 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     faceUV=true;
     // An angled nostril opens into a dark vestibule. Its alar rim turns
     // back underneath the cartilage and blends into the surrounding skin.
-    const nostrilScale=(female? .956:1.028)*(1+.051*s*sideBias);
+    const nostrilScale=(female? .968:1.036)*(1+.044*s*sideBias+.018*s*wingSkew);
     paint(24,8,(u,v)=>{
       const a=turn*u,cs=cos(a),sn=sin(a),r=.026+v*.99;
-      const dx=.00528*nostrilScale*(cs+.167*sn-.126*cs*sn)*r;
-      const h=nostril+.00014+s*sideBias*.00033+r*(.00191*sn-.00086*cs+.00037*sn*cs-.00034*cs*cs);
-      const x=peakShift(h)+s*(alar*.796+dx);
+      // The alar vestibule is tapered medially. The outer wall is softer
+      // and the reflection from the lower rim is broken near the septum.
+      const dx=.00551*nostrilScale*(cs+.142*sn-.162*cs*sn)*r;
+      const h=nostril-.00004+s*(.00031*sideBias+.00044*wingSkew)
+        +r*(.00216*sn-.00106*cs+.00041*sn*cs-.00044*cs*cs);
+      const x=peakShift(h)+s*(alar*.774+.00059*wingSkew*s+dx);
       const c=pigment(Math.asin(cut(x/cranium(h)[0],-1,1)),h,x);
-      const inside=blend('#542925','#995043',.435+.154*sn+.22*v);
-      const border=shade(c,sn<0?-.049:-.13);
-      const rim=.00027+.00036*bell(v-.737,.153)*(.71-.23*sn);
-      const tint=blend(inside,border,smooth(.37,.89,v));
-      return [x,chin+h,faceZ(x,h)+rim,blend(tint,c,smooth(.81,1,v))];
+      const inside=blend('#502b28','#8d5c49',.392+.145*sn+.24*v);
+      const border=shade(c,-.081-.06*sn+.014*cs);
+      const turnBack=bell(v-.746,.186);
+      const rim=.000194+.00041*turnBack*(.76-.241*sn+.125*cs);
+      const tint=blend(inside,border,smooth(.326,.818,v));
+      const reflected=.026*turnBack*max(0,-sn)*max(0,.87+cs*.26);
+      return [x,chin+h,faceZ(x,h)+rim,shade(blend(tint,c,smooth(.777,1,v)),reflected)];
     },true,s>0);
     faceUV=false;
     morphing=false;
     // The pinna is one thick asymmetric shell. Its bowl and branching
     // antihelix are folds of the same continuous surface.
-    const ear=s*.07491*wide, earH=.0948+.00178*sideBias*s+.00089*maturity;
-    const earScale=(child? .928:1)+.074*maturity+.041*skew*130;
-    const eTilt=.197+.117*sideBias*s;
-    const point=(x,h,z)=>[ear+s*(x*.493+z*.855+.00148),chin+earH+h*earScale,
-      .0015+z*.515-(x+eTilt*h)*.878];
-    const earTone=blend(skin,'#b85b4c',.235);
+    const ear=s*.07416*wide, earH=.0949+.00146*sideBias*s+.00108*maturity+.00052*earSkew*s;
+    const earScale=(child? .927:1)+.071*maturity+.017*earSkew*s;
+    const eTilt=.181+.113*sideBias*s+.028*earSkew;
+    const point=(x,h,z)=>{
+      const lobe=bell(h+.022,.0087);
+      const sweep=.00094*bell(h-.014,.014)-.00071*lobe;
+      return [ear+s*(x*.511+z*.843+.00174+sweep),chin+earH+h*earScale,
+        .00196+z*.549-(x+eTilt*h)*.861+.00171*lobe];
+    };
+    const earTone=blend(skin,'#b56853',.177);
     const pinna=(a,r)=>{
       const ct=cos(a),st=sin(a);
-      const x=.0166*r*ct*(1+.163*st)+.00143*st*r;
+      const x=.01681*r*ct*(1+.154*st-.047*ct*st)+.00169*st*r;
       const h=.0301*r*st;
       const front=bell(x+.0076,.0047),tip=bell(h+.0217,.0081);
-      const rim=bell(r-.84,.124)*(.68+.32*smooth(-.016,-.006,x))*(1-.7*tip);
-      const ridge=bell(r-.592,.115)*smooth(-.009,.003,x)*smooth(-.025,-.009,h);
+      const rim=bell(r-.841,.138)*(.68+.32*smooth(-.016,-.006,x))*(1-.741*tip);
+      const ridge=bell(r-.561,.135)*smooth(-.009,.003,x)*smooth(-.025,-.009,h);
+      const crura=bell(h-.0133+.59*x,.00261)*bell(x-.0024,.0053);
       const bowl=bell(x+.001,.0084)*bell(h+.0018,.0114);
       const fork=bell(h-.008-.39*x,.0023)*bell(x-.0021,.0054);
       const root=bell(h-.0027+.49*x,.0024)*bell(x+.0069,.0054);
@@ -853,8 +902,8 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
       const lobe=bell(x+.0026,.0105)*tip;
       const notch=bell(x+.0053,.0028)*bell(h+.0093,.0028);
       const tragus=front*bell(h+.0043,.0053);
-      const z=.0074+.00531*rim+.0036*ridge+.00191*fork+.00257*root-.00267*bowl
-        -.0023*canal+.00315*lobe-.0023*notch+.00492*tragus-.0026*smooth(.888,1,r);
+      const z=.00714+.00507*rim+.00334*ridge+.00163*fork+.00121*crura+.00246*root-.00234*bowl
+        -.00206*canal+.00344*lobe-.00227*notch+.00474*tragus-.00283*smooth(.872,1,r);
       const tone=shade(earTone,-.178*bowl-.241*canal+.069*rim+.028*ridge-.091*notch+.043*lobe);
       return [x,h,z,tone];
     };
@@ -940,44 +989,53 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
   const irisBase=pick(['#654738','#49332b','#583828','#543a2d','#604134']);
   const argent=smooth(.31,.92,maturity);
   const brow=blend(child?shade(hair,.053):monk?'#3a2d28':hair,'#a09789',argent*.561);
-  const creaseStrength=(child? .22:.69+.27*lidFold)*(1+.14*maturity);
+  const creaseStrength=(child? .24:.67+.24*lidFold)*(1+.16*maturity);
   const browTail=.00148*vary();
-  const pupilR=(child? .00319:.00273)+.00026*shape()-.00031*maturity;
-  const eyelidTint=blend(skin,'#99473e',.248);
+  const pupilR=(child? .00301:.00254)+.00021*shape()-.00021*maturity;
+  const eyelidTint=blend(skin,'#93584c',.213);
   for(const side of [-1,1]){
     // q moves from the tear duct to the outer corner on each eye. The
     // asymmetric upper and lower contour close on the same curved seam.
     const y0=eyeY+side*eyeBias;
-    const aperture=eyeH*((female?1.157:1.116)+.041*side*sideBias);
+    const aperture=eyeH*((female?1.133:1.103)+.031*side*sideBias+.027*side*palpebral);
+    const medial=.00041+.000183*side*eyeCant;
+    const upperBend=.181+.044*eyeCant+.034*side*palpebral;
+    const underBend=.136+.043*side*eyeCant-.037*palpebral;
     const height=aperture+eyeH*(-.141*delight+.081*browPose);
     const restHeight=aperture-.141*eyeH*restingSmile;
     const targetX=side*(eyeX-convergence)+gaze;
-    const targetY=y0+.00027-.000132*side*sideBias+.0027*gazeY;
+    const targetY=y0+.00086-.000091*side*sideBias+.0027*gazeY;
     const eye=(q,rest=false)=>{
       const lift=rest?restingSmile:delight,open=rest?restHeight:height,close=rest?0:closure;
       const x=side*(eyeX+eyeW*q),t=max(.00004,1-q*q);
-      const corner=.00038+.689*tilt+.000147*side*sideBias;
-      const y=y0+corner*q-.00021*t+.00048*lift*(q+.72);
-      const arc=t**.727;
-      // At the medial corner the upper skin covers the lacrimal lake.
-      // The upper apex is medial to the pupil, the lower one is lateral.
-      const fold=.00151*bell(q+.865,.185);
-      const upper=y+(open*(1.022-.181*q-.041*q*q)-fold)*t**.776;
-      const lower=y-open*t**.682*(.753+.233*q-.041*q*q)+.00042*lift*arc;
-      const seam=y-.00184*arc*(1+.166*q);
+      const corner=.00031+.637*tilt+.00015*side*sideBias;
+      const arc=t**.771;
+      const y=y0+corner*q-.00034*t+.00044*lift*(q+.712)
+        -.00046*bell(q+.804,.207)+.00024*bell(q-.817,.252);
+      // The medial fold tucks over the caruncle. The lower lid follows a
+      // distinct arc which peaks laterally instead of clipping the iris in
+      // a level line. Asymmetric corners remain attached during closure.
+      const fold=(.00123+medial)*bell(q+.818,.217);
+      const peak=.00034*bell(q+.233,.236)-.00017*bell(q-.648,.31);
+      const upper=y+(open*(.946-upperBend*q-.042*q*q)-fold+peak)*t**.754;
+      const floor=.00037*bell(q-.24,.318)-.00029*bell(q+.589,.33);
+      const lower=y-(open*(.762+underBend*q-.062*q*q)+floor)*t**.808+.00032*lift*arc;
+      const seam=y-.00172*arc*(1+.163*q)+.00019*bell(q-.63,.253)*arc;
       return {x,y,arc,upper,lower,hi:mix(upper,seam,close),lo:mix(lower,seam,close)};
     };
     // Corneal bulge under a common lid boundary. The central cornea has
     // tighter curvature than the surrounding sclera and follows the gaze.
-    const retraction=rig? .00134*closure:0;
+    const retraction=rig? .00129*closure:0;
     const lens=(x,h)=>faceZ(x,h)+lensOffset(x,h);
     const globe=(x,h)=>lens(x,h)-retraction;
     const restChart=(x,h,z,tint,h0)=>rig?
       [x,chin+h,z,tint,.5+x/.19,(h0+.015)/.277]:[x,chin+h,z,tint];
     const lensOffset=(x,h)=>{
       const q=(side*x-eyeX)/eyeW,dx=x-targetX;
-      return .00047+.00308*(1-q*q)-.00074*sq((h-y0)/.0052)
-        +.00104*bell(dx,.0056)*bell(h-targetY,.0058);
+      // The cornea and iris sit under one continuous broad curvature.
+      // A narrow second bulge here would look like an extra glass bead.
+      return .00049+.00332*(1-q*q)-.00068*sq((h-y0)/.00525)
+        +.00056*bell(dx,.00753)*bell(h-targetY,.00736);
     };
     if(rig||closure<1){
       g.material=3;
@@ -992,9 +1050,13 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
       paint(rimSegments,10,(u,v)=>{
         const t=(2*u-1)*canthus,e=eye(t,rig),[lo,hi]=bounds(e);
         const x=e.x,h=mix(lo,hi,v);
-        const white=blend('#cabfb4','#ac6a61',.59*smooth(.32,1,-t)+.55*smooth(.43,1,t));
-        const penumbra=.175*smooth(.535,.91,v)+.243*smooth(.866,1,v);
-        const c=shade(white,-penumbra-.117*abs(t)-.137*sq(1-v)-.076*closure);
+        const vein=.014*sin(14*t+side*2.5+v*1.33)*bell(abs(t)-.722,.249);
+        const white=blend('#c3b9aa','#a97465',.61*smooth(.375,.98,-t)+.574*smooth(.43,.99,t)+vein);
+        const penumbra=.146*smooth(.458,.854,v)+.167*smooth(.78,1,v);
+        // Scatter a small amount of iris pigment into the limbal edge.
+        const radial=hypot(x-targetX,h-targetY);
+        const limbus=.165*bell(radial-.00611,.00103)+.057*bell(radial-.0067,.00232);
+        const c=shade(white,-penumbra-.126*abs(t)-.162*sq(1-v)-.061*closure-limbus);
         const tuck=.00024*smooth(.795,1,v)+.00011*sq(1-v);
         return [x,chin+h,globe(x,h)-tuck,c];
       },false,side<0);
@@ -1012,11 +1074,16 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
           const y=rig?targetY+k*(2*v-1):mix(bot,top,v);
           const dy=rig?k*(2*v-1):y-targetY;
           const r=hypot(t,dy/radius),angle=Math.atan2(dy,x-targetX);
-          const irisLight=.104*max(0,sin(-angle))+.036*sin(angle*28+sin(37*angle)+r*4)+.027*cos(angle*41-r);
-          const ring=shade(irisBase,irisLight-.19*smooth(.72,1,r)-.26*smooth(.54,.32,r)-.17*smooth(.66,1,v));
-          const pigment=inner?shade('#18171a',.035*(1-r)):blend(ring,'#251c1b',smooth(.81,.97,r));
-          const rim=smooth(.00061,0,hi-y)*.00019+smooth(.00049,0,y-lo)*.000099;
-          return [x,chin+y,globe(x,y)+(inner? .00034:.000176)-rim,
+          const irisLight=.114*max(0,sin(-angle))+.028*sin(angle*28+sin(37*angle)+r*4)+.021*cos(angle*41-r);
+          const cover=.251*smooth(.00172,0,hi-y)+.063*smooth(.00079,0,y-lo);
+          const ring=shade(irisBase,irisLight-.12*smooth(.78,1,r)-.141*smooth(.57,.31,r)-cover);
+          // The material map supplies the dark limbal ring. Tinting
+          // the last row towards the sclera avoids a second black rim.
+          const boundary=blend('#6d5742','#9e8160',.6*max(0,sin(-angle)));
+          const pigment=inner?shade('#211f1d',.026*(1-r)-cover*.48):
+            blend(ring,boundary,.62*smooth(.938,1,r));
+          const rim=smooth(.00061,0,hi-y)*.000111+smooth(.00049,0,y-lo)*.000062;
+          return [x,chin+y,globe(x,y)+(inner? .000205:.000126)-rim,
             pigment,.5+t*radius/.012,.5+dy/.012];
         });
       }
@@ -1031,18 +1098,22 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
       g.material=1;
       // Caruncle, lacrimal lake and the narrow moist lower tear meniscus.
       paint(9,3,(u,v)=>{
-        const t=mix(-.995,-.805,u),{x,hi,lo}=eye(t,rig);
-        const h=mix(lo,hi,.038+(.86-.738*u*u)*v);
+        const t=mix(-.995,-.762,u),{x,hi,lo}=eye(t,rig);
+        const h=mix(lo,hi,.061+(.811-.702*u**1.62)*v);
         const pad=sin(u*PI)*sin(v*PI);
         return [x,chin+h,globe(x,h)+.00011+.00026*pad,
-          blend('#9c594f','#c39986',.734*u+.147*v)];
+          blend('#a56e60','#bea291',.74*u+.144*v)];
       },false,side<0);
       paint(32,2,(u,v)=>{
         const t=mix(-.85,.937,u),{x,lo,arc}=eye(t);
-        const level=.00038*arc*v;
+        const level=.00063*arc*v,wet=sin(v*PI);
         const h=lo+level*(1-(rig? .84:1)*closure);
-        return restChart(x,h,globe(x,h)+.00049,
-          blend('#a3695f','#ddb59b',(.26+.46*arc)*sin(v*PI)),rig?eye(t,true).lo+level:h);
+        const glimmer=(.181+.439*arc)*wet*(.63+.37*sq(cos(t*9+side)));
+        // As the lids meet keep the tear film thin in both axes, so
+        // its normals never flip on the two sides of a folded strip.
+        const film=.000101*wet*(1-.913*closure);
+        return restChart(x,h,globe(x,h)+.00047+film,
+          blend('#af8674','#e7d3b8',glimmer),rig?eye(t,true).lo+level:h);
       },false,side<0);
     }
     for(const upper of [false,true]){
@@ -1052,22 +1123,28 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
         const span=(upper? .0137:.0148)*(.3+.7*arc);
         const end=upper?rim+span:lash-span;
         const h=mix(edge,end,v),z=lensOffset(x,edge);
-        const fold=.419+.085*lidFold+.116*q+.038*sideBias*side+.161*closure;
-        const canopy=upper? .00091*bell(v-.159,.129):.00042*bell(v-.234,.177);
+        const fold=.375+.083*lidFold+.097*q+.039*sideBias*side+.161*closure+.031*lidWeight;
+        const canopy=upper? .00087*bell(v-.159,.128):
+          (.00054+.00011*lidWeight)*bell(v-.211,.175)+.00022*bell(v-.051,.068);
         const trough=upper?creaseStrength*.00074*bell(v-fold,.081)*smooth(-.89,-.18,q):
-          .00021*bell(v-.575,.127)*(.36+.57*maturity);
-        const epicanthus=upper? .00068*bell(q+.73,.187)*bell(v-.091,.25):0;
+          .00025*bell(v-.509,.151)*(.32+.59*maturity);
+        const epicanthus=upper?
+          .00119*bell(q+.765,.223)*bell(v-.131,.237):
+          .00023*bell(q+.727,.231)*bell(v-.108,.24);
         const relief=arc*(canopy-trough)+epicanthus;
         const lift=mix(z+.00031,-.00019,smooth(.014,.965,v))+
           relief*mix(1,smooth(0,.085,v),closure);
-        const rimShade=(upper? .194:.061)*bell(v,.063);
-        const crease=(upper? .173*creaseStrength*bell(v-fold,.086):.044*bell(v-.56,.16))*arc;
+        const rimShade=(upper? .149:.047)*bell(v,.058);
+        const crease=(upper? .153*creaseStrength*bell(v-fold,.081):.041*bell(v-.51,.149))*arc;
         const tint=pigment(Math.asin(cut(x/cranium(h)[0],-1,1)),h,x);
-        const light=.014*bell(v-.194,.083)-rimShade-crease-.019*abs(q);
+        const water=upper?0:.038*bell(v-.046,.049)*arc;
+        const outerFold=.058*bell(q-.889,.166)*bell(v-.111,.19);
+        const cornerFold=.042*bell(q+.825,.194)*bell(v-.118,.212);
+        const light=.017*bell(v-.192,.101)+water-rimShade-crease-.019*abs(q)-outerFold-cornerFold;
         const tone=shade(blend(eyelidTint,tint,smooth(.05,.67,v)),light);
         // Behind a closing eyelid keep a minimum separation between the
         // corneal shell and the exposed lid, even at a three-quarter view.
-        const guard=rig?(lensOffset(x,h)+.00052-retraction)*smooth(.83,.42,v):0;
+        const guard=rig?(lensOffset(x,h)+.000416-retraction)*smooth(.826,.35,v):0;
         const surfaceDepth=faceZ(x,h)+(rig&&v<.83?max(lift,guard):lift);
         let h0=h;
         if(rig){
@@ -1104,11 +1181,11 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
       if(rig||closure<1)paint(rimSegments,2,(u,v)=>{
         const q=(2*u-1)*canthus,p=lid(q,0),e=eye(q);
         const y=upper?e.hi:e.lo;
-        const margin=e=>min(.000373*e.arc,.25*(e.hi-e.lo));
+        const margin=e=>min((upper? .00034:.00047)*e.arc,.24*(e.hi-e.lo));
         const inset=rig?max(.000024*e.arc,margin(e)):margin(e);
         const h=y-direction*v*inset;
         const target=lens(e.x,h)-.00024;
-        const c=upper?blend('#603b32','#85524a',v):blend('#b27968','#ce9780',v);
+        const c=upper?blend('#744f42','#936453',v):blend('#ad7868','#d3ad95',.55*v+.35*sin(PI*v));
         const rest=rig?eye(q,true):e;
         const h0=(upper?rest.hi:rest.lo)-direction*v*margin(rest);
         return restChart(e.x,h,mix(p[2],target,v),c,h0);
@@ -1117,77 +1194,96 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
       paint(rimSegments,3,(u,v)=>{
         const q=(2*u-1)*canthus,p=lid(q,0);
         const taper=.084+.916*pow(max(0,sin(PI*u)),.673);
-        const w=(upper?(female? .00104:.00091):.00022)*taper*(upper?1+.165*q:1);
-        const tint=upper?blend('#40292a',brow,.26*u):shade(eyelidTint,-.181);
-        const c=blend(tint,eyelidTint,.489*pow(v,3)+.196*smooth(.734,1,abs(q)));
+        const w=(upper?(female? .00071:.00065):.000146)*taper*(upper?1+.184*q:1);
+        const tint=upper?blend('#4f3631',brow,.29*u):shade(eyelidTint,-.129);
+        const c=blend(tint,eyelidTint,.486*pow(v,3)+.24*smooth(.669,1,abs(q)));
         return [p[0],p[1]+direction*(-.000095*taper+v*w),p[2]+.000183+.0002*v,c];
       },false,(side<0)!==(!upper));
       const lashes=upper?(female?18:15):7;
+      const lashRng=figureTools(g,'cilia/'+seed+'/'+side+'/'+upper,1).rand;
+      // Uneven small groups fan outward. Near the tear duct the hairs are
+      // short and fine. At the outer corner they bend toward the temple.
+      const groups=upper?6:3;
       for(let i=0;i<lashes;i++){
-        const q=mix(upper?-.77:-.29,.93,(i+.46+.28*vary())/lashes);
-        const edge=lid(q,0),length=(upper?(female? .00351:.00296):.00166)*(.68+.55*faceRng());
-        const drift=side*(q*.00167+.00081+.0007*vary()), flip=(side<0)!==(!upper);
-        // Grouped lashes grow from the rim, fan outward, then fade at the
-        // tips. A wider, tinted root suppresses point-like subpixel marks.
+        const cluster=Math.floor(i*groups/lashes);
+        const phase=(i*groups/lashes)%1;
+        const u=(cluster+.175+.514*phase+.172*lashRng())/groups;
+        const q=mix(upper?-.799:-.413,.969,u),edge=lid(q,0);
+        const outer=smooth(-.72,.594,q),long=.56+.49*bell(q-.325,.566);
+        const length=(upper?(female? .00489:.00426):.00223)*(.637+.482*lashRng())*long;
+        const drift=side*length*(-.195+.724*outer+.26*(lashRng()-.5)+.284*(phase-.5));
+        const pitch=(upper?-.038:.093)+.107*lashRng();
+        const tip=upper? .144+.064*outer+.081*lashRng():.106;
+        const tint=upper?blend(brow,'#654535',.493):shade(eyelidTint,-.195);
         paint(1,4,(u,v)=>{
-          const width=(upper? .00074:.00046)*(1-.81*v);
+          const width=(upper? .00073:.00041)*(1-.753*v);
+          const dy=length*v*(pitch+tip*v-(upper? .471:0)*closure);
+          const dz=.00019+length*v*(.903-.139*v*v);
           return [edge[0]+v*drift+(u-.5)*side*width,
-            edge[1]+(upper?1:-1)*length*(.16*v+.41*v*v-(upper? .785:0)*closure*v),
-            edge[2]+.00022+length*v,blend(upper?brow:shade(eyelidTint,-.27),eyelidTint,.28+.6*v*v)];
-        },false,flip);
+            edge[1]+(upper?1:-1)*dy,edge[2]+dz,
+            blend(tint,eyelidTint,.237+.513*v*v+.117*(1-outer))];
+        },false,(side<0)!==(!upper));
       }
     }
     // The underlying pigment is carried by skin. Only the individual
     // hairs receive a fibre shader, preventing a hard specular brow band.
     g.material=1;
-    const browShape=t=>{
-      const x=side*(eyeX+t*.02208*wide-.00047);
-      const y=y0+(guard? .01517:female? .01738:.01604)+browLift+side*.00108*sideBias;
-      const browH=y+(.00267+.00152*browArch)*(1-(t-.235)**2)
-        +t*((guard? .00278:female? .00127:.00109)+browTail)-.0053*max(0,t-.18)**2
-        +.00384*browPose*(.75-.45*t)+.0011*smile*(t-.23);
-      const width=(child? .00483:female? .00558:.00686)*(1+.203*browWidth)*
-        (.106+.887*pow(max(0,1-t*t),.499))*(1-.256*t);
-      return [x,browH,width];
+    const browShape=(t,rest=false)=>{
+      const x=side*(eyeX+t*.02286*wide-.00031);
+      const y=y0+(guard? .01597:female? .01766:.01649)+browLift+side*.00083*sideBias;
+      const lift=(.00216+.00126*browArch)*(1-sq(t-.292));
+      const slant=(guard? .00234:female? .00093:.00081)+browTail*.774;
+      const bow=(.00121+.00035*side*browBias)*bell(t-.428,.427);
+      const h=y+lift+slant*t+bow-.00515*max(0,t-.153)**2
+        +.00042*side*browBias*t+.00016*sin(7*t+.91*side)
+        +(rest?0:.00384*browPose*(.75-.45*t))+.0011*(rest?restingSmile:smile)*(t-.23);
+      const width=(child? .00502:female? .00596:.00716)*(1+.182*browWidth)*
+        (.135+.854*pow(max(.001,1-t*t),.474))*(1-.21*t);
+      return [x,h,width];
+    };
+    const browY=(u,v,rest)=>{
+      const t=(2*u-1)*.994,[x,h,w]=browShape(t,rest);
+      const y=h+(v-.461)*w*1.287+.00024*sin(37*u+v*1.63+side)
+        +.00015*sin(93*u+side*.78)*bell(v-.6,.41);
+      return [x,y,t];
     };
     paint(36,8,(u,v)=>{
-      const t=(2*u-1)*.994,[x,h,w]=browShape(t);
-      const y=h+(v-.49)*w*1.23+.00014*sin(42*u+.83*v);
+      const [x,y,t]=browY(u,v,false);
       const raw=pigment(Math.asin(cut(x/cranium(y)[0],-1,1)),y,x);
-      const density=bell(v-.492,.321)*(1-.261*abs(t));
-      const taper=smooth(-1.02,-.684,t)*(1-smooth(.684,1.025,t));
-      const ripple=.979+.026*cos(u*39+v)+.021*cos(67*u-2.6*v);
-      const color=blend(raw,brow,taper*density*ripple*(female? .697:monk? .613:.721));
-      // Sample base pigment from the neutral chart when the brow rises.
-      const h0=y-.00384*browPose*(.75-.45*t)-.0011*(smile-restingSmile)*(t-.23);
-      return restChart(x,y,faceZ(x,y)+.000085+.00022*density,color,h0);
+      const density=bell(v-.476-.016*sin(29*u+side),.343)*(1-.134*abs(t));
+      const taper=smooth(-1.027,-.584,t)*(1-smooth(.634,.991,t));
+      const ripple=.963+.049*cos(u*42+v*8+side)+.033*cos(67*u-2.6*v);
+      const color=blend(raw,brow,taper*density*ripple*(female? .672:monk? .577:.734));
+      const h0=rig?browY(u,v,true)[1]:y;
+      return restChart(x,y,faceZ(x,y)+.000045+.000142*density,color,h0);
     },false,side<0,(n,u,v)=>{
-      const [x,h,w]=browShape((2*u-1)*.994),y=h+(v-.49)*w*1.23;
+      const [x,y]=browY(u,v,false);
       const dh=.00087,dx=.00091,z=faceZ(x,y);
       const ground=unit([(faceZ(x-dx,y)-z)/(breadth*dx),(faceZ(x,y-dh)-z)/dh,1]);
-      const k=.641+.359*max(smooth(.27,.5,abs(v-.5)),smooth(.357,.5,abs(u-.5)));
+      const k=.816+.184*max(smooth(.27,.5,abs(v-.5)),smooth(.357,.5,abs(u-.5)));
       return unit(n.map((b,i)=>mix(b,ground[i],k)));
     });
     g.material=2;
-    // The first hairs rise almost vertically and then fan out along the
-    // tail. Layer two overlapping rows with irregular roots and fine tips.
+    // Interleaved follicles avoid a common baseline. The central hairs
+    // sweep upward, then lie diagonally in the direction of the tail.
     const fibres=child?48:female?74:86;
     const hairRng=figureTools(g,'brow/'+side+'/'+seed,1).rand;
     for(let k=0;k<fibres;k++){
-      const start=mix(-.952,.886,(k+.899*hairRng())/fibres);
-      const dir=smooth(-.902,.6,start),dx=.032+.184*dir+.058*hairRng();
-      const root=-.552+.36*hairRng()+(k%2? .271:0);
-      const rise=.727-.513*dir+.213*hairRng()-(k%2? .166:0);
-      const width=.00044+.00036*hairRng();
-      const length=min(dx,.984-start),tail=smooth(.63,.89,abs(start));
-      const shadeBias=hairRng()*.069+.024*tail;
-      const hue=blend(shade(brow,shadeBias),skin,.247+.163*tail+.059*hairRng());
+      const start=mix(-.96,.91,(k+.982*hairRng())/fibres);
+      const dir=smooth(-.806,.61,start);
+      const dx=.041+.163*dir+.097*hairRng();
+      const root=-.38+.401*hairRng()+(k%3===0? .189:0);
+      const rise=.55-.457*dir+.254*(hairRng()-.5)-(k%3===0? .221:0);
+      const width=.00063+.0004*hairRng();
+      const length=min(dx,.989-start),tail=smooth(.589,.945,abs(start));
+      const hue=blend(shade(brow,.084*hairRng()),skin,.313+.173*tail+.086*hairRng());
+      const kink=.00021+.00034*hairRng();
       paint(1,4,(u,v)=>{
         const t=start+length*v,[x,y,w]=browShape(t);
-        const h=y+w*(root+v*rise)+width*(u-.5)*(1-v*.794)+.00039*sin(v*PI);
-        const base=blend(skin,brow,.446*(1-tail));
-        const tint=blend(hue,base,.31*sq(2*v-1)+.167*tail);
-        return [x,chin+h,faceZ(x,h)+.000475+.000181*sin(v*PI),tint];
+        const h=y+w*(root+v*rise)+width*(u-.5)*(1-v*.821)+kink*sin(v*PI);
+        const base=blend(skin,brow,.44*(1-tail));
+        const tint=blend(hue,base,.332*sq(2*v-1)+.177*tail);
+        return [x,chin+h,faceZ(x,h)+.00028+.000129*sin(v*PI),tint];
       },false,side>0);
     }
   }
@@ -1196,16 +1292,20 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
   // share the same boundary at each horizontal sample.
   g.material=4;
   sharp=true;
-  const baseLip=blend(skin,female?'#b6554d':'#a45249',(female? .593:.441)-maturity*.068);
+  const baseLip=blend(skin,female?'#ac594f':'#9f584f',(female? .562:.432)-maturity*.057);
+  const commissure=t=>smooth(.688,.997,abs(t));
+  const edgeColor=(t,col)=>blend(col,shade(skin,-.142),.92*commissure(t));
   const mouth=(t)=>{
-    const arc=pow(max(.00005,1-t*t),.837);
-    const x=t*mouthW+philtrum*.49;
-    const line=mouthHeight+philtrum+smirk*t+(lipSlope+.00368*smile)*t*t+lipArc*.66*(1-t*t)
-      +upperLipSwing*.56*bell(t,.285)-.00029*bell(t,.191)+.00019*bell(abs(t)-.348,.196);
+    const arc=pow(max(.00005,1-t*t),.815);
+    const x=t*mouthW+philtrum*.49+.00038*lipSkew*arc;
+    const line=mouthHeight+philtrum+smirk*t+(lipSlope+.00341*smile)*t*t+lipArc*.66*(1-t*t)
+      +upperLipSwing*.57*bell(t,.285)-.00036*bell(t-.027*lipSkew,.186)
+      +.00029*bell(abs(t)-.343,.214)+.00029*lipSkew*sin(t*4.82)*arc;
     const hi=line+arc*(.00198*speak+.000143);
     const lo=line-pow(arc,.749)*(.01124*speak+.000159);
-    const crown=arc*lipVolume*(.00481+(.00112+.00046*lipShape)*bell(abs(t)-.267,.211)-.00033*bell(t,.145));
-    const pad=arc*lipVolume*(.00651+.00057*bell(t,.49))*(1-.155*speak);
+    const crown=arc*lipVolume*(.00479+(.00136+.00038*lipShape)*bell(abs(t-.019*lipSkew)-.249,.227)
+      -.00056*bell(t,.136)+.00027*lipSkew*t);
+    const pad=arc*lipVolume*(.00659+.00061*bell(t+.056*lipSkew,.478))*(1-.157*speak);
     return {arc,x,line,hi,lo,crown,pad};
   };
   // Invert the monotone jaw deformation to sample the skin at the current
@@ -1228,7 +1328,7 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     const t=(2*u-1)*edge,{x,hi,lo,arc}=mouth(t),h=mix(lo,hi,v);
     const tongue=(rig? .65:speak)*(.71*bell(v-.194,.204)+.17*bell(v-.042,.094))*bell(t,.64);
     const tint=blend(rig||speak>.12?'#401f22':'#632e2c','#bd6866',tongue);
-    return [x,chin+h,oralDepth(x,h,arc),tint];
+    return [x,chin+h,oralDepth(x,h,arc),edgeColor(t,tint)];
   });
   // Seal the visible thickness of each lip back to the dark cavity.
   // Without the return, a glancing ray can reach the brighter skin
@@ -1237,7 +1337,7 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     const t=(2*u-1)*edge,{x,hi,lo,arc}=mouth(t);
     const h=upper?hi:lo,root=oralDepth(x,h,arc),rim=muzzleZ(x,h)+.00022+.00267*arc;
     return [x,chin+h,mix(root,rim,v)+.000014*sin(v*PI),
-      blend('#4b2325',baseLip,.49*v)];
+      edgeColor(t,blend('#572e2c',baseLip,.558*v))];
   },false,upper);
   if(rig||speak>.085){
     // A dental arch with broad central incisors, shorter lateral incisors
@@ -1272,14 +1372,17 @@ function buildPortrait(g,job,era,seed,phase=null,pose={}) {
     paint(42,levels.length-1,(u,v,j)=>{
       const t=(2*u-1)*edge,{x,hi,lo,arc,crown,pad}=mouth(t);
       const r=levels[j],h=upper?hi+crown*r:lo-pad*r;
-      const lipRound=upper? .00132:.00192;
-      const offset=.00022+arc*(.00267*(1-r*r)+lipRound*sin(PI*r))-.00049*r**4;
-      const light=upper?-.087+.024*bell(r-.69,.16):.073*bell(r-.438,.19);
-      const rim=upper? .051*bell(r-.802,.103):0;
-      const shadow=.189*bell(r,.13)+.089*abs(t);
+      const lipRound=upper? .00119:.00176;
+      const centre=upper? .00036*bell(t-.022*lipSkew,.241):.00033*bell(abs(t)-.284,.247);
+      const offset=.00022+arc*(.00267*(1-r*r)+(lipRound+centre)*sin(PI*r)
+        +.00014*bell(r-.759,.125)*r)-.00038*r**4;
+      const pearl=bell(t-.052*lipSkew,.468)*bell(r-.443,.183);
+      const light=upper?-.072+.035*bell(r-.61,.211):.045*bell(r-.48,.22)+.043*pearl;
+      const rim=upper? .041*bell(r-.814,.083):.014*bell(r-.764,.078);
+      const shadow=.144*bell(r,.128)+.043*abs(t);
       const tint=shade(baseLip,light-shadow+rim);
       const rest=restHeight(h),cheek=pigment(Math.asin(cut(x/cranium(rest)[0],-1,1)),rest,x);
-      const c=blend(tint,cheek,max(.68*smooth(.837,1,abs(t)),smooth(.688,1,r)));
+      const c=blend(tint,cheek,max(.856*commissure(t),smooth(.643,.993,r)));
       return [x,chin+h,muzzleZ(x,h)+offset,c,u,.5+(upper? .5:-.5)*r];
     },false,!upper,(n,u,v)=>{
       const r=levels[Math.round(v*(levels.length-1))],t=(2*u-1)*edge;

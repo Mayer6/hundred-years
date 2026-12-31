@@ -4,7 +4,7 @@
 const streetInquiry=(()=>{
  let interlocutor=null,choices=[],destination=null;
  const context=f=>({f,s:state,ai:level.residents,hour,rain:localWeather(state),lost:level.lost,
-  pursuit:level.pursuit,folks:level.folks,stops:level.stops,cam});
+  pursuit:level.pursuit,recollections:level.recollections,folks:level.folks,stops:level.stops,cam});
  function field(f){
   interlocutor=f;destination=null;
   choices=residentPrompts(context(f));

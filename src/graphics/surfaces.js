@@ -2,7 +2,7 @@
 // Real-time sun/moon shadows, local flame lights and a material pass on the generated meshes.
 const surfaceFragment=atmosphereGLSL+`
 in vec3 N,C,P,L,localPoint;flat in float material;
-uniform vec3 eye;
+uniform vec3 eye,rightV,upV;
 uniform highp sampler2DShadow atlas;
 uniform vec4 lamps[7];
 uniform float category,texel;
@@ -28,7 +28,11 @@ void main(){
   float coarse=visibility(max(0.,dot(n,sun)));
   vec3 personColor=renderActor(C,n,e,d,coarse);
   float fogStrength=1.-exp(-d*d*.000067-max(0.,d-2.)*.044*moisture.y);
-  frag=vec4(mix(personColor,horizon(),fogStrength),1.);
+  // Only skin from the selected person participates in the lens diffusion
+  // pass. The render target alpha is otherwise opaque. Direct drawing to
+  // the opaque game canvas does not use this private material channel.
+  float mask=category>1.5&&material==1.?0.:1.;
+  frag=vec4(mix(personColor,horizon(),fogStrength),mask);
   return;
  }
  bool ground=category<-.5;

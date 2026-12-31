@@ -149,7 +149,7 @@ function residentNavigation({walls,trees,buildings,s,river,collides},stats){
   return {rebuild,free,legal,key,berth,release,path,clearLine,bounds}
 }
 
-function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,roomAt,canSee,stops=[]}){
+function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],collides,river,roomAt,canSee,stops=[]}){
   const {min,max,abs,sin,cos,PI,atan2,hypot,round,floor}=Math;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),tau=2*PI;
   const angle=v=>atan2(sin(v),cos(v)),wrap=h=>(h%24+24)%24;
@@ -224,7 +224,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
   const feeling=a=>Math.round(clamp(relation(a).trust+a.opinion*max(0,1-max(0,s.day-a.stamp)/120),-100,100));
   function remember(a,code,delta=0){
     a.opinion=clamp(round(a.opinion*max(0,1-max(0,s.day-a.stamp)/120))+delta,-80,65);
-    a.memory=code;a.stamp=s.day
+    a.memory=code;a.stamp=s.day;recollections?.record(a.f,code,delta)
   }
   const queue=(a,type,text,priority=1)=>{
     if(dist(a.f,camera)>(priority>=3?20:9))return;
@@ -419,7 +419,9 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     }
     a.escape=best||targetNear(a,p,n,'路旁');a.evade=time+(panic?4.1+2*a.v:1.4+.65*a.u);
     if(panic)a.panic=time+5.7+3.2*a.v;
-    a.hold=0;a.following=false;a.poseUntil=0;
+    a.hold=0;
+    if(a.following)recollections?.dismiss(a.f);
+    a.following=false;a.poseUntil=0;
     redirect(a);info.evaded++;
     f.intent=panic?'flee':'dodge';f.activity=panic?'慌忙避开':'侧身让路';f.pose='cower'
   }
@@ -431,7 +433,9 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     if(how==='seen')info.witnesses++;else if(how==='relay')info.relays++;
     if(f.job===3){
       if(event.guards.size<(event.level>=2?2:1)){
-        a.report=event.n;event.guards.add(a);a.following=false;a.faceUntil=0;a.hold=0;
+        a.report=event.n;event.guards.add(a);
+        if(a.following)recollections?.dismiss(a.f);
+        a.following=false;a.faceUntil=0;a.hold=0;
         a.reportPoint={x:event.x,z:event.z};
         redirect(a);f.activity='赶往事发处';f.intent='respond';f.pose='guard';info.dispatched++;
         if(dist(f,camera)<12)speak(a,'guard','我去看看，诸位先让出一条路！',null,2.8,3)
@@ -646,7 +650,9 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     a.aid=time+25;a.aidDay=s.day;
     const result=offer(a);
     if(!result)return '这会儿顾不上，容我忙完再说。';
-    remember(a,requested?11:17,requested?0:1);
+    // Volunteering alone gives the player no reputation. Only actual
+    // cooperation should improve the relationship, even across reloads.
+    remember(a,requested?11:17);
     hold(a,3.4);a.f.intent='assist';a.f.activity='主动相助';
     const line=(a.gift===s.day?'还你一份人情。':'')+'我能'+result.label+'，要不要一起去？';
     return speak(a,'help',line,'give',3.4,requested?0:2)
@@ -685,7 +691,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     const f=a.f,d=dist(f,p);
     if((d<=4.6&&clearSight(f,p,d))||type==='help'&&d<16)endPair(a.pair);
     if(type==='follow'&&a.following){
-      a.following=false;redirect(a);hold(a,2.3);return speak(a,'farewell','就送你到这里，我也该回去了。','wave',2.3,0)
+      recollections?.dismiss(a.f);a.following=false;redirect(a);hold(a,2.3);return speak(a,'farewell','就送你到这里，我也该回去了。','wave',2.3,0)
     }
     if(type==='help'&&d>3.6&&d<=16&&senses(a,p,14)){
       a.invite=time+14;a.inviteDay=s.day;redirect(a);f.intent='assist';f.activity='循声赶来';
@@ -836,20 +842,42 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
       p.pairGoal.activity=f.activity;
       p.nextThink=time+6
     }
+    if(recollections?.share(a.f,b.f)){
+      info.retellings=(info.retellings||0)+1;
+      const news=recollections.exchange(),first=news.sender===b.f.id;
+      const sources={
+       5:['那位过路人先前撞了我一下。','穿过闹市还是慢些好。'],
+       6:['方才街上有人撞了行人。','可有人受伤？大伙儿都留意些。'],
+       8:['有人在街上大喊，连巡街的都惊动了。','盼着早些安静下来。'],
+       16:['有人给街坊送了粮。','那几户人家总算能松口气了。'],
+       18:['有人把手艺教给街坊了。','我也想学两手。'],
+       20:['有位好心人把我的货囊还给我了。','找回来就好，下一回可要收妥。'],
+       21:['东街丢的货囊让人捡着，交还给失主了。','那摊主总算不用再找了。'],
+       25:['北市丢的那匹布追回来了。','多亏有人肯出手。']
+      };
+      const key=[26,27,29,33].includes(news.code)?25:news.code;
+      const messages=sources[key];
+      if(messages){
+       const retold={5:'街上有位行人让人撞了一下。',20:'东街的商贩找回货囊了。'};
+       pair.lines=[news.heard?'听说'+(retold[key]||messages[0]):messages[0],messages[1]];
+       pair.firstSpeaker=first?b:a;
+      }
+    }
     info.contacts++;
     if(kind==='trade')info.trades++;else if(kind==='greeting')info.greetings++
   }
   function exchangeLine(pair,part){
     const {a,b,kind}=pair;
     pair.part=part;
-    const speaker=part===0?b:a,other=part===0?a:b;
+    const first=pair.firstSpeaker||b;
+    const speaker=part===0?first:first===a?b:a,other=speaker===a?b:a;
     a.f.line=b.f.line='';a.speech=b.speech=0;
     if(kind==='trade'){
       a.pairPose=part===0?'idle':part===1?'talk':'give';
       b.pairPose=part===0?'talk':part===1?'idle':'bow'
     }else{
-      a.pairPose=part===0?'wave':part===1?'talk':'bow';
-      b.pairPose=part===0?'talk':part===1?'idle':'wave'
+      a.pairPose=part===2?'bow':speaker===a?'talk':part===0?'wave':'idle';
+      b.pairPose=part===2?'wave':speaker===b?'talk':part===0?'wave':'idle'
     }
     if(part<2){
       const line=pair.lines[part];
@@ -1202,6 +1230,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
   function populationChanged(changedIds=[],maturedIds=[]){
     const changed=new Set(changedIds),matured=new Set(maturedIds);
     if(!changed.size&&!matured.size)return;
+    recollections?.populationChanged(changedIds);
     const affected=new Set([...changed,...matured]);
     for(const a of all)if(affected.has(a.f.id))engage(a.f);
     for(let j=inbox.length-1;j>=0;j--)if(affected.has(inbox[j].id))inbox.splice(j,1);
@@ -1296,7 +1325,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     ended=true;inbox.length=0;
     for(const a of all){
       if(!a.following&&!a.alert&&!a.report&&!a.invite&&a.panic<=time&&a.evade<=time)continue;
-      a.following=false;a.invite=0;
+      if(a.following)recollections?.dismiss(a.f);a.following=false;a.invite=0;
       clearIncident(a)
     }
     incident=null
@@ -1323,7 +1352,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
       if(!away){
         inbox.length=0;for(const pair of pairs)endPair(pair);
         for(const a of all){
-          a.f.walking=false;a.f.pose='idle';a.f.line='';a.following=false;a.invite=0;
+          a.f.walking=false;a.f.pose='idle';a.f.line='';if(a.following)recollections?.dismiss(a.f);a.following=false;a.invite=0;
           a.alert=0;a.report=0;a.panic=0;a.evade=0;a.drawNear=0;a.errand=null
         }
         incident=null;away=true
@@ -1359,7 +1388,7 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     for(let i=0;i<all.length;i++){
       const a=all[(turn+i)%all.length],f=a.f;
       if(a.following&&(dist(f,cam)>21||abs(cam.x)>63||abs(cam.z)>63||s.dead)){
-        a.following=false;redirect(a);
+        recollections?.dismiss(a.f);a.following=false;redirect(a);
         if(!s.dead)speak(a,'farewell','我只送到这里。前面的路，你多保重。','wave',2.7,2)
       }
       if(a.speech<=time)f.line='';
@@ -1418,6 +1447,9 @@ function makeResidents({folks,s,buildings=[],walls=[],trees=[],collides,river,ro
     for(const a of all){a.bucket=undefined;a.validated=false;a.f.pursuit='';a.pursuitTask=null;redirect(a)}
     for(const row of ready){
       const {a,x,z,rot,memory,stamp,opinion,gift,following,stride,alert,fear}=row;
+      // A restore is not a new encounter. Leave the latest event intact
+      // until normal perception has resumed after a short settling period.
+      a.lastGreeting=time-27;
       Object.assign(a,{memory,stamp,opinion,gift,following,alert:incident?alert:0,panic:time+fear,report:0});
       Object.assign(a.f,{x,z,rot,stride,walking:false,pose:fear?'cower':'idle',line:''});status(a);
       if(incident&&alert){
