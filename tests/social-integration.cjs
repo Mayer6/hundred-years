@@ -22,7 +22,7 @@ const scripts=modules.map(read).join('\n')+`
  }
 `+read('game');
 const nil=()=>{},clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
-function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=false}={}){
+function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=false,quota=Infinity}={}){
  const elements=new Map(),handlers={},style={},ctx=new Proxy({},{get:(o,k)=>o[k]||nil});
  const el=id=>{
   if(!elements.has(id)){
@@ -45,16 +45,20 @@ function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=
  };
  const document={hidden:false,createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
  const window={innerWidth:width,innerHeight:height,ready,matchMedia:()=>({matches:coarse}),addEventListener:(k,h)=>handlers[k]=h};
- const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>{
+  const total=quota===Infinity?0:[...saved.entries()].filter(([name])=>name!==k).reduce((sum,[name,value])=>sum+Buffer.byteLength(name+value),Buffer.byteLength(k+v));
+  if(total>quota)throw Error('QuotaExceededError');
+  saved.set(k,v)
+ }};
  const app=Function('performance','advanceWall','location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
-  return {Sim,TravelerView,Chronicle,PalaceChronicle,DroughtInquiry,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
+  return {Sim,TravelerView,Chronicle,PalaceChronicle,DroughtInquiry,archiveMaxBytes,archiveText,contactDirty,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
     get state(){return state},get level(){return level},get cam(){return cam},get modal(){return modal},get demo(){return demo},
     get nav(){return nav},get person(){return conversation},get goal(){return goal},get ops(){return ops},get t(){return elapsed},
     get hour(){return hour},get busy(){return busy},get speed(){return speed},
     get wall(){return performance.now()},elapse:advanceWall,
     step(ms=50){loopOnce(advanceWall(ms))},
-    start(seed=618729,environment='都城',at={},h=9){enterGame(Sim.create({...custom,seed,environment,role:'artisan'}),[],at,'本地正本',h,{speed:0})},
+    start(seed=618729,environment='都城',at={},h=9,contact=false){enterGame(Sim.create({...custom,seed,environment,role:'artisan',...(contact?{worldVersion:1,contextVersion:1}:{})}),[],at,'本地正本',h,{speed:0})},
     frame(n=1,dt=.05){for(let i=0;i<n;i++)loopOnce(advanceWall(1000*dt))},
     go(x,z,yaw=0){Object.assign(cam,{x,z,yaw,vx:0,vz:0,feet:0,vy:0});refreshNearby()}
   };`)(perf,advanceWall,{hash,protocol:'file:'},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});

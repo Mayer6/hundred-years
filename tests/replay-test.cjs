@@ -202,7 +202,7 @@ async function fileInputs() {
   app.enter(c);
   const before=snapshot();
   const upload=async(text,size=text.length)=>el('upload').onchange({target:{value:'tmp.json', files:[{text:async()=>text,size}]}});
-  for(const [txt,len] of [['{',1],['{}',2],[JSON.stringify(p),4000001],[JSON.stringify(bad),100]]) {
+  for(const [txt,len] of [['{',1],['{}',2],[JSON.stringify(p),32*1024*1024+1],[JSON.stringify(bad),100]]) {
     await upload(txt,len);
     assert.deepEqual(snapshot(),before);
     assert.deepEqual(app.read('auto'),before);

@@ -91,7 +91,7 @@ const ContactWorld=(()=>{
    }
    return {seen:rows.size,living,archived,elapsedDays};
   }
-  return {see,has:id=>rows.has(id),read,stats,save,prefix,ids:()=>[...rows.keys()]};
+  return {see,has:id=>rows.has(id),count:()=>rows.size,read,stats,save,prefix,ids:()=>[...rows.keys()]};
  }
  // Recognition in camera frustum plus a world-owned visibility ray. This
  // deliberately does not use mesh count, texture detail, or NPC's gaze.

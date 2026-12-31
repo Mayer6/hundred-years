@@ -1532,3 +1532,6 @@ h1{font-size:12.6vh;margin:0 0 1.6vh}#summary{margin:4px 0 9px}#starting{font-si
 .wpInquiry button{width:100%;min-height:44px;text-align:left;padding:10px 12px;white-space:normal}
 .wpInquiry p{margin:8px 4px 4px;line-height:1.55}
 .wpInquiryMap{width:100%;height:auto;max-height:130px;margin-top:8px;border-radius:12px}
+
+#saveWarning{display:block;margin-top:5px;background:#8f3329;color:#fff8e9;font-weight:700;font-size:12px;padding:6px 10px;border:1px solid #f2c095;pointer-events:auto}
+#saveWarning[hidden]{display:none}

@@ -23,12 +23,38 @@ const roles={random:'随机 · 身份隐藏',wild:'原始人',poor:'佃农',arti
 const dateY=y=>y<0?'前 '+(-y)+' 年':y+' 年', numSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0],
  defaultW=Object.values(Sim.weights).map(x=>Math.round(x*100)), validW=w=>Array.isArray(w)&&w.length===9&&w.every(x=>Number.isInteger(x)&&x>=0&&x<=100)&&w.reduce((a,b)=>a+b,0)===100;
 let custom={era:'tang',year:618,lat:34.26,lon:108.94,place:'长安里坊',mode:'soul',role:'random',memory:false,system:'翻译乡音、解释语境与礼仪',environment:'都城',seed:numSeed(),weights:defaultW};
-const key='hundred-years/v1/',read=(k,f=null)=>{try{return JSON.parse(localStorage.getItem(key+k))??f}catch{return f}};
+// New saves are isolated from the old game even on the same origin. Read
+// an old slot only when no new slot exists; never rewrite or delete it.
+const key='hundred-years/v1/',saveKey='hundred-years/v2/',saveSlots=new Set(['auto','fork','one','two','three','rank']);
+const slotKey=k=>(saveSlots.has(k)?saveKey:key)+k;
+function hasSavedSlot(k){try{return localStorage.getItem(slotKey(k))!==null||saveSlots.has(k)&&localStorage.getItem(key+k)!==null}catch{return false}}
+function legacySlot(k){try{
+ if(!saveSlots.has(k)||localStorage.getItem(slotKey(k))===null)return null;
+ const raw=localStorage.getItem(key+k);return raw===null?null:JSON.parse(raw)
+}catch{return null}}
+const read=(k,f=null)=>{try{
+ const current=localStorage.getItem(slotKey(k));
+ const raw=current===null&&saveSlots.has(k)?localStorage.getItem(key+k):current;
+ return raw===null?f:JSON.parse(raw)??f
+}catch{return f}};
+const archiveMaxBytes=32*1024*1024;
+const archiveBytes=text=>text.length*3<=archiveMaxBytes?null:new TextEncoder().encode(text).byteLength;
+function archiveText(text){
+ if(typeof text!=='string'||(archiveBytes(text)??0)>archiveMaxBytes)throw Error('轨迹超过 32 MiB；尚不支持此规模的便携备份');
+ return text
+}
 // A local rendering preference. It never enters the simulation packet.
 let humanStyle=read('humanStyle')==='natural'?'natural':'anime';
 let localFootsteps=read('footsteps',true)!==false;
-let sound=read('sound',false),audio=null,tipTime=0,storageWarn=false;
-function write(k,v){try{localStorage.setItem(key+k,JSON.stringify(v));return true}catch{storageWarn=true;return false}}
+let sound=read('sound',false),audio=null,tipTime=0,saveProblem='',lastContactSave=0,savedContactCount=0;
+function write(k,v){try{
+ const text=JSON.stringify(v);if(saveSlots.has(k)&&k!=='rank')archiveText(text);
+ // Web Storage setItem is atomic on quota failure; no deletion or eviction
+ // of previous slots to make room. Do not claim success without readback.
+ localStorage.setItem(slotKey(k),text);
+ if(saveSlots.has(k)&&localStorage.getItem(slotKey(k))!==text)throw Error('写入后校验失败');
+ return true
+}catch{return false}}
 function toast(str,ms=3400){$('toast').textContent=str;$('toast').hidden=false;clearTimeout(tipTime);tipTime=setTimeout(()=>$('toast').hidden=true,ms)}
 function clickSound(high=false){
  if(!sound)return;
@@ -165,7 +191,7 @@ function closePanel(){
  streetInquiry.clear();framing();modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
 function release(){drag=null;keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
 function home(){
- if(state)save('auto');
+ if(state&&!save('auto'))return;
  if(demo&&typeof location!=='undefined'&&location.hash&&typeof history!=='undefined'){
   try{history.replaceState(null,'',location.pathname+location.search)}catch{}
  }
@@ -326,16 +352,17 @@ function activateGame(s,events,at,name,time,prefs){
  hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
  society?.dispose();worldPanel.reset();
  society=makeWorldSociety(s,next.folks,events,()=>hour,{contacts:prefs.contacts});
+ lastContactSave=performance.now();savedContactCount=0;
  next.city?.bind(society);
  if(s.chronicle)society.sync();
  TravelerView.reset(prefs.view??0);
  focus=null;$('focus').hidden=true;
  $('front').hidden=true;$('view').hidden=$('hud').hidden=false;
- closePanel();save('auto');
+ closePanel();const autoSaved=save('auto');
  if(demo){
   if(prefs.route===1){lantern=true;viewButtons()}
   toast(prefs.hint||'试玩路线 · 自动存档不受影响，按 B 可另存。',4800)
- }else toast(events.length?'已回到「'+name+'」 · '+dateY(state.year):state.log[0].text+'　按 F 行动。',6200);
+ }else if(autoSaved)toast(events.length?'已回到「'+name+'」 · '+dateY(state.year):state.log[0].text+'　按 F 行动。',6200);
  last=performance.now();setAnchor(last);cancelAnimationFrame(frameId);frameId=requestAnimationFrame(loopOnce);
  if(demo&&['world','million','annals','history','geo','city','capital','xuanwu','relief','drought'].includes(prefs.entry)){
   drawFrame(0);
@@ -377,7 +404,7 @@ async function openDemo(entry){
  }
 }
 function start(){
- if(read('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
+ if(hasSavedSlot('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
  enterGame(Sim.create({...custom,worldVersion:1,contextVersion:1}))
 }
 const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
@@ -415,6 +442,7 @@ const aims={
 };
 function hud(){
  let s=state;if(!s)return;
+ $('saveWarning').hidden=!saveProblem||demo;
  lastShown=secondOfDay(hour);
  const story=Chronicle.current(s,true),trial=PalaceChronicle.windowFor(s);
  const initial=trial&&s.day>=trial.start&&s.day<trial.end;
@@ -613,7 +641,11 @@ function loopOnce(now){
  if(denial&&now-lastGateNotice>2400){lastGateNotice=now;toast(denial)}
  refreshNearby();
  if(now-lastHud>240||lastShown!==secondOfDay(hour)){hud();lastHud=now}
- drawFrame(dt);socialView.reaction();chaseView.refresh();guideView.mark()
+ drawFrame(dt);socialView.reaction();chaseView.refresh();guideView.mark();
+ // Sight-only encounters may happen without economic actions. Batch the
+ // checkpoint at most once per five seconds, never on every render frame.
+ if(!demo&&!saveProblem&&contactDirty()&&now-lastContactSave>=5000)save('auto')
+
 }
 // Resolve immediate time changes and travel before autosaving. A modal
 // can prevent the next animation frame from ever running.
@@ -869,7 +901,7 @@ function replayView(i,record=null){
  '<div class="row wrap">'+btn('step:'+(i-1),'上一步','outline',i===0)+btn('step:'+(i+1),'下一步','outline',i===ops.length)+'</div>',record?btn('rank','返回百年榜'):btn('journal','返回纪事')+btn('fork:'+i,'在此分叉','primary',i===ops.length));
  $('scrub').onchange=e=>replayView(+e.target.value,record)
 }
-const dataVersion='hy-1';
+const dataVersion='hy-1',contactDataVersion='hy-2';
 function validPersonId(id,environment){
  if(typeof id!=='string'||!/^p(?:[0-9]|1[0-9]|2[0-46-9]|[3-8][0-9])$/.test(id))return false;
  if(environment==='山林')return ['p0','p28','p29','p30'].includes(id);
@@ -909,7 +941,7 @@ function rebuild(c,events){
 function packet(withHistory=true){
  const p={version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],goal,speed,digest:fingerprint(state)};
  p.residents=level.residents.save();
- if(withHistory&&society?.contacts)p.contacts=society.contacts.save();
+ if(withHistory&&society?.contacts){p.version=contactDataVersion;p.contacts=society.contacts.save()}
  const lost=level.lost.save();if(lost)p.lost=lost;
  const pursuit=level.pursuit.save();if(pursuit)p.pursuit=pursuit;
  const memories=level.recollections.save();if(memories&&withHistory)p.recollections=memories;
@@ -919,8 +951,10 @@ function packet(withHistory=true){
  p.check=fingerprint(p);return p
 }
 function verify(p){
- if(p?.version!==dataVersion||typeof p.name!=='string'||p.name.length>50||!Number.isFinite(p.clock)||p.clock<0||p.clock>=24||!Array.isArray(p.camera)||p.camera.length!==4||!p.camera.every(n=>Number.isFinite(n)&&abs(n)<=1e6))throw Error('版本或视角信息不符');
+ if(!p||![dataVersion,contactDataVersion].includes(p.version)||typeof p.name!=='string'||p.name.length>50||!Number.isFinite(p.clock)||p.clock<0||p.clock>=24||!Array.isArray(p.camera)||p.camera.length!==4||!p.camera.every(n=>Number.isFinite(n)&&abs(n)<=1e6))throw Error('版本或视角信息不符');
  if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&!CLOCK_RATES.includes(p.speed))throw Error('旅程设置无效');
+ if(p.version===contactDataVersion&&(p.config?.contextVersion!==1||!p.contacts||typeof p.check!=='string'))throw Error('此版本必须保留接触人口与校验字段');
+ if(p.contacts!==undefined&&p.config?.contextVersion!==1)throw Error('接触人口与世界版本不符');
  if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
  const s=rebuild(p.config,p.events);
  if(p.contacts!==undefined&&(typeof ContactWorld==='undefined'||!ContactWorld.valid(p.contacts,s.day,s.config.seed)))throw Error('接触人口记录无效');
@@ -940,13 +974,23 @@ function verify(p){
  }
  return s
 }
+function contactDirty(){return !!society?.contacts&&society.contacts.count()!==savedContactCount}
 function save(slot){
  if(!state)return false;
  if(demo&&(slot==='auto'||slot==='fork'))return true;
- const ok=write(slot,packet());if(!ok)toast('本地空间不足或存储被禁用，请导出轨迹备份。',6000);return ok
+ let ok=false;
+ try{ok=write(slot,packet())}catch{}
+ if(slot==='auto'){
+  lastContactSave=performance.now();if(ok)savedContactCount=society?.contacts?.count()??0;
+  saveProblem=ok?'':'自动存档未写入，当前进度仍在内存。请导出并确认备份，或清理空间后重试。';
+  $('saveWarning').hidden=ok;
+ }
+ if(!ok)toast(slot==='auto'?saveProblem:'未能确认存档写入；请导出当前轨迹。',6000);
+ return ok
 }
 let pendingLoad=null;
 function previewLoad(p){
+ pendingLoad=null;
  try{
   const s=verify(p);
   pendingLoad=p;
@@ -959,6 +1003,7 @@ function previewLoad(p){
 function openPacket(p){
  try{
   const s=verify(p);
+  if(state&&!demo&&!save('auto'))return;
   let [x,z,yaw,pitch]=p.camera;
   // Extending a loaded run can append actions and merge consecutive
   // waits. Its verified import stays immutable, including nested positions.
@@ -996,21 +1041,37 @@ function rank(){
 }
 function book(){
  let html=note(demo?'试玩不会自动保存，也不写入百年榜。写入任一手动存档后，便可作为普通旅程读取。':'自动存档记录最近一世。手动存档用于保留不同旅程，本机与在线页面分别存储。');
+ if(saveProblem)html+=block('<b>当前进度尚未保存</b>'+note(esc(saveProblem))+btn('retryAuto','重试自动存档','primary'));
  for(let [k,label] of Object.entries({auto:'最近一世',fork:'分叉前',one:'卷一',two:'卷二',three:'卷三'})){
-  const p=read(k);let info='空白';
+  const p=read(k);let info=hasSavedSlot(k)?'存档无法读取，原数据未改动':'空白';
   if(p){try{const s=verify(p);info=esc(p.config.place)+' · '+calendarStamp(s,p.clock)+' · 已历 '+floor(s.day/360)+' / 100 年 · '+esc(p.name)}catch{info='版本不符或轨迹损坏'}}
-  html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,p?'覆盖':'写入'):'')+'</div>'
+  html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,hasSavedSlot(k)?'覆盖':'写入'):'')+'</div>'
  }
- popup('book','本地时间线','行旅存档',html+block(note('导出的 JSON 含开局坐标、系统描述、视角、居民状态及行动记录。分享前请确认没有私人信息。导入会更新最近一世，建议先手动存档。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
+ const oldEntries=Object.entries({auto:'最近一世',fork:'分叉前',one:'卷一',two:'卷二',three:'卷三'}).filter(([k])=>legacySlot(k));
+ if(oldEntries.length)html+='<details><summary>旧版存档（原样保留）</summary>'+oldEntries.map(([k,label])=>'<div class="flex lineitem"><b>'+label+'</b>'+chip('loadLegacy:'+k,'查看与载入')+'</div>').join('')+'</details>';
+ popup('book','本地时间线','行旅存档',html+block(note('导出与导入均支持最多 32 MiB JSON；不会删减已见居民。旧版存档独立保留。分享前请确认没有私人信息。下载后请确认文件实际保存。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
 }
 function exportRun(){
- const p=packet();verify(p);
- let u=URL.createObjectURL(new Blob([JSON.stringify(p)],{type:'application/json'})),a=document.createElement('a');
- a.download='hundred-years-'+p.digest+'.json';a.href=u;a.click();setTimeout(()=>URL.revokeObjectURL(u),10000);toast('轨迹已重放校验 · '+p.digest)
+ let u;
+ try{
+  const p=packet(),text=archiveText(JSON.stringify(p)),blob=new Blob([text],{type:'application/json'});
+  if(blob.size>archiveMaxBytes)throw Error('轨迹超过 32 MiB');
+  // Verify the serialized representation, not just the in-memory source.
+  const restored=JSON.parse(text);verify(restored);
+  if(restored.check!==p.check||restored.contacts?.rows.length!==p.contacts?.rows.length)throw Error('备份校验失败');
+  u=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.download='hundred-years-'+p.digest+'.json';a.href=u;a.click();
+  const url=u;setTimeout(()=>URL.revokeObjectURL(url),10000);
+  toast('轨迹校验通过，已请求下载；请确认文件保存完成。')
+ }catch(e){if(u)URL.revokeObjectURL(u);toast('导出失败 · '+e.message,6000)}
 }
 $('upload').onchange=async e=>{
  let file=e.target.files[0];e.target.value='';if(!file)return;
- try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());previewLoad(p)}catch(e){toast('导入失败 · '+e.message)}
+ pendingLoad=null;
+ try{
+  if(!Number.isFinite(file.size)||file.size<0||file.size>archiveMaxBytes)throw Error('文件超过 32 MiB 或大小无效');
+  let p=JSON.parse(archiveText(await file.text()));previewLoad(p)
+ }catch(e){toast('导入失败 · '+e.message)}
 };
 const journeyInfo=[
  ['街坊初见','坊南 · 清晨','问织工「织坊怎么走」，请她亲自带路。','按 E 交谈，问织坊在哪里，邀请织工带路。Q 找街坊，R 呼喊。'],
@@ -1086,7 +1147,7 @@ function changeStyle(style){
 }
 function menu(){
  voices.refresh();
- popup('menu','百年行旅 / 离线单机','旅途小憩',note(demo?'试玩进度不会自动保存。可在行旅存档中手动另存。':'日历与行动已暂停。'+(storageWarn?'当前本地存储不可用。':'退出到标题画面时自动保存。'))+
+ popup('menu','百年行旅 / 离线单机','旅途小憩',note(demo?'试玩进度不会自动保存。可在行旅存档中手动另存。':'日历与行动已暂停。'+(saveProblem?'当前进度尚未写入，请进入存档页。':'退出到标题画面时自动保存。'))+
  '<h3>天色 · '+skies[localWeather(state)]+'</h3><div class="row wrap">'+Object.entries(skies).map(([id,label])=>chip('sky:'+id,label,skyMode===id)).join('')+'</div>'+note('天色影响光照、能见度和环境声。下雨时街坊会避雨，车马会减速。自动天色随地理和时辰推演。手动天色不改变史事和计分。')+
  '<div id="voiceSettings">'+voiceControls()+'</div><div id="stepSettings">'+stepControls()+'</div>'+
  '<div id="styleSettings">'+styleControls()+'</div>'+
@@ -1176,13 +1237,15 @@ function command(op){
  case 'replay':replayView(0);break;
  case 'step':replayView(+id,archive);break;
  case 'book':book();break;
+ case 'retryAuto':if(state&&!demo&&save('auto')){book();toast('自动存档已写入并核对。')}break;
  case 'load':if(id==='auto')openPacket(read(id));else previewLoad(read(id));break;
+ case 'loadLegacy':{const p=legacySlot(id);if(p)previewLoad(p);break}
  case 'applyLoad':openPacket(pendingLoad);pendingLoad=null;break;
  case 'review':{
   const record=rankList().find(p=>p.digest===id);
   try{verify(record);replayView(record.events.length,record)}catch{toast('该轨迹无法回看')}break
  }
- case 'save':if(read(id))popup('save','手动存档','替换这份存档？',note('此卷旧内容将被当前时间线覆盖。'),btn('book','取消')+btn('write:'+id,'确认覆盖','primary'));else if(save(id))book();break;
+ case 'save':if(hasSavedSlot(id))popup('save','手动存档','替换这份存档？',note('此卷旧内容将被当前时间线覆盖。'),btn('book','取消')+btn('write:'+id,'确认覆盖','primary'));else if(save(id))book();break;
  case 'write':if(save(id))book();break;
  case 'import':$('upload').click();break;
  case 'export':exportRun();break;
@@ -1190,6 +1253,11 @@ function command(op){
  }
 }
 document.addEventListener('click',e=>{let b=e.target.closest('button[data-do]');if(b&&!b.disabled)command(b.dataset.do);else if(e.target===$('veil'))closePanel()});
+window.addEventListener('pagehide',()=>{if(state&&!demo&&contactDirty())save('auto')});
+window.addEventListener('beforeunload',e=>{
+ if(state&&!demo&&contactDirty()&&!saveProblem)save('auto');
+ if(state&&!demo&&saveProblem){e.preventDefault();e.returnValue=''}
+});
 window.addEventListener('keydown',e=>{
  if(busy)return;
  // Keep text composition, including pinyin candidates and Latin Z,

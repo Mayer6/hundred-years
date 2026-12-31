@@ -158,6 +158,9 @@ function pump(){
   if(!worker.stopped)worker.consume({data})
  }
 }
+// The controller now verifies save readback before leaving the world.
+// An inert setItem mock would simulate storage failure, not normal exit.
+const testSlots=new Map(),testStorage={getItem:k=>testSlots.get(k)??null,setItem:(k,v)=>testSlots.set(k,v)};
 const app=Function('Map','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto','location','matchMedia','checkVisible','Worker',
  'const innerWidth=1920,innerHeight=1080,devicePixelRatio=1;function paint(){}\n'+code+`
  return {
@@ -182,7 +185,7 @@ const app=Function('Map','document','window','localStorage','requestAnimationFra
    drawFrame(talk?0:dt);
  },
  finish(){home()}
- }`)(WatchMap,document,{addEventListener:nil},{getItem:()=>null,setItem:nil},nil,nil,nil,nil,
+ }`)(WatchMap,document,{addEventListener:nil},testStorage,nil,nil,nil,nil,
  {getRandomValues:v=>{v[0]=24000036;return v}},{protocol:workerMode?'https:':'file:'},()=>({matches:false}),checkVisible,workerMode?SimWorker:undefined);
 async function run(){
  const stops=await app.start();

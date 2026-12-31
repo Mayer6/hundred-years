@@ -11,7 +11,7 @@ const close=(v,expected,reason='calendar drift')=>{
 };
 function checkPacket(env){
  const p=env.snapshot(),a=env.app;
- assert.equal(p.version,'hy-1');
+ assert.equal(p.version,p.config.contextVersion===1?'hy-2':'hy-1');
  close(p.clock*HOUR,a.hour*HOUR,'save clock changed');
  assert.deepEqual(a.verify(p),a.state);
  return p
