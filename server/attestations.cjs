@@ -26,3 +26,25 @@ module.exports.find(p=>p.id==='hist-inca-topa').windows.unshift({from:1463,to:14
 for(const [id,qid] of [['hist-yax24-xook','Q6470615'],['hist-yax24-balam','Q6095239'],['hist-inca-pachakuti','Q213758'],['hist-inca-topa','Q311415']]){
  const p=module.exports.find(x=>x.id===id);p.qid=qid;p.identitySource='https://www.wikidata.org/wiki/'+qid;
 }
+
+// Separately register documentary, monument-dedication and artist-signature
+// dates. An image entwined with myth is evidence of its inscription/depiction,
+// not literal proof that every depicted gesture occurred that day.
+const stela5={url:'https://www.metmuseum.org/art/collection/search/318413',record:'Piedras Negras Stela 5, L.1970.78',precision:'day',date:'716-11-02',credit:'The Met collection catalogue; original factual abstract, loan image not reused'};
+const regent={url:'https://www.metmuseum.org/perspectives/maya-stelae-great-hall',record:'Naranjo Stela 24, L.2021.28.1',precision:'year',credit:'The Met and Guatemala MUNAE; original factual abstract, no photo reproduction'};
+const laPasadita={url:'https://www.metmuseum.org/art/collection/search/313240',record:'Relief with enthroned ruler and related lintels',precision:'year',credit:'The Met catalogue (James Doyle); factual abstract only'};
+const labour={url:'https://papyri.info/hgv/17268',record:'P.Princ. 3 154 / TM 17268, DDbDP transcription and HGV dating',precision:'year',date:'546（编目为9月7日）',credit:'HGV/DDbDP CC BY 3.0; only original factual abstract from those sections, APIS photo/English translation not copied',license:'CC-BY-3.0'};
+module.exports.push(
+ document('hist-pn-yonal-ahk-ii','K’inich Yo’nal Ahk II','North America',716,716,'Yok’ib 统治者、碑刻委托者','Piedras Negras（今危地马拉）','宫廷委托艺术',stela5,'716为第五号碑奉献日期，并非整个人生或全部活动地点。'),
+ document('hist-pn-kan-mo-te','K’an Mo Te’','North America',716,716,'碑文所载低阶贵族','Piedras Negras（今危地马拉）','宫廷访客名号',stela5,'日期为碑刻奉献日，画面融合历史与神话，不能断定实际会见发生于该日。'),
+ document('hist-maya-lady-six-sky','Ix Wak Jalam Chan（Lady Six Sky）','North America',682,682,'抵达 Sa’aal 的王族女性','Naranjo（今危地马拉）','王族联姻及宫廷关系',{...regent,date:'682'},'到达年份不是出生年份；铭文记载和象征性图像分别处理。',['Wak Chanil Ajaw']),
+ document('hist-maya-ahkal-mo-naab-iii','K’inich Ahkal Mo’ Naab III','North America',721,721,'Palenque 统治者','Palenque（今墨西哥 Chiapas）','政权交接及宫廷艺术',{url:'https://www.metmuseum.org/exhibitions/listings/2018/golden-kingdoms/exhibition-galleries',precision:'year',date:'721',credit:'The Met exhibition gallery, factual abstract'},'仅确认721年登位，不从周边图像推定个人影响人数。'),
+ document('hist-la-pasadita-tiloom','Tiloom','North America',759,759,'La Pasadita 地方领主','La Pasadita（今危地马拉）','地方宫廷与跨城邦关系',{...laPasadita,date:'759'},'仅关联有年份的石刻记载，不还原会见或仪式细节。'),
+ document('hist-la-pasadita-chakalte','Chakalte’','North America',771,771,'具名雕刻师','La Pasadita（今危地马拉）','工艺、宫廷艺术委托',{...laPasadita,date:'771'},'签名与有年款石刻关联；不推断出生地、师承或整段职业生涯。'),
+ document('hist-pprinc154-christodoros','Aurelios Christodoros','Africa',546,546,'运输劳动者','埃及 Oxyrhynchos（今 Bahnasa）','劳务契约与预付报酬',labour,'按HGV校订年份记录；原件残缺且纪年换算曾有异议，不推定合同后续。'),
+ document('hist-pprinc154-praous','Aurelios Praous','Africa',546,546,'面包师及合同相对方','埃及 Oxyrhynchos（今 Bahnasa）','工商业与劳动契约',labour,'按铭录身份记录；无证据推断雇佣以外经历。')
+);
+module.exports.find(p=>p.id==='hist-maya-lady-six-sky').windows.push({from:702,to:702,role:'碑刻所纪摄政女王',geography:'Naranjo（今危地马拉）',channel:'宫廷与碑刻艺术',evidence:{...regent,date:'702-01-22',precision:'day',kind:'documented-attestation'}});
+for(const year of [766,771])module.exports.find(p=>p.id==='hist-la-pasadita-tiloom').windows.push({from:year,to:year,role:'La Pasadita 地方领主',geography:'La Pasadita（今危地马拉）',channel:'地方宫廷与跨城交流',evidence:{...laPasadita,date:String(year),kind:'documented-attestation'}});
+module.exports.find(p=>p.id==='hist-maya-lady-six-sky').qid='Q7960729';
+module.exports.find(p=>p.id==='hist-maya-lady-six-sky').identitySource='https://www.wikidata.org/wiki/Q7960729';

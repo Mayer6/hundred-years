@@ -15,10 +15,11 @@
 <p><small>蓝色为已见人物，橙色为尚未见过的候选。圆点不是人物模型。方向由相机控制，视野由服务器判定。</small></p>
 <div class="row"><button data-move="left">←</button><button data-move="forward">↑</button><button data-move="back">↓</button><button data-move="right">→</button><button id="see">观察</button><button id="wait">一天后</button><button id="month">一月后</button></div>
 <div class="row"><button id="talk">与选中人物攀谈</button><button id="farm">开试田</button><button id="trade">市集售粮</button><button id="relief">开仓赈济（本坊）</button><button id="aid">给选中住户送粮</button><button id="sync">同步</button><button id="fork">从当前分叉</button><button id="stories">查看故事</button></div>
+<div class="row"><button id="showPoints">历史节点</button><select id="pastPoint" aria-label="已保存历史节点" hidden></select><button id="pastFork" hidden>从所选节点分叉</button></div><small id="pointNote"></small>
 <p id="selected"></p><div class="relax-panel" id="relaxPanel">
 <h3>百年日常 · 实验地块</h3><small>同一时间线、同一口粮；无签到、可随时离开。</small>
 <div class="relax-card"><b>河边垂钓</b><div class="pond" aria-label="浮漂水面"><span class="float" id="bobber" data-drift="none"></span></div><small id="fishText"></small><div class="row"><button id="cast">抛竿</button><button data-reel="left">← 左收</button><button data-reel="center">↑ 中收</button><button data-reel="right">右收 →</button><button id="cancelFish">收空竿</button></div></div>
-<div class="relax-card"><b>小小田园</b><div class="bed" id="gardenBed" aria-label="作物生长状态"></div><small id="gardenText"></small><div class="row"><button id="sow">播种</button><button id="water">浇水</button><button id="grow">等到成熟</button><button id="harvest">收获</button><button id="clearPlot">清理</button></div></div></div><div id="authorStories"></div><div id="storyPreview"></div><h3>持续人口记录</h3><div id="people"></div></section>
+<div class="relax-card"><b>小小田园</b><div class="bed" id="gardenBed" aria-label="作物生长状态"></div><small id="gardenText"></small><div class="row"><button id="sow">播种</button><button id="water">浇水</button><button id="grow">等到成熟</button><button id="harvest">收获</button><button id="clearPlot">清理</button></div></div></div><div class="relax-card" id="courierPanel"><b>托付商路消息</b><small id="courierText"></small><div class="row"><button id="sendCourier">一钱 · 托付市价消息</button><button id="controlRoute" hidden>假设关闭高昌至碎叶</button></div><small id="courierStatus"></small></div><div id="authorStories"></div><div id="storyPreview"></div><h3>持续人口记录</h3><div id="people"></div></section>
 <script>
 'use strict';const $=id=>document.getElementById(id);let world=null,scene=null,selected=null,busy=false;
 const camera={x:0,y:1.6,z:3,yaw:0,pitch:0,focal:1.2,aspect:1.5};
@@ -26,12 +27,12 @@ async function api(url,body){const r=await fetch(url,body===undefined?{}:{method
 function info(t){$('status').textContent=t}
 async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){info(e.message)}finally{busy=false}}
 const base=()=>'/v1/worlds/'+world.id;
-async function load(id){selected=null;Object.assign(camera,{x:0,z:3,yaw:0});$('storyPreview').replaceChildren();world=await api('/v1/worlds/'+id);$('worldId').value=id;$('world').style.display='block';await refresh()}
+async function load(id){selected=null;$('pastPoint').hidden=true;$('pastFork').hidden=true;$('pointNote').textContent='';Object.assign(camera,{x:0,z:3,yaw:0});$('storyPreview').replaceChildren();world=await api('/v1/worlds/'+id);$('worldId').value=id;$('world').style.display='block';await refresh()}
 async function refresh(){const region=Number($('region').value),offset=Number($('offset').value);world=await api(base()+'?region='+region);scene=await api(base()+'/scene?region='+region+'&offset='+offset);const records=await api(base()+'/contacts?limit=50');render(records)}
 async function command(body){
  const cmd={commandId:crypto.randomUUID(),expectedRevision:world.revision,...body};
  world=await api(base()+'/commands',cmd);const e=world.effect;
- const text=e.kind==='story-choice'?'故事选择已记录。':e.kind==='relax'?e.memo:e.kind==='sight'?'见到 '+e.visible.length+' 人，新增 '+e.created+' 条身份记录。':e.kind==='aid'?'已送两份口粮，人物记录已更新。':e.kind==='talk'?'交谈结束，预计 '+e.queued+' 户内消息等待传递。':e.kind==='wait'||e.kind==='clock'?'时间已推进。':'行动已结算。';
+ const text=e.kind==='story-choice'?'故事选择已记录。':e.kind==='relax'?e.memo:e.kind==='sight'?'见到 '+e.visible.length+' 人，新增 '+e.created+' 条身份记录。':e.kind==='aid'?'已送两份口粮，人物记录已更新。':e.kind==='talk'?'交谈结束，预计 '+e.queued+' 户内消息等待传递。'+(e.modeledTopic?' 对方'+e.modeledTopic+'。':''):e.kind==='wait'||e.kind==='clock'?'时间已推进。':'行动已结算。';
  info(text+(e.delivered?' 已送达 '+e.delivered+' 条消息。':''));await refresh()
 }
 const map=$('map'),ctx=map.getContext('2d'),X=x=>250+x*17,Y=z=>45-z*15;
@@ -46,12 +47,17 @@ function relaxRender(){
 }
 function render(records){
  relaxRender();
+ const corridor=world.global.corridor;$('courierPanel').hidden=!corridor.applicable;
+ const second=corridor.edges[1];$('sendCourier').disabled=!corridor.available||scene.region!==0||!corridor.edges[0].enabled||world.state.dead||world.state.coins<1;
+ $('courierText').textContent=corridor.available?'长安 → 高昌 → 碎叶，史料地望与模拟传播时段。需在长安实验区（地区0）托付。':'仅629–700年走廊推演开放；不是确定历史通行日期。';
+ $('controlRoute').hidden=world.dimension!=='counterfactual'||!corridor.available;$('controlRoute').textContent=second.enabled?'假设关闭高昌至碎叶':'恢复高昌至碎叶';
+ const names=Object.fromEntries(corridor.nodes.map(n=>[n.id,n.name]));$('courierStatus').textContent=corridor.deliveries.length?corridor.deliveries.slice(0,4).map(h=>names[h.to_node]+' · '+({pending:'途中',arrived:'到达',blocked:'未能转运'}[h.status])+(h.exposure===null?'':' · 模拟暴露 '+h.exposure+' 人次')).join('；'):'暂无托付记录，本地卖粮不会发出远程消息。';
  const authored=$('authorStories');authored.replaceChildren();
  for(const e of world.authorStories??[]){const card=document.createElement('div');card.className='relax-card';const title=document.createElement('h4');title.textContent=e.title;const p=document.createElement('p');p.textContent=e.prompt+' '+e.reason;card.append(title,p);
  if(e.completed){const done=document.createElement('small');done.textContent='已选择：'+e.choices.find(c=>c.id===e.completed.choiceId)?.label;card.append(done)}
  else {const row=document.createElement('div');row.className='row';for(const c of e.choices){const b=document.createElement('button');b.textContent=c.label;b.disabled=!c.available;b.dataset.story=e.id;b.dataset.choice=c.id;b.onclick=()=>task(()=>command({kind:'story-choice',eventId:e.id,choiceId:c.id,region:scene.region}));row.append(b)}card.append(row)}authored.append(card)}
  const stats=$('stats');stats.replaceChildren();
- for(const label of [{history:'历史',counterfactual:'历史假设',fiction:'虚构',myth:'神话'}[world.dimension],world.calendarYear+'年 · 第'+world.day+'日','世界估计人口 '+(world.global.population.total/100000000).toFixed(2)+'亿','粮 '+world.state.food,'钱 '+world.state.coins,'见过 '+world.population.seen,'激活 '+world.population.activated,'消息 '+world.messages.delivered,'跨区传播待结算 '+world.global.pendingEdges,'版本 '+world.revision]){
+ for(const label of [{history:'历史',counterfactual:'历史假设',fiction:'虚构',myth:'神话'}[world.dimension],world.calendarYear+'年 · 第'+world.day+'日','世界估计人口 '+(world.global.population.total/100000000).toFixed(2)+'亿','粮 '+world.state.food,'钱 '+world.state.coins,'见过 '+world.population.seen,'激活 '+world.population.activated,'消息 '+world.messages.delivered,'坊间消息唯一人次 '+world.global.localExposure.uniqueEver,'未具象且在世代中 '+world.global.localExposure.currentUnactivated,'跨区传播待结算 '+world.global.pendingEdges,'版本 '+world.revision]){
   const el=document.createElement('span');el.textContent=label;stats.append(el)
  }
  $('weather').textContent=scene.weather.label+' · '+scene.weather.temperature+' ℃ · '+scene.era.land.name;
@@ -61,16 +67,21 @@ function render(records){
  for(const p of scene.actors){ctx.beginPath();ctx.arc(X(p.x),Y(p.z),p.id===selected?10:7,0,Math.PI*2);ctx.fillStyle=p.seen?'#386d8f':'#c08040';ctx.fill()}
  ctx.fillStyle='#345948';ctx.beginPath();ctx.arc(X(camera.x),Y(camera.z),9,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(X(camera.x),Y(camera.z));ctx.lineTo(X(camera.x+Math.sin(camera.yaw)*2),Y(camera.z-Math.cos(camera.yaw)*2));ctx.strokeStyle='#173d28';ctx.lineWidth=3;ctx.stroke();
  const a=scene.actors.find(p=>p.id===selected);$('selected').textContent=a?a.name+' · '+a.job+' · '+(a.seen?'已见':'未见')+' · '+a.appearance.heightCm+'cm':'点击地图中的人物以选择';
- $('people').replaceChildren();for(const p of records){const d=document.createElement('div');d.textContent=p.name+' · '+p.id+' · '+(p.archived?'生命记录已归档':p.age+'岁')+' · '+(p.firstSeenDay===null?'间接影响':'见过')+' · '+p.activity+' · 具象层级 '+p.detailLevel+' · 消息 '+p.heardCount;$('people').append(d)}
+ $('people').replaceChildren();for(const p of records){const d=document.createElement('div');d.textContent=p.name+' · '+p.id+' · '+(p.archived?'生命记录已归档':p.age+'岁')+' · '+(p.firstSeenDay===null?'间接影响':'见过')+' · '+p.activity+' · 具象层级 '+p.detailLevel+' · 消息 '+p.heardCount+(p.edgeExposure?' · 边缘消息 '+p.edgeExposure.count:'');$('people').append(d)}
 }
 $('create').onclick=()=>task(async()=>{world=await api('/v1/worlds',{era:$('era').value,seed:Number($('seed').value)});await load(world.id)});
 async function newPack(dimension){const packs=await api('/v1/world-packs'),pack=packs.find(p=>p.dimension===dimension);world=await api('/v1/worlds',{pack,seed:Number($('seed').value)});await load(world.id)}
 $('fiction').onclick=()=>task(()=>newPack('fiction'));$('myth').onclick=()=>task(()=>newPack('myth'));$('author').onclick=()=>task(async()=>{const packs=await api('/v1/world-packs');const pack=packs.find(p=>p.id==='community/wind-valley');world=await api('/v1/worlds',{pack,seed:Number($('seed').value)});await load(world.id)});
 $('fork').onclick=()=>task(async()=>{const copy=await api(base()+'/forks',{expectedRevision:world.revision,commandId:crypto.randomUUID(),label:'我的分支 '+world.day});await load(copy.id);info('已建立独立分支，父世界原样保留。')});
-$('stories').onclick=()=>task(async()=>{const items=await api(base()+'/stories?region='+scene.region);$('storyPreview').replaceChildren();for(const item of items){const h=document.createElement('h4');h.textContent=item.output.title;const p=document.createElement('p');p.textContent=item.output.prompt+' '+item.output.reason;$('storyPreview').append(h,p)}});
+$('showPoints').onclick=()=>task(async()=>{const result=await api(base()+'/points?limit=100');const sel=$('pastPoint');sel.replaceChildren();for(const p of result.points){const o=document.createElement('option');o.value=String(p.revision);o.textContent='版本 '+p.revision+' · 第 '+p.day+' 日';sel.append(o)}sel.hidden=false;$('pastFork').hidden=false;$('pointNote').textContent='已记录 '+result.total+' 个版本点；显示最近 '+result.points.length+' 个，选择其中一点开启独立时间线。';});
+$('pastFork').onclick=()=>task(async()=>{const fromRevision=Number($('pastPoint').value);const copy=await api(base()+'/forks',{expectedRevision:world.revision,fromRevision,commandId:crypto.randomUUID(),label:'历史版本 '+fromRevision});await load(copy.id);info('已从版本 '+fromRevision+' 建立独立分支，原世界保留。')});
+$('stories').onclick=()=>task(async()=>{const items=await api(base()+'/stories?region='+scene.region);$('storyPreview').replaceChildren();for(const item of items){const h=document.createElement('h4');h.textContent=item.output.title;const p=document.createElement('p');p.textContent=item.output.prompt+' '+item.output.reason;$('storyPreview').append(h,p);
+ const model=item.modelPreview;if(model){const names={farm:'种植',work:'做工',explore:'探索',irrigate:'修水渠',relief:'赈济',craft:'手作',teach:'授业',rest:'休息',observe:'观察',organize:'互助',trade:'交易',petition:'议事',plant:'植树',abstain:'暂不参与'},m=document.createElement('small');m.textContent='实验模型建议：生计 '+(names[model.ranking.survival[0]?.action]||'无')+' · 公益 '+(names[model.ranking.community[0]?.action]||'无')+'。仅建议，不自动结算。';$('storyPreview').append(m)}}});
 $('resume').onclick=()=>task(()=>load($('worldId').value.trim()));
 $('see').onclick=()=>task(()=>command({kind:'sight',region:scene.region,offset:scene.offset,camera}));
 $('wait').onclick=()=>task(()=>command({kind:'wait',days:1}));$('month').onclick=()=>task(()=>command({kind:'wait',days:30}));
+$('sendCourier').onclick=()=>task(()=>command({kind:'courier',routeId:'chang-an-tianshan',topic:'market-price',region:scene.region}));
+$('controlRoute').onclick=()=>task(()=>command({kind:'corridor-control',edgeId:'qocho-suyab',enabled:!world.global.corridor.edges[1].enabled}));
 $('trade').onclick=()=>task(()=>command({kind:'act',action:'trade'}));
 $('farm').onclick=()=>task(()=>command({kind:'act',action:'farm'}));$('relief').onclick=()=>task(()=>command({kind:'act',action:'relief'}));
 $('aid').onclick=()=>task(async()=>{if(!selected)throw Error('请选择已见居民');await command({kind:'aid',personId:selected})});

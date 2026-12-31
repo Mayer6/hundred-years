@@ -81,7 +81,7 @@ const cap=w=>assert.equal(w.population.activated_current+w.population.unactivate
  assert.equal(promoted.length,1);assert.equal(promoted[0].source,'household');assert.equal(promoted[0].heardCount,1);assert(promoted[0].firstSeenDay!==null);
  // Real training-ready original story suggestions are read-only.
  const previous=(await request(route())).stateHash;const stories=await request(route()+'/stories?region=3');assert(stories.length>=2);assert.equal((await request(route())).stateHash,previous);
- const trade=await command({kind:'act',action:'trade'});assert(trade.result.effect.scheduledEdges.length>=2);assert(trade.result.global.pendingEdges>=2);
+ const trade=await command({kind:'act',action:'trade'});assert.equal(trade.result.global.pendingEdges,0);assert.equal(trade.result.global.corridor.pending,0);
  const globalBefore=await request(route());assert(!globalBefore.global.recentEdges.some(e=>e.kind==='trade-asia'));
  const before=await request(route());const sceneBefore=await request(route()+'/scene?region=3');
  // Failure AFTER mutation is rolled back as a complete transaction.
@@ -92,7 +92,7 @@ const cap=w=>assert.equal(w.population.activated_current+w.population.unactivate
  const p2={kind:'clock',hours:1,commandId:'parallel-b',expectedRevision:rev};
  const concurrent=await Promise.all([p1,p2].map(body=>fetch(base+route()+'/commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})));
  assert.deepEqual(concurrent.map(x=>x.status).sort(),[200,409]);rev=(await request(route())).revision;
- const updated=await command({kind:'wait',days:3600});assert.equal(updated.result.day,before.day+3600);cap(updated.result);assert.equal(updated.result.global.pendingEdges,0);assert(updated.result.global.recentEdges.some(e=>e.kind==='trade-asia'&&e.populationBase>100000000&&e.modeledExposure>0));
+ const updated=await command({kind:'wait',days:3600});assert.equal(updated.result.day,before.day+3600);cap(updated.result);assert.equal(updated.result.global.pendingEdges,0);assert(!updated.result.global.recentEdges.some(e=>e.kind==='trade-asia'),'ordinary sale must not imply distant delivery');
  const afterRecords=await request(route()+'/contacts');
  for(const p of records){const found=afterRecords.find(x=>x.id===p.id);assert(found);assert.deepEqual(found.genome,p.genome);assert.equal(found.age,p.age+10);}const enriched=afterRecords.find(p=>p.id===actor.id);assert.deepEqual(enriched.details,aided.details);assert(enriched.memories.some(m=>m.kind==='aid'));
  const forkBody={expectedRevision:rev,commandId:'http-test-fork',label:'平行假设'};

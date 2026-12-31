@@ -1,4 +1,16 @@
 'use strict';
+// Constant-time identity lookup for any day in the same cohort. This is
+// intentionally identity/tenure only; historical health and assets still
+// require full simulation replay. Used by the server for delayed exposures.
+function populationIdentityAt(seed,slot,day){
+ if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Number.isInteger(slot)||slot<0||slot>=1000000||!Number.isInteger(day)||day<0||day>36000)return null;
+ const mix=x=>{x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return (x^(x>>>16))>>>0};
+ const a=mix(seed+slot),b=mix(a^0xa2e76b51),age0=b%24000;
+ const start=Math.max(1080+(a>>>6)%1440,(65+(a>>>15)%18)*360-age0);
+ const span=(a%4===0?61+(a>>>8)%9:46+(a>>>8)%9)*360;
+ const generation=day<start?0:1+Math.floor((day-start)/span),joinedDay=generation?start+(generation-1)*span:0,exitDay=generation?start+generation*span:start;
+ return {slot,personId:'n'+slot+'g'+generation,region:Math.floor(slot/1000),generation,joinedDay,exitDay};
+}
 // One million addressable places in a fictional population, not a census.
 // 0..locals-1 belong to the live cast and optional historical profiles.
 // The world controller supplies dated observations, never a per-person tick.

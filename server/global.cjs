@@ -69,6 +69,13 @@ function edge(kind,eligible,seed,event,region){
  return {kind,region,populationBase:eligible,probability:c.probability,expected:+(eligible*c.probability).toFixed(4),
   modeledExposure:sample(eligible,c.probability,seed,event,region),scope:c.scope,mode:c.mode,sampling:eligible<=10000?'exact-seeded-bernoulli':'bounded-poisson-or-normal-approximation',meaning:'按传播事件计算的暴露量，不是可累加的唯一受影响人数。'};
 }
+// Stable Bernoulli per identity, rather than an anonymous per-event count.
+function localEdge(kind,eligible,seed,event,region){
+ const c=regionalChannels[kind];
+ if(!c||!['household','aid'].includes(kind)||!Array.isArray(eligible)||eligible.length>1000||new Set(eligible.map(p=>p.personId)).size!==eligible.length)throw Error('Invalid local exposure bucket');
+ const recipients=eligible.filter(p=>(seedWord(seed,event+'|'+kind+'|'+p.personId,region)+.5)/4294967296<c.probability);
+ return {recipients,row:{kind,region,populationBase:eligible.length,probability:c.probability,expected:+(eligible.length*c.probability).toFixed(4),modeledExposure:recipients.length,scope:c.scope,mode:c.mode,sampling:'identity-seeded-bernoulli-v2',meaning:'本事件推演的独立身份收件记录；跨事件去重后另计，非史实或真实伤益。'}};
+}
 function partition(year,slots,activatedCurrent,named=[]){
  const q=base(year);if(!q)return null;
  if(!Array.isArray(named))throw Error('Named registry records required');
@@ -88,6 +95,8 @@ function partition(year,slots,activatedCurrent,named=[]){
   note:'全球估计总人口 = 已具象普通人 + 史料活动名人保留 + 本地候选群 + 六洲远端概率群。洲级分布为 HYDE 历史估计归并，不能当历史国界；本地槽是亚洲内的模型容量。'};
 }
 function tradeRoutes(year){
+ // Legacy route catalogue, for interpreting old saved aggregate events.
+ // New player trade never invokes these routes or schedules by continent.
  const routes=[];
  // Broad route availability is an evidenced model constraint; probability,
  // time lag and exposure are simulated parameters, not historical measurements.
@@ -134,4 +143,4 @@ function coverage(lives,starts){
  });
  return {persons:rows.length,attestedPersons:attestations.length,groups,meaning:'活动记录覆盖矩阵不是人口统计；空白表示尚无本项目已核证记录，不代表当地没有人物。'};
 }
-module.exports={anchors,hyde,base,censusComparison,partition,edge,registry,atYear,tradeRoutes,coverage};
+module.exports={anchors,hyde,base,censusComparison,partition,edge,localEdge,registry,atYear,tradeRoutes,coverage};

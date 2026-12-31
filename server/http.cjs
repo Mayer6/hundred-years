@@ -25,6 +25,7 @@ function createServer(file){
    }
    if(req.method==='GET'&&u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(lab)}
    if(req.method==='GET'&&u.pathname==='/v1/world-packs')return json(200,[require('../worlds/history-example.json'),require('../worlds/fiction-example.json'),require('../worlds/myth-example.json'),require('../worlds/author-example.json')]);
+   if(req.method==='GET'&&u.pathname==='/v1/transition-model')return json(200,require('../training/transition.cjs').report());
    if(req.method==='GET'&&u.pathname==='/v1/historical-figures')return json(200,store.figures());
    if(req.method==='GET'&&u.pathname==='/v1/historical-coverage')return json(200,require('./global.cjs').coverage(require('./model.cjs').ChronicleLives,require('./model.cjs').starts));
    if(req.method==='GET'&&u.pathname==='/v1/historical-candidates')return json(200,People.search({year:num('year',undefined),occupation:u.searchParams.get('occupation')??undefined,q:u.searchParams.get('q')??'',offset:num('offset',0),limit:num('limit',50)}));
@@ -36,8 +37,10 @@ function createServer(file){
    const id=parts[2],action=parts[3];
    if(parts.length===3&&req.method==='GET')return json(200,store.snapshot(id,num('region',0)));
    if(parts.length!==4)return json(404,{error:'路径不存在'});
+   if(req.method==='GET'&&action==='points')return json(200,store.points(id,num('limit',100),num('offset',0)));
    if(req.method==='POST'&&action==='forks')return json(201,store.fork(id,await body()));
    if(req.method==='POST'&&action==='commands')return json(200,store.mutate(id,await body()));
+   if(req.method==='GET'&&action==='exposures')return json(200,store.exposure(id,num('region',undefined)));
    if(req.method==='GET'&&action==='contacts')return json(200,store.contacts(id,num('limit',50),num('offset',0)));
    if(req.method==='GET'&&action==='scene')return json(200,store.scene(id,num('region',0),num('offset',0)));
    if(req.method==='GET'&&action==='stories')return json(200,store.stories(id,num('region',0)));

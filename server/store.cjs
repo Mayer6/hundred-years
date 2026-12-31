@@ -3,7 +3,7 @@ const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('nod
 const G=require('./global.cjs');
 const People=require('./people.cjs');
 const Relax=require('./relax.cjs');
-const Events=require('../worlds/events.cjs');
+const Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
@@ -29,15 +29,26 @@ function openStore(file){
  CREATE TABLE IF NOT EXISTS edges(world TEXT NOT NULL REFERENCES worlds(id),source_id TEXT NOT NULL,target_id TEXT NOT NULL,kind TEXT NOT NULL,first_day INTEGER NOT NULL,last_day INTEGER NOT NULL,events INTEGER NOT NULL,PRIMARY KEY(world,source_id,target_id,kind));
  CREATE TABLE IF NOT EXISTS resident_memories(world TEXT NOT NULL REFERENCES worlds(id),person_id TEXT NOT NULL,command_id TEXT NOT NULL,kind TEXT NOT NULL,day INTEGER NOT NULL,summary TEXT NOT NULL,PRIMARY KEY(world,person_id,command_id,kind));
  CREATE TABLE IF NOT EXISTS influence(world TEXT NOT NULL REFERENCES worlds(id),event_id TEXT NOT NULL,day INTEGER NOT NULL,kind TEXT NOT NULL,region INTEGER NOT NULL,model TEXT NOT NULL,PRIMARY KEY(world,event_id,kind,region));`);
+ // Separate sparse receipt ledger: a probability-selected identity is not
+ // an activated resident. A promoted identity still owns those receipts.
+ db.exec(`CREATE TABLE IF NOT EXISTS local_exposure_people(world TEXT NOT NULL REFERENCES worlds(id), person_id TEXT NOT NULL, slot INTEGER NOT NULL, region INTEGER NOT NULL, joined_day INTEGER NOT NULL, exit_day INTEGER NOT NULL, first_day INTEGER NOT NULL, last_day INTEGER NOT NULL, receipts INTEGER NOT NULL, PRIMARY KEY(world,person_id));
+ CREATE INDEX IF NOT EXISTS local_exposure_region ON local_exposure_people(world,region,exit_day);
+ CREATE TABLE IF NOT EXISTS local_exposure_receipts(world TEXT NOT NULL REFERENCES worlds(id), event_id TEXT NOT NULL, kind TEXT NOT NULL, region INTEGER NOT NULL, day INTEGER NOT NULL, person_id TEXT NOT NULL, PRIMARY KEY(world,event_id,kind,region,person_id), FOREIGN KEY(world,person_id) REFERENCES local_exposure_people(world,person_id));
+ CREATE INDEX IF NOT EXISTS local_exposure_receipt_person ON local_exposure_receipts(world,person_id,day);`);
+ db.exec(`CREATE TABLE IF NOT EXISTS couriers(world TEXT NOT NULL REFERENCES worlds(id), courier_id TEXT NOT NULL, route_id TEXT NOT NULL, topic TEXT NOT NULL, sent_day INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(world,courier_id));
+ CREATE TABLE IF NOT EXISTS courier_hops(world TEXT NOT NULL REFERENCES worlds(id), courier_id TEXT NOT NULL, step INTEGER NOT NULL, edge_id TEXT NOT NULL, from_node TEXT NOT NULL,to_node TEXT NOT NULL,depart_day INTEGER NOT NULL,due_day INTEGER NOT NULL,status TEXT NOT NULL,arrival_day INTEGER,exposure INTEGER,population_base INTEGER,PRIMARY KEY(world,courier_id,step),FOREIGN KEY(world,courier_id) REFERENCES couriers(world,courier_id));
+ CREATE INDEX IF NOT EXISTS courier_hop_due ON courier_hops(world,status,due_day);
+ CREATE TABLE IF NOT EXISTS corridor_controls(world TEXT NOT NULL REFERENCES worlds(id), edge_id TEXT NOT NULL, enabled INTEGER NOT NULL, changed_day INTEGER NOT NULL,PRIMARY KEY(world,edge_id));`);
  // Additive prototype schema migration; the original identity rows are untouched.
  const columns=new Set(db.prepare('PRAGMA table_info(residents)').all().map(c=>c.name));
  const worldColumns=new Set(db.prepare('PRAGMA table_info(worlds)').all().map(c=>c.name));
- const worldAdditions={dimension:"TEXT NOT NULL DEFAULT 'history'",pack_id:"TEXT NOT NULL DEFAULT 'core/history'",parent_world:'TEXT',parent_revision:'INTEGER',parent_hash:'TEXT',branch_day:'INTEGER',branch_label:'TEXT',fork_key:'TEXT'};
+ const worldAdditions={dimension:"TEXT NOT NULL DEFAULT 'history'",pack_id:"TEXT NOT NULL DEFAULT 'core/history'",parent_world:'TEXT',parent_revision:'INTEGER',parent_hash:'TEXT',branch_day:'INTEGER',branch_label:'TEXT',fork_key:'TEXT',journal_revision:'INTEGER NOT NULL DEFAULT 0',fork_expected_revision:'INTEGER'};
  for(const [name,type] of Object.entries(worldAdditions))if(!worldColumns.has(name))db.exec('ALTER TABLE worlds ADD COLUMN '+name+' '+type);
  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS world_fork_key ON worlds(parent_world,fork_key) WHERE fork_key IS NOT NULL');
  const additions={seen_count:'INTEGER NOT NULL DEFAULT 0',last_seen_stamp:'INTEGER',talk_count:'INTEGER NOT NULL DEFAULT 0',aid_count:'INTEGER NOT NULL DEFAULT 0',detail_level:'INTEGER NOT NULL DEFAULT 0',detail_json:"TEXT NOT NULL DEFAULT '{}'"};
  for(const [name,type] of Object.entries(additions))if(!columns.has(name))db.exec('ALTER TABLE residents ADD COLUMN '+name+' '+type);
  if(!columns.has('seen_count'))db.exec('UPDATE residents SET seen_count=CASE WHEN first_seen_day IS NOT NULL THEN 1 ELSE 0 END,detail_level=CASE WHEN first_seen_day IS NOT NULL THEN 1 ELSE 0 END,last_seen_stamp=CASE WHEN first_seen_day IS NOT NULL THEN first_seen_day*86400 ELSE NULL END');
+ const journal=require('./journal.cjs').createJournal(db);
  const cache=new Map();
  const query=(sql,...args)=>db.prepare(sql).get(...args);
  const all=(sql,...args)=>db.prepare(sql).all(...args);
@@ -56,8 +67,11 @@ function openStore(file){
  }
  function create(body){
   const c=M.config(body),id=randomUUID(),r=M.runtime(c);
-  run('INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id) VALUES(?,?,?,?,?,?,?)',id,JSON.stringify(c),0,r.hour,signature(r),c.worldPack?.dimension??'history',c.worldPack?.id??'core/history');r.revision=0;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);
-  return snapshot(id,r,0)
+  db.exec('BEGIN IMMEDIATE');try{
+   run('INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id) VALUES(?,?,?,?,?,?,?)',id,JSON.stringify(c),0,r.hour,signature(r),c.worldPack?.dimension??'history',c.worldPack?.id??'core/history');
+   r.revision=0;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);
+   journal.record(id,0,r.s.day,r.hour,signature(r));const result=snapshot(id,r,0);db.exec('COMMIT');return result
+  }catch(e){db.exec('ROLLBACK');invalidate(id);throw e}
  }
  function remember(id,pid,commandId,kind,day,summary){
   if(commandId)run('INSERT OR IGNORE INTO resident_memories VALUES(?,?,?,?,?,?)',id,pid,commandId,kind,day,summary)
@@ -96,11 +110,47 @@ function openStore(file){
   if(source==='sight'){run('UPDATE residents SET seen_count=1,last_seen_stamp=? WHERE world=? AND person_id=?',stamp,id,p.personId);remember(id,p.personId,commandId,'sight',day,'玩家首次看见本人');enrich(id,r,p)}
   return true
  }
- function influenceEvent(id,r,eventId,kind,region){
-  refresh(id,r);
-  const current=query('SELECT count(*) AS n FROM residents WHERE world=? AND region=? AND active_current=1',id,region).n;
-  const row=G.edge(kind,Math.max(0,1000-current),r.s.config.seed,eventId,region);
-  run('INSERT INTO influence VALUES(?,?,?,?,?,?)',id,eventId,r.s.day,kind,region,JSON.stringify(row));return row
+ function influenceEvent(id,r,eventId,kind,region,eventDay=r.s.day){
+  checkInput(integer(eventDay,0,r.s.day)&&integer(region,0,999),'传播时间或区域无效',500);
+  // Do not select a slot's successor when a long time jump delivers a
+  // message on an earlier day. The view of already-known persons is as
+  // of that day, not the end of the jump.
+  const known=new Set(all('SELECT person_id FROM residents WHERE world=? AND region=? AND first_day<=?',id,region,eventDay).map(p=>p.person_id));
+  const eligible=Array.from({length:1000},(_,i)=>M.populationIdentityAt(r.s.config.seed,region*1000+i,eventDay)).filter(p=>!known.has(p.personId));
+  const {row:sample,recipients}=G.localEdge(kind,eligible,r.s.config.seed,eventId,region);
+  let newUnique=0;
+  for(const p of recipients){
+   const old=query('SELECT receipts,joined_day,exit_day FROM local_exposure_people WHERE world=? AND person_id=?',id,p.personId);
+   if(old)checkInput(old.joined_day===p.joinedDay&&old.exit_day===p.exitDay,'暴露记录身份冲突',500);
+   else newUnique++;
+   run(`INSERT INTO local_exposure_people(world,person_id,slot,region,joined_day,exit_day,first_day,last_day,receipts) VALUES(?,?,?,?,?,?,?,?,1)
+    ON CONFLICT(world,person_id) DO UPDATE SET first_day=min(first_day,excluded.first_day),last_day=max(last_day,excluded.last_day),receipts=receipts+1`,id,p.personId,p.slot,p.region,p.joinedDay,p.exitDay,eventDay,eventDay);
+   run('INSERT INTO local_exposure_receipts VALUES(?,?,?,?,?,?)',id,eventId,kind,region,eventDay,p.personId)
+  }
+  const output={...sample,eventDay,newUnique,repeated:recipients.length-newUnique};
+  run('INSERT INTO influence VALUES(?,?,?,?,?,?)',id,eventId,eventDay,kind,region,JSON.stringify(output));return output
+ }
+ function exposureStats(id,day,region){
+  const filter=region===undefined?'':' AND p.region=?',args=region===undefined?[id]:[id,region];
+  const q=query(`SELECT count(*) AS uniqueEver,coalesce(sum(p.receipts),0) AS receipts,
+    coalesce(sum(p.exit_day>?),0) AS current,
+    coalesce(sum(p.exit_day>? AND r.person_id IS NULL),0) AS currentUnactivated,
+    coalesce(sum(p.exit_day>? AND r.person_id IS NOT NULL),0) AS currentActivated,
+    coalesce(sum(p.exit_day>? AND r.first_seen_day IS NOT NULL),0) AS currentSeen,
+    coalesce(sum(r.person_id IS NOT NULL),0) AS everActivated
+    FROM local_exposure_people p LEFT JOIN residents r ON p.world=r.world AND p.person_id=r.person_id
+    WHERE p.world=?`+filter,day,day,day,day,...args);
+  const legacy=query("SELECT count(*) AS n FROM influence WHERE world=? AND region>=0 AND kind IN ('household','aid') AND day<=? AND json_extract(model,'$.sampling')!='identity-seeded-bernoulli-v2'"+(region===undefined?'':' AND region=?'),id,day,...(region===undefined?[]:[region])).n;
+  return {...q,repeatedReceipts:q.receipts-q.uniqueEver,formerSlotOccupants:q.uniqueEver-q.current,legacyUnattributedEvents:legacy,
+   meaning:'唯一指当前有记录的模拟身份；已激活子集不再计入未具象人数，前代保留记录。旧事件和远端队列未分配具体身份。'};
+ }
+ function knownExposure(id,pid,day){
+  const p=query('SELECT first_day,last_day,receipts,exit_day FROM local_exposure_people WHERE world=? AND person_id=?',id,pid);
+  if(!p)return null;
+  const latest=query('SELECT kind,day FROM local_exposure_receipts WHERE world=? AND person_id=? ORDER BY day DESC,event_id DESC LIMIT 1',id,pid);
+  const topic=p.exit_day>day&&day-p.last_day<=3?(latest.kind==='aid'?'想核实坊间赈济消息':'想问问街坊消息'):null;
+  return {count:p.receipts,firstDay:p.first_day,lastDay:p.last_day,lastKind:latest.kind,current:p.exit_day>day,topic,
+   meaning:'概率产生的游戏消息记忆；不是亲见、实际收到资助或真实历史事实。'};
  }
  function globalModel(id,r){
   const current=query('SELECT coalesce(sum(active_current),0) AS n FROM residents WHERE world=?',id).n;
@@ -110,9 +160,9 @@ function openStore(file){
     regional:[{region:'author-world',total:pack.population.total,activatedOrdinary:current,unactivatedLocal:totalSlots-current,outerCohort:pack.population.total-totalSlots,reservedHistorical:0}],source:'作者设定 · 虚构世界，不是地球人口'}:G.partition(year,totalSlots,current,named);
   const modeled=all('SELECT model FROM influence WHERE world=? AND day<=? ORDER BY day DESC,event_id DESC LIMIT 100',id,r.s.day).map(x=>JSON.parse(x.model));
   return {population:partition,historicalCandidateCount:fiction?null:People.countAt(year),historicalCandidateStatus:'仅名录生卒时间候选，不参与人口重复计算或个人影响结算',namedDocumented:named.map(p=>({id:p.id,name:p.name,scopes:p.documentedScopes})),
-   defaultDistantEdge:partition?G.edge('disconnected',partition.distantBackground,r.s.config.seed,'no-route',-1):null,
-   pendingEdges:query('SELECT count(*) AS n FROM influence WHERE world=? AND day>?',id,r.s.day).n,recentEdges:modeled,
-   note:'传播样本是各事件暴露量，重复接触不可相加为唯一人数。名人范围为实际史料记录，未设任意覆盖百分比。'}
+   localExposure:exposureStats(id,r.s.day),corridor:corridorView(id,r,partition),defaultDistantEdge:partition?G.edge('disconnected',partition.distantBackground,r.s.config.seed,'no-route',-1):null,
+   pendingEdges:query('SELECT count(*) AS n FROM influence WHERE world=? AND day>?',id,r.s.day).n+query("SELECT count(*) AS n FROM courier_hops WHERE world=? AND status='pending'",id).n,recentEdges:modeled,
+   note:'本地按稳定身份去重；远端和旧事件仍只有每事件暴露量，不可相加为唯一人数。名人范围为实际史料记录，未设任意覆盖百分比。'}
  }
  function refresh(id,r){
   // Only activated records need individual persistent updates. The other
@@ -128,17 +178,51 @@ function openStore(file){
   return {...x,unactivated_current:totalSlots-x.activated_current,model_slots:totalSlots,
    meaning:'同一当前槽至多一个激活身份；未见个体按群推进。槽位是模拟容量，不是历史真实人口。',reference:r.s.config.worldPack?.dimension&&r.s.config.worldPack.dimension!=='history'?null:PopulationEvidence.reference(r.s.config,Chronicle.yearAt(r.s.config,r.s.day))};
  }
- function queueTradeEdges(id,r,commandId){
-  const year=Chronicle.yearAt(r.s.config,r.s.day),routes=r.s.config.worldPack?.dimension&&r.s.config.worldPack.dimension!=='history'?[]:G.tradeRoutes(year),out=[];
-  for(const [i,route] of routes.entries()){
-   const due=r.s.day+route.delayDays;if(due>Sim.END)continue;
-   const targetYear=Chronicle.yearAt(r.s.config,due),named=G.atYear(M.ChronicleLives,targetYear);
-   const base=G.partition(targetYear,totalSlots,0,named)?.regional.find(x=>x.region===route.region);
-   if(!base)continue;
-   const edge={...G.edge(route.kind,base.outerCohort,r.s.config.seed,commandId,route.region),dueDay:due,sourceDay:r.s.day,evidence:route.evidence};
-   run('INSERT INTO influence VALUES(?,?,?,?,?,?)',id,commandId,due,route.kind,-100-i,JSON.stringify(edge));out.push(edge)
+ function corridorView(id,r,partition){
+  const year=Chronicle.yearAt(r.s.config,r.s.day),view=Corridor.view(r.s.config,year,partition);
+  return {...view,edges:view.edges.map(e=>({...e,enabled:edgeOpen(id,e.id)})),
+   pending:query("SELECT count(*) AS n FROM courier_hops WHERE world=? AND status='pending'",id).n,
+   deliveries:all('SELECT courier_id,step,edge_id,from_node,to_node,depart_day,due_day,status,arrival_day,exposure,population_base FROM courier_hops WHERE world=? ORDER BY due_day DESC,courier_id,step DESC LIMIT 100',id),
+   messages:all('SELECT courier_id,topic,sent_day,status FROM couriers WHERE world=? ORDER BY sent_day DESC,courier_id LIMIT 100',id)}
+ }
+ function edgeOpen(id,edge){return query('SELECT enabled FROM corridor_controls WHERE world=? AND edge_id=?',id,edge)?.enabled!==0}
+ function scheduleHop(id,courier,step,day){
+  const edge=Corridor.edges[step];if(!edge)return;
+  const due=day+edge.delayDays;
+  if(!edgeOpen(id,edge.id)||due>Sim.END){
+   run('INSERT INTO courier_hops VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,courier,step,edge.id,edge.from,edge.to,day,due,'blocked',null,null,null);
+   run("UPDATE couriers SET status='blocked' WHERE world=? AND courier_id=?",id,courier);return false
   }
-  return out
+  run('INSERT INTO courier_hops VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',id,courier,step,edge.id,edge.from,edge.to,day,due,'pending',null,null,null);return true
+ }
+ function dispatchCourier(id,r,commandId,command){
+  checkInput(Object.keys(command).every(k=>['kind','routeId','topic','region'].includes(k))&&command.routeId===Corridor.id&&command.topic==='market-price'&&command.region===0,'只允许从长安实验区托付原创市价消息');
+  const year=Chronicle.yearAt(r.s.config,r.s.day);
+  checkInput(Corridor.eligible(r.s.config,year)&&edgeOpen(id,Corridor.edges[0].id)&&r.s.day+Corridor.edges[0].delayDays<=Sim.END,'本时段或走廊尚未开放',409);
+  checkInput(!r.s.dead&&r.s.coins>=1,'此生尚未结束并有一钱才可托付',409);
+  appendOp(id,r,'courier-fee','');run('INSERT INTO couriers VALUES(?,?,?,?,?,?)',id,commandId,Corridor.id,command.topic,r.s.day,'in-transit');
+  scheduleHop(id,commandId,0,r.s.day);return {kind:'courier',courierId:commandId,cost:1,scheduled:Corridor.edges[0].id}
+ }
+ function settleCouriers(id,r){
+  let arrived=0,blocked=0;
+  // Only after a hop actually arrived is the next hop scheduled. Large
+  // jumps process in due-day order including newly scheduled due hops.
+  while(true){
+   const hop=query("SELECT * FROM courier_hops WHERE world=? AND status='pending' AND due_day<=? ORDER BY due_day,courier_id,step LIMIT 1",id,r.s.day);
+   if(!hop)break;
+   const edge=Corridor.edges[hop.step],year=Chronicle.yearAt(r.s.config,hop.due_day),source=Corridor.nodes.find(n=>n.id===edge.to),base=G.partition(year,totalSlots,0,G.atYear(M.ChronicleLives,year));
+   const current=Corridor.view(r.s.config,year,base);
+   if(!edgeOpen(id,edge.id)||!current.available){
+    run("UPDATE courier_hops SET status='blocked' WHERE world=? AND courier_id=? AND step=?",id,hop.courier_id,hop.step);
+    run("UPDATE couriers SET status='blocked' WHERE world=? AND courier_id=?",id,hop.courier_id);blocked++;continue
+   }
+   const count=Corridor.sample(edge,source.group,r.s.config.seed,hop.courier_id);
+   run("UPDATE courier_hops SET status='arrived',arrival_day=?,exposure=?,population_base=? WHERE world=? AND courier_id=? AND step=?",hop.due_day,count,source.group,id,hop.courier_id,hop.step);
+   arrived++;
+   if(hop.step+1<Corridor.edges.length){if(!scheduleHop(id,hop.courier_id,hop.step+1,hop.due_day))blocked++}
+   else run("UPDATE couriers SET status='complete' WHERE world=? AND courier_id=?",id,hop.courier_id)
+  }
+  return {courierArrivals:arrived,courierBlocked:blocked}
  }
  function snapshot(id,r=get(id),region=0){
   checkInput(integer(region,0,999),'地区无效');
@@ -156,6 +240,7 @@ function openStore(file){
   if(kind==='wait'){checkInput(integer(arg,1,Sim.END-old),'时间跨度无效');Sim.advance(r.s,arg)}
   else if(kind==='relax')effect=Relax.apply(r.s,arg,M);
   else if(kind==='story-choice')Events.mark(r.s,arg);
+  else if(kind==='courier-fee')Corridor.applyFee(r.s);
   else{const why=Sim.cost(r.s,kind,arg);checkInput(!why,why,409);Sim.act(r.s,kind,arg)}
   r.ops.push([kind,arg,old]);run('INSERT INTO operations VALUES(?,?,?,?,?)',id,r.ops.length,kind,JSON.stringify(arg),old);r.society.sync();return effect;
  }
@@ -164,13 +249,8 @@ function openStore(file){
   // Identity at actual delivery day, not the identity at the end of a jump.
   // A known unchanged generation can be checked cheaply; only a crossed
   // generation boundary needs an isolated, disposable cohort calculation.
-  const historical=new Map();
   for(const msg of all("SELECT * FROM messages WHERE world=? AND status='pending' AND due_day<=? ORDER BY due_day,message_id",id,r.s.day)){
-   let target=r.society.person(msg.target_slot);
-   if(target.personId!==msg.target_id||target.joinedDay>msg.due_day){
-    if(!historical.has(msg.due_day))historical.set(msg.due_day,M.makePopulation({seed:r.s.config.seed,era:r.s.config.era,locals:0,day:msg.due_day}));
-    target=historical.get(msg.due_day).person(msg.target_slot)
-   }
+   const target=M.populationIdentityAt(r.s.config.seed,msg.target_slot,msg.due_day);
    if(target.personId!==msg.target_id){
     run("UPDATE messages SET status='expired' WHERE world=? AND message_id=?",id,msg.message_id);expired++;continue
    }
@@ -179,7 +259,7 @@ function openStore(file){
    run("UPDATE messages SET status='delivered',delivered_day=? WHERE world=? AND message_id=?",msg.due_day,id,msg.message_id);
    run('UPDATE residents SET heard_count=heard_count+1,last_heard_day=? WHERE world=? AND person_id=?',msg.due_day,id,msg.target_id);
    remember(id,msg.target_id,msg.message_id,'household',msg.due_day,'从同户成员收到游戏中的消息');
-   influenceEvent(id,r,msg.message_id,'household',original.region);
+   influenceEvent(id,r,msg.message_id,'household',original.region,msg.due_day);
    run(`INSERT INTO edges VALUES(?,?,?,?,?,?,1) ON CONFLICT(world,source_id,target_id,kind)
      DO UPDATE SET last_day=excluded.last_day,events=events+1`,id,msg.source_id,msg.target_id,'household-message',msg.due_day,msg.due_day);
    delivered++;
@@ -211,6 +291,7 @@ function openStore(file){
    if(existing){checkInput(existing.request_hash===requestHash,'命令ID已用于不同操作',409);db.exec('COMMIT');return JSON.parse(existing.result)}
    checkInput(w.revision===expectedRevision,'时间线已更新，请同步后重试',409);
    const r=get(id,w),revision=w.revision+1,eventKey=id+':'+commandId;
+   run('UPDATE worlds SET journal_revision=? WHERE id=?',revision,id);
    let effect={kind:command.kind};
    if(command.kind==='sight'){
     const region=command.region??0,offset=command.offset??0;
@@ -237,8 +318,14 @@ function openStore(file){
     const {kind,...args}=command;effect=appendOp(id,r,'relax',args);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='act'){
     checkInput(['observe','work','eat','rest','farm','irrigate','teach','relief','explore','craft','plant','organize','petition','trade'].includes(command.action),'不支持的世界行动');
-    const beforeTrade=r.s.counts.trade||0;appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
-    if(command.action==='trade'&&(r.s.counts.trade||0)>beforeTrade)effect={kind:'act',action:'trade',scheduledEdges:queueTradeEdges(id,r,eventKey)};
+    appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
+   }else if(command.kind==='courier'){
+    effect=dispatchCourier(id,r,eventKey,command);
+   }else if(command.kind==='corridor-control'){
+    checkInput(Object.keys(command).every(k=>['kind','edgeId','enabled'].includes(k))&&typeof command.enabled==='boolean'&&Corridor.edges.some(e=>e.id===command.edgeId),'走廊控制无效');
+    checkInput(w.dimension==='counterfactual'&&r.s.config.era==='tang','只有唐代假设时间线可以更改走廊',409);
+    run('INSERT INTO corridor_controls VALUES(?,?,?,?) ON CONFLICT(world,edge_id) DO UPDATE SET enabled=excluded.enabled,changed_day=excluded.changed_day',id,command.edgeId,+command.enabled,r.s.day);
+    effect={kind:'corridor-control',edgeId:command.edgeId,enabled:command.enabled};
    }else if(command.kind==='aid'){
     checkInput(typeof command.personId==='string','缺少人物ID');
     const resident=query('SELECT * FROM residents WHERE world=? AND person_id=? AND first_seen_day IS NOT NULL',id,command.personId);
@@ -259,51 +346,64 @@ function openStore(file){
     checkInput(actor&&Math.hypot(actor.x-c.x,actor.z-c.z)<=4,'需靠近人物并看向他',409);
     appendOp(id,r,'talk',speaker.personId);if(r.s.day===Sim.END)r.hour=0;
     run('UPDATE residents SET talk_count=talk_count+1 WHERE world=? AND person_id=?',id,speaker.personId);
-    remember(id,speaker.personId,eventKey,'talk',r.s.day,'与玩家攀谈');enrich(id,r,speaker);
+    const awareness=knownExposure(id,speaker.personId,r.s.day);
+    remember(id,speaker.personId,eventKey,'talk',r.s.day,awareness?.topic?'与玩家攀谈：'+awareness.topic+'（推演）':'与玩家攀谈');enrich(id,r,speaker);
     const still=r.society.person(resident.slot);
-    effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0};
+    effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
    }else checkInput(false,'未知命令');
-   const delivered=deliverDue(id,r);refresh(id,r);r.revision=revision;
+   const delivered={...deliverDue(id,r),...settleCouriers(id,r)};refresh(id,r);r.revision=revision;
    run('UPDATE worlds SET revision=?,hour=?,state_hash=? WHERE id=?',revision,r.hour,signature(r),id);
    const result={...snapshot(id,r,command.region??0),effect:{...effect,...delivered}};
    run('INSERT INTO commands VALUES(?,?,?,?,?,?)',id,revision,commandId,requestHash,JSON.stringify(command),JSON.stringify(result));
+   journal.record(id,revision,r.s.day,r.hour,signature(r));
    db.exec('COMMIT');return result;
   }catch(e){db.exec('ROLLBACK');invalidate(id);throw e}
  }
  function fork(id,body){
-  checkInput(body&&integer(body.expectedRevision,0,100000000)&&typeof body.commandId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(body.commandId)&&typeof body.label==='string'&&body.label.trim().length>0&&body.label.length<=40,'分叉参数无效');
+  checkInput(body&&Object.keys(body).every(k=>['expectedRevision','fromRevision','commandId','label'].includes(k))&&integer(body.expectedRevision,0,100000000)&&
+    (body.fromRevision===undefined||integer(body.fromRevision,0,body.expectedRevision))&&typeof body.commandId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(body.commandId)&&typeof body.label==='string'&&body.label.trim().length>0&&body.label.length<=40,'分叉参数无效');
+  const chosen=body.fromRevision??body.expectedRevision;let newId;
   db.exec('BEGIN IMMEDIATE');
   try{
    const parent=row(id);checkInput(parent,'时间线不存在',404);
    const prior=query('SELECT * FROM worlds WHERE parent_world=? AND fork_key=?',id,body.commandId);
    if(prior){
-    checkInput(prior.parent_revision===body.expectedRevision&&prior.branch_label===body.label,'分叉命令ID已用于不同请求',409);
+    checkInput(prior.parent_revision===chosen&&(prior.fork_expected_revision??prior.parent_revision)===body.expectedRevision&&prior.branch_label===body.label,'分叉命令ID已用于不同请求',409);
     const result=snapshot(prior.id);db.exec('COMMIT');return result
    }
    checkInput(parent.revision===body.expectedRevision,'父时间线已更新，请重新核对',409);
-   const source=get(id,parent),newId=randomUUID(),dimension=parent.dimension==='history'?'counterfactual':parent.dimension;
-   run(`INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id,parent_world,parent_revision,parent_hash,branch_day,branch_label,fork_key)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,newId,parent.config,0,parent.hour,parent.state_hash,dimension,parent.pack_id,id,parent.revision,parent.state_hash,source.s.day,body.label,body.commandId);
-   // Copy the current verified point, including pending messages and
-   // historical resident memories. New actions/IDs are branch scoped.
-   for(const table of ['operations','residents','messages','edges','resident_memories','influence']){
-    const names=all('PRAGMA table_info('+table+')').map(c=>c.name).filter(n=>n!=='world').join(',');
-    run('INSERT INTO '+table+'(world,'+names+') SELECT ?,'+names+' FROM '+table+' WHERE world=?',newId,id)
-   }
-   const result=snapshot(newId);db.exec('COMMIT');return result
-  }catch(e){db.exec('ROLLBACK');throw e}
+   const point=journal.point(id,chosen);checkInput(point,'该历史版本没有保存的时间点，不能虚构恢复',409);
+   if(chosen===parent.revision)checkInput(parent.state_hash===point.stateHash,'当前版本摘要不一致',500);
+   newId=randomUUID();const dimension=parent.dimension==='history'?'counterfactual':parent.dimension;
+   run(`INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id,parent_world,parent_revision,parent_hash,branch_day,branch_label,fork_key,fork_expected_revision)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,newId,parent.config,0,point.hour,point.stateHash,dimension,parent.pack_id,id,chosen,point.stateHash,point.day,body.label,body.commandId,body.expectedRevision);
+   if(chosen===parent.revision){
+    for(const table of journal.tables){
+     const names=all('PRAGMA table_info('+table+')').map(c=>c.name).filter(n=>n!=='world').join(',');
+     run('INSERT INTO '+table+'(world,'+names+') SELECT ?,'+names+' FROM '+table+' WHERE world=?',newId,id)
+    }
+   }else journal.copyAt(id,newId,chosen);
+   const r=get(newId);
+   checkInput(r.s.day===point.day&&signature(r)===point.stateHash,'历史点摘要不一致',500);
+   refresh(newId,r);journal.record(newId,0,point.day,point.hour,point.stateHash);
+   const result=snapshot(newId,r);db.exec('COMMIT');return result
+  }catch(e){db.exec('ROLLBACK');if(newId)invalidate(newId);throw e}
+ }
+ function points(id,limit=100,offset=0){
+  checkInput(!!row(id),'时间线不存在',404);
+  checkInput(integer(limit,1,200)&&integer(offset,0,100000000),'时间点分页无效');return journal.list(id,limit,offset)
  }
  function contacts(id,limit=50,offset=0){
   const r=get(id);checkInput(integer(limit,1,200)&&integer(offset,0,3000000),'分页无效');
   return all('SELECT * FROM residents WHERE world=? ORDER BY first_day,person_id LIMIT ? OFFSET ?',id,limit,offset).map(row=>({...M.profile(r,row),source:row.source,firstSeenDay:row.first_seen_day,firstActivatedDay:row.first_day,heardCount:row.heard_count,lastHeardDay:row.last_heard_day,detailLevel:row.detail_level,
    encounters:row.seen_count,talks:row.talk_count,aidCount:row.aid_count,details:JSON.parse(row.detail_json),
-   memories:all('SELECT kind,day,summary FROM resident_memories WHERE world=? AND person_id=? ORDER BY day DESC,command_id DESC LIMIT 30',id,row.person_id)}));
+   edgeExposure:knownExposure(id,row.person_id,r.s.day),memories:all('SELECT kind,day,summary FROM resident_memories WHERE world=? AND person_id=? ORDER BY day DESC,command_id DESC LIMIT 30',id,row.person_id)}));
  }
  function getScene(id,region,offset){
   const r=get(id),f=M.scene(r,region,offset);
   const q=db.prepare('SELECT first_seen_day,heard_count,last_heard_day,detail_level FROM residents WHERE world=? AND person_id=?');
   return {...f,revision:r.revision,actors:f.actors.map(a=>{
-   const known=q.get(id,a.id);return {...a,seen:known?.first_seen_day!=null,detailLevel:known?.detail_level??0,heardCount:known?.heard_count??0,lastHeardDay:known?.last_heard_day??null}
+   const known=q.get(id,a.id);return {...a,seen:known?.first_seen_day!=null,detailLevel:known?.detail_level??0,heardCount:known?.heard_count??0,lastHeardDay:known?.last_heard_day??null,edgeExposure:known?knownExposure(id,a.id,r.s.day):null}
   })};
  }
  function stories(id,region=0){
@@ -313,12 +413,20 @@ function openStore(file){
   const match=record?.kind==='drought'?'river-supply':record?.kind==='epidemic'?'clinic-record':record?.kind==='migration'?'new-neighbor':null;
   const offset=parseInt(sha([r.s.config.seed,r.s.day,region,r.revision]).slice(0,8),16)%selectedPatterns.length;
   const ids=[...new Set([selectedPatterns.some(p=>p.id===match)?match:null,selectedPatterns[offset].id,selectedPatterns[(offset+7)%selectedPatterns.length].id].filter(Boolean))];
-  return ids.map(id=>story(r.s,M,patterns.find(p=>p.id===id),region))
+  return ids.map(id=>{
+   const result=story(r.s,M,patterns.find(p=>p.id===id),region);
+   return {...result,modelPreview:require('../training/transition.cjs').recommend(r.s,region,result.output.choices)}
+  })
  }
  function audit(id,limit=100,offset=0){
   get(id);checkInput(integer(limit,1,200)&&integer(offset,0,100000000),'分页无效');
   return all('SELECT revision,command_id,body,result FROM commands WHERE world=? ORDER BY revision LIMIT ? OFFSET ?',id,limit,offset).map(x=>({revision:x.revision,id:x.command_id,command:JSON.parse(x.body),effect:JSON.parse(x.result).effect}));
  }
- return {sqlite,create,fork,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,audit,stories,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ // An existing store gains a baseline at its *current* verified revision.
+ // It cannot claim snapshots before the migration. New worlds record v0.
+ for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
+  db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
+ }
+ return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

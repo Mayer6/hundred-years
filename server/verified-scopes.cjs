@@ -34,3 +34,30 @@ const records=groups.flatMap(([prefix,baseRegion,geography,role,path,people])=>p
 }));
 records.push({id:'hist-cn-han-wu',name:'刘彻（汉武帝）',baseRegion:'Asia',windows:[{from:-141,to:-87,role:'西汉皇帝',geography:'西汉及有记录的中亚交往地区',channel:'行政、商贸与制度',evidence:{url:'https://asia.si.edu/education/educator-resources/teaching-china-with-the-smithsonian/explore-by-dynasty/han-dynasty/',precision:'reign-year-window'}}],caution:'在位时间和史料区域不等于实际个人位置或受影响人口。'});
 module.exports=records;
+
+// Maya city-polity reigns recorded by the Met Heilbrunn chronology. Use
+// only the named polity, never treat the full Maya area as a ruler's reach.
+// The legendary founder and uncertainly identified 292 CE image are excluded.
+const mayaEarly='https://www.metmuseum.org/zh/toah/ht/05/caa';
+const mayaClassic='https://artistproject.metmuseum.org/toah/ht/06/caa.html';
+const mayaRulers=[
+ ['chak-toh-ichak-i','Chak Toh Ich’ak I','Tikal（今危地马拉）',360,378,mayaEarly],
+ ['siyaj-chan-kawiil-ii','Siyaj Chan K’awiil II','Tikal（今危地马拉）',411,456,mayaEarly],
+ ['yax-kuk-mo','Yax K’uk Mo’','Copán（今洪都拉斯）',426,437,mayaEarly,'末年约437'],
+ ['kuk-balam-i','K’uk’ Balam I','Palenque（今墨西哥 Chiapas）',431,435,mayaEarly],
+ ['balam-nan','B’alam Nan','Copán（今洪都拉斯）',504,524,mayaClassic],
+ ['wak-chan-kawiil','Wak Chan K’awiil','Tikal（今危地马拉）',537,562,mayaClassic,null,'Q4539889'],
+ ['pakal-i','K’inich Janaab’ Pakal I','Palenque（今墨西哥 Chiapas）',615,683,mayaClassic,null,'Q371384'],
+ ['yuknoom-cheen-ii','Yuknoom Ch’een II','Calakmul（今墨西哥 Campeche）',636,686,mayaClassic,null,'Q3083253'],
+ ['jasaw-chan-kawiil-i','Jasaw Chan K’awiil I','Tikal（今危地马拉）',682,734,mayaClassic],
+ ['waxaklajuun','Waxaklajuun Ub’aah K’awiil','Copán（今洪都拉斯）',695,738,mayaClassic],
+ ['kak-tiliw-chan-yoaat','K’ak’ Tiliw Chan Yoaat','Quiriguá（今危地马拉 Motagua 河谷）',724,785,mayaClassic],
+ ['chan-muwan','Chan Muwan','Bonampak（今墨西哥 Chiapas）',776,790,mayaClassic],
+ ['bird-jaguar-iv','Bird Jaguar IV','Yaxchilan（今墨西哥 Chiapas）',752,768,'https://www.metmuseum.org/art/collection/search/313240'],
+ ['shield-jaguar-iv','Shield Jaguar IV','Yaxchilan（今墨西哥 Chiapas）',769,771,'https://www.metmuseum.org/art/collection/search/313240','原文末年未精确，保守止于771有记录时间；非此前709年同名祖先']
+];
+for(const [key,name,geography,from,to,url,note,qid] of mayaRulers){
+ records.push({id:'hist-maya-'+key,name,baseRegion:'North America',...(qid?{qid,identitySource:'https://www.wikidata.org/wiki/'+qid}:{}),
+  windows:[{from,to,role:'具名玛雅城邦统治者',geography,channel:'宫廷、公共营建及已载制度事务',evidence:{url,precision:note?'conservative-year-window':'reign-year-window'}}],
+  caution:'博物馆铭文/年表事实的原创简述；区域限具名城邦，不推导私人行踪、边界或具体受影响人口。'+(note??'')})
+}
