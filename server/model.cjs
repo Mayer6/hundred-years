@@ -1,7 +1,7 @@
 'use strict';
 // Server uses the same simulation rules as the offline game, not a second
 // approximate economy. No DOM, GPU, client-provided person record or state.
-const fs=require('node:fs'),path=require('node:path');
+const fs=require('node:fs'),path=require('node:path'),Relax=require('./relax.cjs'),Events=require('../worlds/events.cjs');
 const root=path.join(__dirname,'../src/core');
 const files=['math','history','counsel','court','chronicle','simulation','population','contact-world','society'];
 const source=files.map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\n');
@@ -39,6 +39,8 @@ function runtime(c,ops=[],hour=9){
  for(const op of ops){
   checkInput(op.old===s.day,'持久行动时序损坏',500);
   if(op.kind==='wait'){checkInput(integer(op.arg,1,Sim.END-s.day),'持久推演跨度损坏',500);Sim.advance(s,op.arg)}
+  else if(op.kind==='relax')Relax.apply(s,op.arg,rules);
+  else if(op.kind==='story-choice')Events.mark(s,op.arg);
   else{checkInput(!Sim.cost(s,op.kind,op.arg),'持久行动损坏',500);Sim.act(s,op.kind,op.arg)}
   track.push([op.kind,op.arg,op.old]);
  }

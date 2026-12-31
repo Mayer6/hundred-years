@@ -2,6 +2,8 @@
 const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('node:crypto');
 const G=require('./global.cjs');
 const People=require('./people.cjs');
+const Relax=require('./relax.cjs');
+const Events=require('../worlds/events.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
@@ -142,7 +144,7 @@ function openStore(file){
   checkInput(integer(region,0,999),'地区无效');
   const metadata=row(id);
   return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},
-   population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
+   authorStories:Events.list(r.s,Sim,region),relax:Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
    messages:query("SELECT count(*) AS total,coalesce(sum(status='pending'),0) AS pending,coalesce(sum(status='delivered'),0) AS delivered,coalesce(sum(status='expired'),0) AS expired FROM messages WHERE world=?",id),
    edges:query('SELECT count(*) AS total FROM edges WHERE world=?',id).total,
    render:{source:'server',scene:'open-square-lab',region,year:Chronicle.yearAt(r.s.config,r.s.day)}};
@@ -150,9 +152,12 @@ function openStore(file){
  function appendOp(id,r,kind,arg){
   checkInput(r.ops.length<50000,'时间线操作达到当前上限',409);
   const old=r.s.day;
+  let effect=null;
   if(kind==='wait'){checkInput(integer(arg,1,Sim.END-old),'时间跨度无效');Sim.advance(r.s,arg)}
+  else if(kind==='relax')effect=Relax.apply(r.s,arg,M);
+  else if(kind==='story-choice')Events.mark(r.s,arg);
   else{const why=Sim.cost(r.s,kind,arg);checkInput(!why,why,409);Sim.act(r.s,kind,arg)}
-  r.ops.push([kind,arg,old]);run('INSERT INTO operations VALUES(?,?,?,?,?)',id,r.ops.length,kind,JSON.stringify(arg),old);r.society.sync();
+  r.ops.push([kind,arg,old]);run('INSERT INTO operations VALUES(?,?,?,?,?)',id,r.ops.length,kind,JSON.stringify(arg),old);r.society.sync();return effect;
  }
  function deliverDue(id,r){
   let newContacts=0,delivered=0,expired=0;
@@ -220,6 +225,16 @@ function openStore(file){
     checkInput(integer(command.hours,1,8640),'时间跨度无效');
     const sum=r.hour+command.hours,days=Math.floor(sum/24);checkInput(r.s.day+days<=Sim.END&&r.s.day<Sim.END,'百年边界',409);
     if(days)appendOp(id,r,'wait',days);r.hour=r.s.day===Sim.END?0:sum%24;
+   }else if(command.kind==='story-choice'){
+    checkInput(Object.keys(command).every(k=>['kind','eventId','choiceId','region'].includes(k))&&integer(command.region,0,999)&&typeof command.eventId==='string'&&typeof command.choiceId==='string','故事选项参数无效');
+    const chosen=Events.select(r.s,Sim,command.eventId,command.choiceId,command.region),before={food:r.s.food,coins:r.s.coins,day:r.s.day};
+    if(chosen.action!=='abstain')appendOp(id,r,chosen.action,'');
+    appendOp(id,r,'story-choice',{eventId:command.eventId,choiceId:command.choiceId,action:chosen.action,day:r.s.day});
+    if(r.s.day===Sim.END)r.hour=0;
+    effect={kind:'story-choice',eventId:command.eventId,choiceId:command.choiceId,action:chosen.action,delta:{food:r.s.food-before.food,coins:r.s.coins-before.coins,day:r.s.day-before.day}};
+   }else if(command.kind==='relax'){
+    checkInput(Object.keys(command).every(k=>['kind','action','region','direction'].includes(k)),'日常操作字段无效');
+    const {kind,...args}=command;effect=appendOp(id,r,'relax',args);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='act'){
     checkInput(['observe','work','eat','rest','farm','irrigate','teach','relief','explore','craft','plant','organize','petition','trade'].includes(command.action),'不支持的世界行动');
     const beforeTrade=r.s.counts.trade||0;appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
@@ -293,7 +308,8 @@ function openStore(file){
  }
  function stories(id,region=0){
   const r=get(id);checkInput(integer(region,0,999),'地区无效');
-  const {patterns,story}=require('../training/story-patterns.cjs'),selectedPatterns=r.s.config.worldPack?.storyPatterns?.length?r.s.config.worldPack.storyPatterns.map(id=>patterns.find(p=>p.id===id)):patterns,record=Chronicle.current(r.s,true);
+  const {patterns,story}=require('../training/story-patterns.cjs'),selectedPatterns=r.s.config.worldPack?r.s.config.worldPack.storyPatterns.map(id=>patterns.find(p=>p.id===id)):patterns,record=Chronicle.current(r.s,true);
+  if(!selectedPatterns.length)return [];
   const match=record?.kind==='drought'?'river-supply':record?.kind==='epidemic'?'clinic-record':record?.kind==='migration'?'new-neighbor':null;
   const offset=parseInt(sha([r.s.config.seed,r.s.day,region,r.revision]).slice(0,8),16)%selectedPatterns.length;
   const ids=[...new Set([selectedPatterns.some(p=>p.id===match)?match:null,selectedPatterns[offset].id,selectedPatterns[(offset+7)%selectedPatterns.length].id].filter(Boolean))];

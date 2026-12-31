@@ -41,7 +41,7 @@ function story(s,rules,pattern,region=0){
  const known=Chronicle.current(s,true),w=Chronicle.weather(s.config,s.day,9,region);
  return {
   id:pattern.id+'-'+s.config.seed+'-'+s.day,sourceType:pattern.sourceType,rights:pattern.rights,
-  input:{era:s.config.era,year:Chronicle.yearAt(s.config,s.day),day:s.day,region,weather:{label:w.label,temperature:w.temperature},
+  input:{character:{role:s.role,skill:s.skill,abilities:[...s.abilities],training:structuredClone(s.training),counts:structuredClone(s.counts),power:s.power,adoption:s.adoption,dead:s.dead},era:s.config.era,year:Chronicle.yearAt(s.config,s.day),day:s.day,region,weather:{label:w.label,temperature:w.temperature},
    context:EraWorld.describe(s.config,s.day).phase?.name??'其他时代',knownEvent:known&&known.day<=s.day?{id:known.id,title:known.title,source:known.source}:null,state:before},
   output:{title:pattern.category,prompt:pattern.prompt,reason:pattern.reason,choices},
   constraints:{noAutonomousMutation:true,keepIdentity:true,noFutureLeak:true,fictionNotFact:true,verifyActionOnServer:true}

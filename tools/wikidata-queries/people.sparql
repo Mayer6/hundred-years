@@ -1,0 +1,18 @@
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?person (MIN(?birth) AS ?birthMin) (MAX(?birth) AS ?birthMax) (MIN(?death) AS ?deathMin) (MAX(?death) AS ?deathMax)
+ (SAMPLE(?en) AS ?enLabel) (SAMPLE(?zh) AS ?zhLabel) (GROUP_CONCAT(DISTINCT ?occupation; separator=",") AS ?occupations)
+WHERE {
+ {SELECT DISTINCT ?person WHERE {
+ ?person wdt:P31 wd:Q5; wdt:P569 ?b; wdt:P570 ?d.
+ FILTER(?b < "1501-01-01T00:00:00Z"^^xsd:dateTime && ?d >= "-2000-01-01T00:00:00Z"^^xsd:dateTime && ?b <= ?d)
+ }}
+ ?person wdt:P569 ?birth; wdt:P570 ?death.
+ OPTIONAL {?person rdfs:label ?en. FILTER(LANG(?en)="en")}
+ OPTIONAL {?person rdfs:label ?zh. FILTER(LANG(?zh)="zh")}
+ OPTIONAL {?person wdt:P106 ?occupation}
+}
+GROUP BY ?person
+ORDER BY ?person
