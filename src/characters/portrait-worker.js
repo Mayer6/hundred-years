@@ -1,13 +1,23 @@
 'use strict';
-// This thread is used only by web-served games. Standalone local folders
-// generate the exact same meshes on the main thread.
-importScripts('../core/math.js','../graphics/geometry.js','crowd.js','portrait.js');
+// No external assets. Only compact numerical changes after the rest mesh.
+// Import the exact same revision as the parent page on a cached deployment.
+const revision=self.location?.search||'';
+importScripts(...['../core/math.js','../graphics/geometry.js','crowd.js','traits.js','portrait.js','facial-rig.js'].map(path=>path+revision));
+let bind=null,active='';
 self.onmessage=({data})=>{
- const {key,job,era,seed,pose,session}=data;
+ const {key,job,era,seed,age,index,session,number}=data;
+ const reply={key,index,session,number};
  try{
-  const g=new Geometry(123);
-  buildPortrait(g,job,era,seed,null,pose);
-  const vertices=new Float32Array(g.data),materials=new Uint8Array(g.types);
-  self.postMessage({key,session,vertices,materials},[vertices.buffer,materials.buffer])
- }catch(error){self.postMessage({key,session,error:String(error.message)})}
+  if(index===-1||key!==active||!bind){
+   const result=makeFaceBind(job,era,seed,age);
+   active=key;bind=result.bind;
+   if(index===-1){
+    const {vertices,materials,uvs,ids}=result.mesh;
+    self.postMessage({...reply,...result.mesh},[vertices.buffer,materials.buffer,uvs.buffer,ids.buffer]);return
+   }
+  }
+  const pixels=bakeFaceLayer(bind,index);
+  if(index===5){bind=null;active=''}
+  self.postMessage({...reply,pixels},[pixels.buffer])
+ }catch(err){self.postMessage({...reply,error:String(err.message)})}
 };

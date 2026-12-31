@@ -2,7 +2,9 @@
 // Dialogue proposes ordinary simulation actions. It neither grants rewards nor
 // mutates the timeline. f.job follows the occupation order in world().
 function encounter(s,f) {
-  const j=f.job, bond=Sim.relation(s,f.id), count=s.counts, era=s.config.era;
+  const j=f.job, current=Sim.relation(s,f.relationId||f.id), count=s.counts, era=s.config.era;
+  const past=f.generation&&!current.visits?Sim.relation(s,f.id):current;
+  const bond=f.generation>0&&f.joinedDay>(past.lastDay??-1)?{visits:0,trust:0}:past;
   const option=(label,ids,outcome)=>({label,ids:ids.split(' '),outcome});
   const scene=(line,a,b)=>({line,choices:[option(...a),option(...b)]});
   const listen=['先听听来龙去脉','talk','话说开了，对方的神色也松了些。'];

@@ -1,15 +1,20 @@
 'use strict';
 // Classic scripts keep file:// support. Each URL has at most one request in flight.
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
+// Keep page, scene scripts and both worker dependency graphs in sync
+// across CDN upgrades. Plain files retain the original filesystem paths.
+const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.4.0':'';
 const Stream=(()=>{
  const files={
+  inquiry:'characters/neighborhood-conversation',props:'characters/carry-props',shoes:'graphics/foot-contact',streamPeople:'graphics/crowd-stream',facial:'characters/facial-rig',parcel:'scenes/parcel',pursuit:'characters/pursuit',traffic:'characters/traffic',carriage:'scenes/carriage',property:'characters/lost-property',pouch:'scenes/pouch',
+  textiles:'graphics/textures',materials:'graphics/materials',residents:'characters/residents',
   journeys:'ui/journeys',rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
   horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
   farm:'scenes/farm',rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
   crowd:'characters/crowd',people:'characters/humans',body:'characters/body',
   dialogue:'characters/dialogue',world:'scenes/world'
  };
- const base=['geometry','sky','surface','lens','portraits','renderer','architecture','foliage','horizon','terrain','crowd','people','body','dialogue','world'];
+ const base=['geometry','sky','textiles','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','residents','property','traffic','pursuit','people','body','dialogue','props','inquiry','world'];
  const pending=new Map(),ready=new Set(),retryAt=new Map();
  const loaded=name=>ready.has(name);
  function load(name){
@@ -18,7 +23,7 @@ const Stream=(()=>{
   if(pending.has(name))return pending.get(name);
   const task=new Promise((resolve,reject)=>{
     const script=document.createElement('script');
-    script.async=false;script.src='src/'+files[name]+'.js';
+    script.async=false;script.src='src/'+files[name]+'.js'+assetQuery;
     script.onload=()=>{pending.delete(name);ready.add(name);retryAt.delete(name);resolve(name)};
     script.onerror=()=>{pending.delete(name);script.remove();retryAt.set(name,performance.now()+8000);reject(Error(script.getAttribute('src')))};
     document.head.append(script)
@@ -45,7 +50,7 @@ const Stream=(()=>{
   await Promise.all(tasks.map(name=>load(name).then(()=>progress?.(++count/tasks.length,name))));
  }
  function initial(config,at){
-  return [...base,...(config.environment==='山林'?[]:['town','market']),...nearby(at.x,at.z)]
+  return [...base,...(config.environment==='山林'?[]:['town','market','pouch','carriage','parcel']),...nearby(at.x,at.z)]
  }
  return {loaded,load,initial,request,ensure,nearby}
 })();

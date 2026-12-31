@@ -78,7 +78,7 @@ function makeAmbience(ctx) {
     for(const src of s.sources)src.stop(t+.11);
   }
   function update({zone='field',hour=12,speed=0,steps,water=false,inside=false,
-                   lantern=false,dt=0,running=false,active=true,rain=0,wood}={}) {
+                   lantern=false,dt=0,running=false,active=true,rain=0,wood,carts=[],listener=null}={}) {
     if(stopped)return;
     if(!active||ctx.state==='closed'||ctx.state==='suspended'||ctx.state==='interrupted'){
       fade(); return;
@@ -113,6 +113,25 @@ function makeAmbience(ctx) {
       s.lastHit=t;
     }
     s.foot=index; s.last=distance; s.wet=water;
+    // The visible teams drive these non-musical hoof impacts and spoke
+    // rattles. Skip stale contacts after a pause, reload or long frame.
+    if(listener){
+      s.hooves??=new Map();
+      for(const m of carts){
+        const beat=Math.floor(m.distance*4/2.45),past=s.hooves.get(m.id);
+        s.hooves.set(m.id,beat);
+        if(beat!==past+1||m.stopped)continue;
+        const x=m.horse.x-listener.x,z=m.horse.z-listener.z,d=Math.hypot(x,z);
+        if(d>18)continue;
+        const gain=(.32+.68*clamp(m.speed/1.8))*(inside?.24:1)/(1+.044*d*d);
+        const pan=.86*(x*Math.cos(listener.yaw)+z*Math.sin(listener.yaw))/Math.max(1,d);
+        const back=beat%2===0;
+        hit(t,back?278:329,137,2.19,.34*gain,.003,.12,pan);
+        hit(t+.018,back?1120:895,578,1.31,.12*gain,.002,.079,pan);
+        if(beat%4===2)hit(t+.06,612,354,3,.078*gain,.012,.136,pan)
+      }
+      for(const id of s.hooves.keys())if(!carts.some(m=>m.id===id))s.hooves.delete(id)
+    }
     // Environment automation runs at most ten times per second.
     if(t<s.nextMix)return;
     s.nextMix=t+.1;

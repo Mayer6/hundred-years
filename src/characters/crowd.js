@@ -46,7 +46,12 @@ function figureTools(g, seed, scale, width = 1) {
   return {rand,pick,tri,quad,box,beam,loft,oval};
 }
 
-function buildPerson(g,job,era,seed,phase) {
+function buildPerson(g,job,era,seed,phase,rig=false) {
+  // The distant mesh uses the same bind matrices as the closer figures.
+  // Baking a new mesh for every gait frame changes clothes when LOD switches
+  // and multiplies buffer allocations as the street gets busier.
+  const restore=[g.bone,g.material];
+  const tag=(bone,type=0)=>{if(rig){g.bone=bone;g.material=type}};
   const child=job==='child', guard=job==='guard', monk=job==='monk',
     farmer=job==='farmer', weaver=job==='weaver', merchant=job==='merchant',
     healer=job==='healer', sailor=job==='sailor', scholar=job==='scholar';
@@ -76,15 +81,18 @@ function buildPerson(g,job,era,seed,phase) {
   const short=farmer||sailor||guard||child;
   // Folded trousers, linen puttees and upturned cloth shoes.
   for (const side of [-1,1]) {
+    tag(side<0?7:8);
     const x=side*.102, swing=side*step;
     const lift=phase==null?0:Math.max(0,side*Math.cos(phase))*.074;
     const z=swing*.235;
     loft([[.075+lift,.053,.061,x,z,'#87765f'],[.215+lift,.06,.072,x,z*.72,trouser],
       [.387+lift,.081,.09,x,z*.46+.045],[.475+lift,.087,.092,x,z*.4+.038],
       [.82+bounce,.095,.101,x*.84,0]],trouser,6,false);
+    tag(side<0?11:12);
     loft([[lift,.064,.129,x,z+.031,'#49372a'],[lift+.025,.068,.134,x,z+.034],
       [lift+.073,.059,.114,x,z+.031],[lift+.107,.051,.063,x,z]],dark,6);
   }
+  tag(13);
   const hem=(short? .605:weaver||monk? .185:.296)+bounce;
   const flare=short? .246:.275+Math.abs(step)*.02;
   const depth=short? .154:.192+Math.abs(step)*.073;
@@ -94,7 +102,9 @@ function buildPerson(g,job,era,seed,phase) {
     [1.307+bounce,.216,.116,lean,0],[1.352+bounce,.112,.09,lean,0]],cloth,10);
   // Fold at the opening of the robe. Border and collar follow the chest profile.
   quad([-.065,hem+.03,depth-.001],[-.041,hem+.03,depth+.002],[.136,.906+bounce,.091],[.119,.906+bounce,.1],band);
+  tag(1,1);
   loft([[y-.107,.084,.081,lean,0],[y+.059,.073,.074,lean,0]],skin,7,false);
+  tag(1);
   const collar=(x,h,z)=>[x+lean,h+bounce,z];
   quad(collar(-.1,1.353,.061),collar(-.135,1.328,.084),collar(.065,1.129,.135),collar(.088,1.158,.13),linen);
   quad(collar(.107,1.352,.059),collar(.14,1.323,.082),collar(-.115,1.028,.11),collar(-.144,1.053,.094),linen);
@@ -103,6 +113,7 @@ function buildPerson(g,job,era,seed,phase) {
   // Taper upper arm and flare toward the wrist. Forearms swing in opposition
   // to the feet, except the hand gripping a spear or a field implement.
   for(const s of [-1,1]){
+    tag(s<0?3:4);
     const holding=(guard||farmer)&&s===1;
     const az=holding? .182:-s*step*.204+.038, ax=s*(holding? .359:.303)+lean;
     const ay=.789+bounce+Math.abs(az)*.219+(holding? .168:0);
@@ -111,7 +122,9 @@ function buildPerson(g,job,era,seed,phase) {
       [1.073+bounce,.094,.107,s*.288+lean,az*.34],
       [1.255+bounce,.088,.101,s*.217+lean,-.003],
       [1.312+bounce,.05,.075,s*.182+lean,0]],skin,6);
+    tag(s<0?5:6,1);
     box(ax,ay-.017,az,.083,.105,.104,skin,.15);
+    tag(14);
     if(holding){
       const wood='#755032';
       beam([ax,.025,az-.039],[ax,1.584+bounce,az+.067],.036,wood);
@@ -128,6 +141,7 @@ function buildPerson(g,job,era,seed,phase) {
     }
   }
   // Face. Planar forehead, cheekbones, small chin, inset eyes and brows.
+  tag(2,1);
   const faceWidth=(child? .126:.113)*(rand()*.1+.965);
   const loc=(x,h,z)=>[x+lean,h+y,z];
   const head=(rows,c,n=9,cap=true)=>loft(rows.map(([h,w,d,x=0,z=0,paint])=>[h+y,w,d,x+lean,z,paint]),c,n,cap);
@@ -144,13 +158,16 @@ function buildPerson(g,job,era,seed,phase) {
   tri(loc(0,.135,.125),loc(0,.076,.145),loc(.016,.076,.123),'#ae7454');
   tri(loc(-.016,.076,.123),loc(.016,.076,.123),loc(0,.076,.145),'#996649');
   box(lean,y+.044,.117,.048,.008,.008,weaver?'#b84a40':'#99584a');
-  if (!child && !monk && !weaver && !healer && (merchant||rand()>.59)){
+  tag(2,2);
+  const identity=rig?portraitTraits(job,seed,era):null;
+  if (identity?identity.beard:!child && !monk && !weaver && !healer && (merchant||rand()>.59)){
     tri(loc(-.038,.031,.115),loc(.038,.031,.115),loc(.008,-.049,.116),hair);
     for (const s of [-1,1]) tri(loc(0,.066,.125),loc(s*.046,.043,.12),loc(s*.012,.054,.125),hair);
   }
   if (!monk) {
     head([[.032,.095,.081,0,-.033],[.103,faceWidth*1.048,.109,0,-.02],
       [.181,faceWidth*1.067,.125,0,.002],[.226,.104,.116],[.263,.066,.072]],hair,8);
+    tag(2);
     if (guard) {
       head([[.166,.158,.158],[.186,.154,.156,0,0,'#465458'],
         [.256,.118,.133],[.294,.056,.065]],'#ac8144');
@@ -177,6 +194,7 @@ function buildPerson(g,job,era,seed,phase) {
       }
     }
   }
+  tag(1);
   if(guard){
     // Separate lacquered lamellae on a padded vest.
     for(let j=0;j<3;j++){
@@ -202,6 +220,7 @@ function buildPerson(g,job,era,seed,phase) {
     for(const s of [-1,1])quad([.051,.94+bounce,.126],[.003,.944+bounce,.127],
       [s*.059,.646+bounce,.182],[s*.055+.035,.649+bounce,.179],band);
   }
+  if(rig)[g.bone,g.material]=restore;
 }
 
 function buildAnimal(g,kind,seed,phase) {

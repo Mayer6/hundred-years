@@ -1,0 +1,71 @@
+'use strict';
+// One character identity for the crowd, dialogue mesh and material layers.
+// Only the wardrobe depends on the era. Coordinates are in local metres,
+// before applying tall, breadth, and the vertical faceLength multiplier.
+function portraitTraits(job,seed,era='tang',presentAge) {
+  // Keep changes to facial details independent from clothing and body size.
+  function stream(key) {
+    let hash=2166136261;
+    for(const ch of String(key))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+    return ()=>((hash=(Math.imul(1664525,hash)+1013904223)>>>0)/4294967296);
+  }
+  const child=job==='child',guard=job==='guard',monk=job==='monk',
+    farmer=job==='farmer',weaver=job==='weaver',merchant=job==='merchant',
+    healer=job==='healer',sailor=job==='sailor',scholar=job==='scholar';
+  const body=stream(seed),dyes=stream(job+'-'+seed),pick=arr=>arr[Math.floor(dyes()*arr.length)];
+  const tall=child? .748+body()*.039:.995+body()*.047;
+  const breadth=guard?1.07:weaver? .91:child? .96:.93+body()*.12;
+  const skin=pick(farmer||sailor?['#ba7c50','#c88a5b','#c29066']:['#d29a72','#dfad83','#c88d68','#ebbe97','#d5a078']);
+  const hair=monk?skin:pick(['#211f20','#302a29','#242325','#342b25']);
+  const byEra={
+    tang:['#46716a','#993d32','#be823b','#586e49','#51637c','#b4573d'],
+    han:['#8d4536','#574353','#477477','#97663c','#565959'],
+    qin:['#47484a','#5d4a3f','#663931','#4f6057','#394a54'],
+    ming:['#863a3a','#3c6578','#526347','#6b4c5b','#a3783c'],
+    song:['#788a79','#bca882','#547576','#778fa0','#916452'],
+    shang:['#9b754d','#997a5e','#796455','#70674e','#915241'],
+    myth:['#278784','#ae4942','#66517c','#ba8d3f','#345372']
+  };
+  const dye=pick(byEra[era]||byEra.tang),accent=pick(['#ad4834','#355962','#6f4146','#648166','#cc994f']);
+  const cloth=guard?'#445055':monk?pick(['#b36931','#995332','#a78748']):farmer?pick(['#876a4c','#7f8062','#a98757']):healer?'#c8c4a6':scholar?pick(['#c7b995','#557489','#699184']):dye;
+  const band=guard?'#923328':monk?'#91442b':merchant?'#d7a451':accent;
+  const skirt=weaver||child?accent:guard?'#723e34':monk?'#954531':cloth;
+  const trouser=pick(['#484650','#4b514b','#52463d','#4b5c68']);
+  const wardrobe={dye,accent,cloth,band,skirt,trouser};
+  const person=stream('person/'+seed+'/'+job),jitter=()=>2*person()-1;
+  const female=weaver||person()<(healer? .61:child? .49:farmer? .32:merchant? .28:scholar? .16:sailor? .11:0);
+  const minAge=child?7:monk?31:healer?26:merchant?23:18;
+  const maxAge=child?12:guard?46:monk?77:healer?72:weaver?52:farmer?67:62;
+  const initialAge=Math.floor(minAge+(maxAge-minAge+1)*person());
+  const age=Number.isSafeInteger(presentAge)&&presentAge>=5&&presentAge<=109?presentAge:initialAge;
+  const maturity=Math.max(0,Math.min(1,(age-19)/52));
+  const complexion=({'#ebbe97':.11,'#dfad83':.23,'#d5a078':.36,'#d29a72':.43,
+    '#c88d68':.54,'#c29066':.58,'#c88a5b':.65,'#ba7c50':.76})[skin];
+  // A correlated set for each family of face shapes avoids mixing extremes
+  // of jaw, brow and cheek independently. Individual variation is continuous.
+  const archetype=child?'round':['oval','round','square','heart','diamond','oblong'][Math.floor(person()*6)];
+  const [span,jaw,length,cheek,chinWidth,browWidth]={
+    oval:[1,.981,.972,.002,1,-.18],
+    round:[1.041,1.045,.914,.0045,1.066,.05],
+    square:[1.012,1.105,.953,.0017,1.132,.27],
+    heart:[1.029,.936,.955,.003,.943,-.07],
+    diamond:[.992,.96,.964,.005,.99,.12],
+    oblong:[.972,1.02,1,.0014,1.045,-.12]
+  }[archetype];
+  const chin=child?1.402:female?1.419:1.425;
+  const faceLength=child? .961+.013*jitter():length+.016*jitter()-(female? .011:0);
+  const wide=span*(child?1.105:female? .978:1.017)*(1+.022*jitter())/Math.pow(breadth,.77);
+  const jawRatio=jaw*(child? .984:female? .961:1.018)*(1+.042*jitter());
+  const eyeX=(.0314+.00178*jitter()+(child? .001:0))*(1+(wide-1)*.59);
+  const eyeY=(child? .1045:.111)+.0028*jitter()+(female? .0008:0);
+  const eyeW=(child? .01645:female? .01571:.01548)*(1+.074*jitter())*(1+(wide-1)*.53);
+  const eyeH=(child? .00547:female? .00495:.00462)*(1+.113*jitter()-.12*maturity);
+  const tilt=.00131+.00149*jitter()+(female? .00042:0)-.00128*maturity;
+  const mouthW=(child? .0205:female? .02283:.02425)*(1+.102*jitter())*(1+(wide-1)*.45);
+  const nose=(child? .0138:female? .0182:.0211)+.00282*jitter()+maturity*.00146;
+  const beard=!child&&!female&&!monk&&age>=24&&person()<(merchant? .87:scholar? .71:guard? .45:.51);
+  const height=(chin+.241*faceLength)*tall;
+  return {age,female,complexion,height,tall,breadth,skin,hair,wardrobe,archetype,
+    maturity,wide,jawRatio,eyeX,eyeY,eyeH,eyeW,tilt,mouthW,nose,beard,chin,
+    faceLength,cheek,chinWidth,browWidth};
+}

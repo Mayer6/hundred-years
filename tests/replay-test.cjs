@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const loaded = ['core/math','core/simulation','ui/cover','ui/journeys','characters/dialogue',
+const loaded = ['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
+  'characters/crowd','characters/traits','characters/generations','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');
 // Dynamic scripts have already been evaluated in this test. The GPU, cover
@@ -239,12 +240,12 @@ function immersion(){
  l.visible({x:h.x+2.605,z:h.z},6+1/60,9);
  assert(Math.abs(h.z-z)<.03,'Movement jumped after interruption');
  for(let i=0;i<600;i++){
-  const before=l.folks.map(f=>f.z);
+  const before=l.folks.map(f=>[f.x,f.z]);
   l.visible({x:h.x+3,z:h.homeZ},6+(2+i)/60,9);
   l.folks.forEach((f,j)=>{
-   const distance=f.z-before[j];
-   assert(Math.abs(distance)<.03,'Crowd must obey a walking speed limit');
-   if(distance)assert(Math.cos(f.rot)*Math.sign(distance)>.99,'Walking sideways');
+   const dx=f.x-before[j][0],dz=f.z-before[j][1],d=Math.hypot(dx,dz);
+   assert(d<.03,'Crowd must obey a walking speed limit');
+   if(d>.0001&&f.walking)assert((dx*Math.sin(f.rot)+dz*Math.cos(f.rot))/d>.99,'Walking sideways');
   })
  }
  run();
@@ -323,7 +324,7 @@ async function sceneRequests() {
   const loading=stream.ensure([...birth,...birth]);
   assert.equal(pending.length,new Set(birth).size);
   for(const script of pending.splice(0)){
-    assert.match(script.src,/^src\/[a-z/]+\.js$/);
+    assert.match(script.src,/^src\/[a-z/-]+\.js$/);
     assert(fs.existsSync(path.resolve(root,'..',script.src)),'Missing scene '+script.src);
     script.onload();
   }

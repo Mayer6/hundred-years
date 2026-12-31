@@ -1,9 +1,22 @@
 'use strict';
 class Geometry{
- constructor(seed){this.data=[];this.rand=rng(seed);this.material=0;this.types=null}
+ constructor(seed){this.data=[];this.rand=rng(seed);this.material=0;this.types=null;this.bone=0;this.bones=null;this.uvFace=null;this.uvs=null}
  // Material IDs are stored separately. Ordinary scenery uses a constant
  // zero attribute and allocates no extra per-vertex material buffer.
  materialFace(){
+  const count=this.data.length/9;
+  if(this.bone||this.bones){
+   this.bones??=Array(count).fill(0);
+   this.bones.push(this.bone,this.bone,this.bone)
+  }
+  // UVs stay attached to the actual skin as its pose changes. Negative
+  // coordinates mark faces that use stable rest-space projection instead.
+  if(this.uvFace||this.uvs){
+   this.uvs??=Array(count*2).fill(-2);
+   const f=this.uvFace;
+   if(f)this.uvs.push(f[0],f[1],f[2],f[3],f[4],f[5]);
+   else this.uvs.push(-2,-2,-2,-2,-2,-2)
+  }
   if(!this.material&&!this.types)return;
   this.types??=Array(this.data.length/9).fill(0);
   this.types.push(this.material,this.material,this.material)

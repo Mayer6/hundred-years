@@ -5,22 +5,24 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const html=read('index.html'),game=read('src/game.js');
 for(const [,cmd] of html.matchAll(/data-do="(\w+)/g))assert(game.includes("case '"+cmd+"':")||cmd==='sound',cmd);
-const sources=['core/math','core/simulation','ui/cover','ui/journeys','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/optics','graphics/rain','graphics/portraits','graphics/renderer',
-  'characters/body','characters/crowd','characters/humans','characters/portrait','characters/dialogue',
+const sources=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
+  'characters/body','characters/crowd','characters/traits','characters/generations','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/portrait','characters/dialogue',
   'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market',
   'scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];
 const modules=fs.readdirSync(path.join(root,'src'),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()
  ?fs.readdirSync(path.join(root,'src',entry.name)).filter(file=>file.endsWith('.js')).map(file=>entry.name+'/'+file.slice(0,-3))
  :entry.name==='game.js'?['game']:[]);
-assert.deepEqual(modules.sort(),[...sources,'characters/portrait-worker','core/stream','game'].sort(),'All runtime modules must be covered by the dependency scan');
+assert.deepEqual(modules.sort(),[...sources,'characters/portrait-worker','characters/crowd-worker','core/stream','game'].sort(),'All runtime modules must be covered by the dependency scan');
 const code=sources.map(s=>read('src/'+s+'.js')).join('\n');
-assert(!/(https?:\/\/|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\()/i.test((html+code+game+read('src/characters/portrait-worker.js')+read('src/core/stream.js')+read('src/ui/theme.css')).replaceAll('http://www.w3.org/2000/svg','')));
+assert(!/(https?:\/\/|\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\()/i.test((html+code+game+read('src/characters/crowd-worker.js')+read('src/characters/portrait-worker.js')+read('src/core/stream.js')+read('src/ui/theme.css')).replaceAll('http://www.w3.org/2000/svg','')));
 const {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody,buildPortrait}=Function(code+`
  const sceneSet=new Set(),Stream={loaded:key=>sceneSet.has(key),request:key=>sceneSet.has(key),nearby:()=>[]};
  return {Sim,Geometry,world,sceneSet,skyState,buildHuman,buildBody,buildPortrait}
 `)();
 const validate=(g,key)=>{
  assert(g.data.length&&g.data.length%27===0&&g.data.every(Number.isFinite),key);
+ if(g.uvs){assert.equal(g.uvs.length*9,g.data.length*2,key+' has incomplete UVs');assert(g.uvs.every(n=>Number.isFinite(n)&&n>=-2&&n<=1.001))}
+ if(g.bones){assert.equal(g.bones.length,g.data.length/9);assert(g.bones.every(i=>Number.isInteger(i)&&i>=0&&i<=14))}
  if(g.types){
   assert.equal(g.types.length,g.data.length/9,key+' incomplete material data');
   assert(g.types.every(i=>Number.isInteger(i)&&i>=0&&i<=6),key+' invalid material')
@@ -68,8 +70,9 @@ for(const era of ['tang','qin','han','song','ming','shang','myth','custom']){
   }
  }
  for(let i=0;i<5;i++){
-  const list=level.visible({x:0,z:13.5},i*.5,19,level.folks[0],i);
-  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:portrait:p0_'+i));
+  const speech=[i/4,0,0,0];
+  const list=level.visible({x:0,z:13.5},i*.5,19,level.folks[0],speech);
+  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:portrait:p0_rig'&&o.expression===speech));
  }
  // Simulate release of transient vertex buffers. Returning must rebuild the
  // visible set from seeds, never reuse an already disposed reference.
@@ -98,4 +101,3 @@ for(let h=0;h<24;h+=.1){
 }
 assert(skyState(12).daylight>skyState(6).daylight&&skyState(6).daylight>skyState(22).daylight);
 console.log('PASS: '+total+' generated meshes, '+instances+' scene instances, '+peak+' triangles in largest sampled human, zero external runtime dependencies.');
-

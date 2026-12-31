@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2}),dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+portraitView.init();
 const paths={
  arrow:'M3 12h18m-7-7 7 7-7 7',help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1-1 2.2m0 3h.01',settings:'M3 6h9m4 0h5M3 12h3m4 0h11M3 18h11m4 0h3M12 4v4m-6 2v4m8 2v4',
  book:'M12 6Q7 3 2 5v14q6-2 10 1 4-3 10-1V5q-5-2-10 1v14',award:'M19 9a7 7 0 1 0-14 0 7 7 0 0 0 14 0M8 15 6 22l6-3 6 3-2-7m-7-6 2 2 4-4',pin:'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -43,6 +44,21 @@ let state=null,level=null,gpu=null,cam,ops=[],speed=1,hour=9,modal='',focus=null
 const skies={auto:'随日历',sun:'晴天',rain:'细雨',fog:'薄雾'};
 let skyMode=Object.hasOwn(skies,read('skyMode','auto'))?read('skyMode','auto'):'auto';
 let demo=false,ambience=null,stepsTravelled=0,armRetraction=0,busy=false,conversation=null,portraitTime=0,glance=false,lantern=false,inspect=0,zoom=0,gait=0,hiddenUI=false;
+let speechDuration=0,streets=null;
+const voices=makeResidentVoice();
+function residentSpeech(f,line,kind='street',priority=1){
+ if(!f||!line||!voices.status().enabled)return;
+ voices.speak({id:f.id,text:line,traits:f.traits,seed:f.seed,kind,priority})
+}
+function voiceControls(){
+ const v=voices.status();
+ return '<div class="flex wrap"><b>居民语音</b>'+
+  btn('voice',v.enabled?'关闭居民语音':'开启居民语音','chip'+(v.enabled?' active':''),!v.available)+'</div>'+
+  note(esc(v.reason)+(v.available?' · 只读游戏台词，音效另行控制。':''))
+}
+voices.onchange=()=>{
+ if(modal==='menu'&&$('voiceSettings'))$('voiceSettings').innerHTML=voiceControls()
+};
 let detail=[.67,1,1.24].includes(read('quality'))?read('quality'):1;
 function localWeather(s){
  if(skyMode!=='auto'||!s)return skyMode;
@@ -53,6 +69,7 @@ function localWeather(s){
  return s.day<3?'sun':n<18?'rain':n<29?'fog':'sun'
 }
 function quiet(stop=false){
+ voices.stop();
  if(!ambience)return;
  if(stop){ambience.stop();ambience=null}
  else ambience.update({active:false})
@@ -64,16 +81,18 @@ function ambientFrame(scene,dt){
   const velocity=abs(cam.vy)>.05?0:hypot(cam.vx,cam.vz);
   stepsTravelled+=dt*velocity;
   ambience.update({zone:scene.zone,hour,speed:velocity,steps:stepsTravelled,water:level.river(cam.x,cam.z),
-   inside:scene.inside,wood:scene.wood,lantern,dt,running:velocity>4.3,active:!modal&&!document.hidden,
+   inside:scene.inside,wood:scene.wood,lantern,dt,
+   carts:level.traffic.vehicles,listener:cam,running:velocity>4.3,active:!modal&&!document.hidden,
    rain:scene.rain*(scene.sheltered?.32:1)})
  }catch(e){quiet(true);sound=false;soundIcon();toast('环境声不可用，可以继续行旅。')}
 }
 function framing(person=null){
- if(person!==conversation)portraitTime=0;
+ if(person!==conversation){if(conversation)voices.stop();portraitTime=0;portraitView.reset()}
  conversation=person;$('veil').classList.toggle('conversation',!!person);
  $('hud').classList.toggle('immersive',!!person||hiddenUI)
 }
 function resetView(){
+ socialView.reset();gestureKind='';
  hiddenUI=glance=lantern=false;armRetraction=inspect=zoom=gait=0;framing();viewButtons()
 }
 function viewButtons(){
@@ -90,11 +109,14 @@ function popup(tag,kicker,heading,html,footer='',wide=false){
  $('content').innerHTML=html+'<p id="err" role="alert"></p>';$('content').scrollTop=0;$('pBottom').innerHTML=footer;
  $('dismiss').focus({preventScroll:true})
 }
-function closePanel(){framing();modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
+function closePanel(){streetInquiry.clear();framing();modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
 function release(){drag=null;keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
 function home(){
  if(state)save('auto');
- quiet(true);resetView();demo=false;state=null;level=null;gpu?.clear();speed=1;closePanel();$('hud').hidden=$('view').hidden=true;$('front').hidden=false;
+ if(demo&&typeof location!=='undefined'&&location.hash&&typeof history!=='undefined'){
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+ }
+ quiet(true);resetView();demo=false;state=null;level=null;streets=null;gpu?.clear();speed=1;closePanel();$('hud').hidden=$('view').hidden=true;$('front').hidden=false;
  custom.seed=numSeed();front()
 }
 function front(){
@@ -162,6 +184,8 @@ function guide(){
  popup('guide','游玩指南  /  离线沙盒','初入此世',`
  <p>你只有一生，世界却会走满一百年。你可以随处行走，靠做工换取钱粮，也可以开一块试田，看看几代人后有多少家学会新耕法。</p>
  <h3>如何行走</h3>${note('WASD 移动，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。按 T 可等到清晨、正午、黄昏或入夜。按 Esc 在菜单中切换晴雨和薄雾。')}
+ <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得上次往来。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。')}
+ <h3>两件街坊逸事</h3>${note('东街有一只红布货囊，可拾起、呼唤失主、当面交还。北市布摊附近按 Q 可介入追逐。按 R 报信，或跟着背绛红布卷的人跑，走到两米内对准他按 E 拦下。进入试玩路线可直接遇上这两件事。')}
  <h3>如何入户</h3>${note('沿着主街看向两侧，穿过敞开的木门便能进入民居和织坊。按 M 也可直达民居、渡口、驿亭或古树。前往田垄后按 E 开试田，可以等到作物拔节或成熟。场景随行程载入，下载版要保留完整的 src 目录。')}
  <h3>如何活下去</h3>${note('点「行动」或按 F，先观察身份、做工或开试田。每十天消耗 1 份口粮，安顿后每月获得口粮。原始人须开田，或学会乡音并赢得信任。用饭和休养恢复体力。')}
  <h3>如何改变历史</h3>${note('开试田 → 改良农具 → 授业 → 推广。建议先交谈几次建立信任。水渠与赈济降低灾年损失。打开功业查看同一场灾害下两条时间线的差异，转手所得的私财不计作社会增产。')}
@@ -190,18 +214,37 @@ function enterGame(s,events=[],at=startPos(),name='初行',time=9,prefs={}){
  const modules=Stream.initial(s.config,at);
  // A saved position inside a building needs its furniture collision data
  // before the position can be validated.
- if(abs(at.x)>4.5||abs(at.z)>24)modules.push('rooms');
+ if(abs(at.x)>4.5||abs(at.z)>24||prefs.residents)modules.push('rooms');
  return withScenes(modules,s.config.place,()=>activateGame(s,events,at,name,time,prefs))
 }
 function activateGame(s,events,at,name,time,prefs){
  if(!gpu){
-  try{gpu=renderer($('view'))}catch(err){console.error(err)}
+  try{gpu=renderer($('view'))}catch(err){
+   console.error(err);
+   popup('unsupported','图形初始化','着色器未能启动',note('当前驱动未能编译此场景。请尝试更新浏览器或显卡驱动。')+block(esc(err.message.slice(0,330))),btn('close','返回'));return
+  }
   if(!gpu){popup('unsupported','图形支持','需要 WebGL 2',note('当前浏览器未提供 WebGL 2。请启用浏览器硬件加速后重新打开，或换用新版 Chrome、Edge、Firefox 或 Safari。'),btn('close','返回'));return}
  }
- quiet(true);stepsTravelled=0;resetView();demo=prefs.trial===true;gpu.clear();state=s;ops=events;cam={...startPos(),...at};level=world(gpu,state,ops);speed=s.day===Sim.END?0:prefs.speed??1;hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
- cam.feet=level.floorAt(cam.x,cam.z);
- if(level.collides(cam.x,cam.z,cam.feet))cam=startPos();
- cam.pitch=clamp(cam.pitch,-1.34,1.34);
+ const timeline=createStreetHistory(prefs.street,events,s.config.environment,s.config.seed);
+ let position={...startPos(),...at};
+ const prepare=()=>{
+  const next=world(gpu,s,events);
+  if(prefs.residents&&!next.residents.restore(prefs.residents))throw Error('居民记录无效');
+  if(prefs.lost&&!next.lost.restore(prefs.lost))throw Error('失物记录无效');
+  if(prefs.pursuit&&!next.pursuit.restore(prefs.pursuit))throw Error('追踪记录无效');
+  if(prefs.route===7)next.lost.act('start',position);
+  if(prefs.route===8)next.pursuit.act('start',position);
+  position.feet=next.floorAt(position.x,position.z);
+  if(next.collides(position.x,position.z,position.feet))position=startPos();
+  position.pitch=clamp(position.pitch,-1.34,1.34);
+  next.pursuit.tick({camera:position,t:0,hour:time});
+  next.residents.tick({camera:position,t:0,hour:time,rain:localWeather(s)==='rain'});
+  return next
+ };
+ const next=gpu.stage?gpu.stage(prepare):prepare();
+ quiet(true);stepsTravelled=0;resetView();demo=prefs.trial===true;
+ state=s;ops=events;streets=timeline;cam=position;level=next;speed=s.day===Sim.END?0:prefs.speed??1;
+ hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
  focus=null;$('focus').hidden=true;
  $('front').hidden=true;$('view').hidden=$('hud').hidden=false;
  closePanel();save('auto');
@@ -210,9 +253,26 @@ function activateGame(s,events,at,name,time,prefs){
   toast(prefs.hint||'试玩路线 · 自动存档不受影响，按 B 可另存。',4800)
  }else toast(events.length?'已回到「'+name+'」 · '+dateY(state.year):state.log[0].text+'　按 F 行动。',6200);
  last=performance.now();cancelAnimationFrame(frameId);frameId=requestAnimationFrame(loopOnce);
+ if(demo&&prefs.entry==='portrait'){
+  // No ordinary timeline saves or preferences are touched by a shared demo.
+  actions(true,level.folks[0]);portraitView.command('enter');drawFrame(0)
+ }else if(demo&&prefs.entry==='chase'){
+  drawFrame(0);chaseView.options()
+ }
  if(s.day===Sim.END){
   if(!demo)addRank();
   drawFrame(0);scores()
+ }
+}
+async function openDemo(entry){
+ const routes={portrait:0,street:0,pouch:7,chase:8,night:1};
+ if(!Object.hasOwn(routes,entry)||state||busy)return;
+ const begin=()=>launchTour(routes[entry],entry);
+ try{
+  if(!Stream.loaded('journeys'))await Stream.load('journeys');
+  if(!busy&&!state&&!modal)return begin()
+ }catch{
+  if(!state&&!modal)toast('示范路线暂未载入，请点「试玩路线」重试。')
  }
 }
 function start(){
@@ -221,8 +281,15 @@ function start(){
 }
 const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
 function nearest(){
+ if(level.pursuit.canIntercept(cam))return level.folks.find(f=>f.pursuit==='runner');
+ const pouch=level.lost.near(cam);
+ if(pouch){
+  const dx=pouch.x-cam.x,dz=pouch.z-cam.z;
+  if(dx*sin(cam.yaw)-dz*cos(cam.yaw)>-.1||dist(pouch,cam)<.84)return pouch
+ }
  let best=null,score=Infinity;
  for(let f of [...level.folks,...level.sites,...level.around(cam.x,cam.z).sites]){
+  if(f.pursuit==='runner')continue;
   let d=dist(f,cam),dot=((f.x-cam.x)*sin(cam.yaw)-(f.z-cam.z)*cos(cam.yaw))/(d||1),cost=d-dot;
   if(d<(f.kind?3.75:4.25)&&(dot>-.12||d<1.5)&&cost<score&&level.canSee(cam,f)){best=f;score=cost}
  }
@@ -256,14 +323,17 @@ function hud(){
 }
 function refreshNearby(){
  let f=nearest();
- if(f!==focus||$('focus').hidden!==(!f||state.dead||state.day===Sim.END)){
+ const catching=f?.pursuit==='runner';
+ if($('focus').dataset.catch!==String(catching)||f!==focus||$('focus').hidden!==(!f||state.dead||state.day===Sim.END)){
   focus=f;$('focus').hidden=!f||state.dead||state.day===Sim.END;
-  if(f)$('focus').innerHTML='<kbd>E</kbd> '+esc(nearName(f))+'　互动'
+  $('focus').classList.toggle('onGround',f?.type==='lost');
+  $('focus').dataset.catch=String(catching);
+  if(f)$('focus').innerHTML='<kbd>E</kbd> '+(catching?'拦下 '+esc(f.name):esc(nearName(f))+'　互动')
  }
  const headings=['北','东北','东','东南','南','西南','西','西北'];
  let angle=cam.yaw,way='';
  if(nav){const dx=nav.x-cam.x,dz=nav.z-cam.z,d=hypot(dx,dz),bearing=Math.atan2(dx,-dz)-angle;
-  way='　'+(cos(bearing)>.94?'↑':sin(bearing)>0?'→':'←')+' '+Math.round(d)+'m';if(d<2.5){toast('已抵达 · '+nav.name);nav=null}}
+  way='　'+(cos(bearing)>.94?'↑':sin(bearing)>0?'→':'←')+' '+Math.round(d)+'m';if(d<2.5&&!nav.chase){toast('已抵达 · '+nav.name);nav=null}}
  $('compass').textContent='·　'+headings[(Math.round(angle*4/PI)%8+8)%8]+'　·'+way
 }
 function jump(){
@@ -282,19 +352,38 @@ function move(dt){
  if(cam.feet<=support){cam.feet=support;cam.vy=0}
  if(level.roomAt(cam.x,cam.z)&&cam.feet>1.4){cam.feet=1.4;cam.vy=min(cam.vy,0)}
  let n=Math.ceil(dt*60);for(let i=0;i<n;i++){
-  const can=(x,z)=>!level.collides(x,z,min(cam.feet,1.28))&&!level.folks.some(f=>hypot(f.x-x,f.z-z)<.51&&dist(cam,f)>hypot(f.x-x,f.z-z));
+  const can=(x,z)=>{
+   if(level.collides(x,z,min(cam.feet,1.28))||level.traffic.blocked(x,z,cam.feet,cam))return false;
+   const contact=level.folks.find(f=>abs(f.x-x)<.55&&abs(f.z-z)<.55&&hypot(f.x-x,f.z-z)<.51&&dist(cam,f)>hypot(f.x-x,f.z-z));
+   if(contact&&!state.dead&&hypot(cam.vx,cam.vz)>4.16){
+    const line=level.residents.signal('bump',cam,contact);
+    if(line)socialView.announce(contact,line,0,'bump',3)
+   }
+   return !contact
+  };
   let x=cam.x+cam.vx*dt/n,z=cam.z+cam.vz*dt/n;
   if(can(x,cam.z))cam.x=x;else cam.vx=0;
   if(can(cam.x,z))cam.z=z;else cam.vz=0
  }
  cam.y=1.57+cam.feet+(level.river(cam.x,cam.z)?-.76:0)+min(.036,.009*hypot(cam.vx,cam.vz))*sin(elapsed*11)
 }
-let last=0,lastHud=0,frameId=0;
+let last=0,lastHud=0,frameId=0,gestureKind='',gestureStart=0;
+function handAction(kind){
+ gestureKind=kind;gestureStart=elapsed;
+ glance=false;viewButtons()
+}
+function gestureScale(){
+ if(!gestureKind)return 0;
+ const u=clamp((elapsed-gestureStart)/1.29,0,1);
+ if(u>=1){gestureKind='';return 0}
+ return sin(u*PI)
+}
 function fillAvatar(scene,t){
  const velocity=hypot(cam.vx,cam.vz),walking=velocity>.32,airborne=cam.feet>level.floorAt(cam.x,cam.z)+.05;
- const pose=inspect>.03?'reach':lantern?'lantern':airborne?'jump':walking?(velocity>4.2?'run':'walk'):'idle';
- const frame=pose==='reach'?Math.round(inspect*8):walking&&!airborne?Math.round(gait*16/TAU)%16:-1;
- const phase=pose==='reach'?frame*PI/16:walking&&!airborne?frame*TAU/16:null;
+ const gesture=gestureScale();
+ const pose=gesture>.01?gestureKind:inspect>.03?'reach':lantern?'lantern':airborne?'jump':walking?(velocity>4.2?'run':'walk'):'idle';
+ const frame=gesture>.01?Math.round(gesture*8):pose==='reach'?Math.round(inspect*8):walking&&!airborne?Math.round(gait*16/TAU)%16:-1;
+ const phase=gesture>.01?frame*PI/16:pose==='reach'?frame*PI/16:walking&&!airborne?frame*TAU/16:null;
  const compact=innerWidth/innerHeight<.90;
  const mesh=gpu.mesh('avatar:'+pose+frame+(compact?'mobile':''),g=>buildBody(g,state.config.era,state.role,state.config.seed,phase,pose,compact));
  const x=cam.x,z=cam.z,y=cam.y-1.57,rot=-cam.yaw;
@@ -311,31 +400,45 @@ function fillAvatar(scene,t){
 function portraitCamera(person){
  const dx=person.x-cam.x,dz=person.z-cam.z,heading=Math.atan2(dx,-dz);
  const narrow=innerWidth<=780&&!(innerHeight<=550&&innerWidth>innerHeight),aspect=innerWidth/innerHeight;
- const distance=hypot(dx,dz),child=person.job===6;
+ const distance=max(.14,hypot(dx,dz)),traits=person.traits;
+ const targetY=(traits.chin+traits.eyeY*traits.faceLength)*traits.tall;
  let reach=min(.94,distance*.92);
  const blocked=r=>level.collides(person.x-sin(heading)*r,person.z+cos(heading)*r,0);
  while(reach<distance&&blocked(reach))reach=min(reach+.12,distance);
- const focal=(narrow?1.39:2.15)*reach/.9;
+ if(portraitView.active){
+  let desired=reach;
+  for(let r=reach+.11;r<=1.84*traits.tall;r+=.11){
+   if(blocked(r)||level.traffic.blocked(person.x-sin(heading)*r,person.z+cos(heading)*r))break;
+   desired=r
+  }
+  return portraitView.camera(person,heading,desired,targetY)
+ }
+ const focal=(narrow?1.50:2.46)*reach/(.94*traits.tall);
  const angle=narrow?0:Math.atan(.443*aspect/focal);
- return {x:person.x-sin(heading)*reach,z:person.z+cos(heading)*reach,y:child?1.21:1.562,
-  yaw:heading+angle,pitch:-Math.atan((narrow?.356:.134)/reach),focal,focusAt:reach*cos(angle)}
+ return {x:person.x-sin(heading)*reach,z:person.z+cos(heading)*reach,y:targetY+.011,
+  yaw:heading+angle,pitch:-Math.atan((narrow?.331:.103)*traits.tall/reach),focal,focusAt:reach*cos(angle)}
 }
 function drawFrame(dt){
  const smooth=1-Math.exp(-dt*9);
  inspect+=((glance?1:0)-inspect)*smooth;
  zoom+=((keys.KeyZ?1:0)-zoom)*smooth;
  gait=(gait+dt*hypot(cam.vx,cam.vz)*3.27)%TAU;
- let camera=conversation?portraitCamera(conversation):{...cam,pitch:cam.pitch*(1-inspect)-.76*inspect,focal:1.44+zoom*1.45};
+ const subject=portraitView.subject();
+ let camera=subject?portraitCamera(subject):{...cam,pitch:cam.pitch*(1-inspect)-.76*inspect,focal:1.44+zoom*1.45};
  if(!conversation&&innerWidth/innerHeight<.86)camera.focal*=.78;
- let expression=0;
- if(conversation){
-  const t=portraitTime;
-  const a=t%(3.77+conversation.seed%8*.108);
-  if(a>=2.18&&a<2.431)expression=abs(a-2.305)<.061?3:4;
-  else if(t<4.15&&t>.13&&sin(t*4.7) > -.83)expression=Math.round(2*Math.pow(abs(sin(t*10.7)),1.57));
+ if(!conversation&&gestureKind){
+  const wave=gestureScale();camera.pitch=camera.pitch*(1.-wave)-.276*wave
  }
- let scene=level.visible(camera,elapsed,hour,conversation,expression);
+ camera.aspect=innerWidth/innerHeight;
+ const expression=subject?faceMotion(portraitTime,subject.seed,
+  level.residents.describe(subject).attitude,speechDuration,portraitView.active):null;
+ const speaking=voices.status().id;
+ if(speaking){
+  if(conversation&&!portraitView.active&&speaking===conversation.id)expression[0]=voices.mouth(conversation.id);
+  else if(!conversation){camera.speaker=speaking;camera.mouth=voices.mouth(speaking)}
+ }
  const sky=localWeather(state);
+ let scene=level.visible(camera,elapsed,hour,subject,expression,sky==='rain'?1:0,detail);
  scene.rain=sky==='rain'?1:0;scene.fog=sky==='fog'?1:sky==='rain'?.44:0;
  if(!conversation){
   ambientFrame(scene,dt);
@@ -343,12 +446,16 @@ function drawFrame(dt){
   armRetraction=max(desired,armRetraction-dt*1.17);scene.fold=armRetraction;
   fillAvatar(scene,elapsed)
  }
- if(lantern&&inspect<.04){
+ if(lantern&&inspect<.04&&!gestureKind){
   const offset=innerWidth/innerHeight<.9?.112:.305;
   const reach=.455-armRetraction;
   scene.lights.unshift([cam.x+offset*cos(cam.yaw)+reach*sin(cam.yaw),cam.y-.145-armRetraction*.37,cam.z+offset*sin(cam.yaw)-reach*cos(cam.yaw),.75,1])
  }
- gpu.render(camera,scene,elapsed+portraitTime,hour,state.day,detail)
+ const renderHour=portraitView.adjust(scene,camera,hour);
+ // The explicit inspection view uses high-quality skin by default on
+ // desktop. The low preset and all mobile preferences remain authoritative.
+ const quality=portraitView.active&&detail===1&&innerWidth>780&&innerHeight>550?1.24:detail;
+ gpu.render(camera,scene,elapsed+portraitTime,renderHour,state.day,quality)
 }
 function loopOnce(now){
  if(!state)return;
@@ -369,22 +476,36 @@ function loopOnce(now){
  }
  refreshNearby();
  if(now-lastHud>240){hud();lastHud=now}
- drawFrame(dt)
+ drawFrame(dt);socialView.reaction();chaseView.refresh()
 }
-function apply(id,arg='',silent=false,startHour=hour){
+// Resolve immediate time changes and travel before autosaving. A modal
+// can prevent the next animation frame from ever running.
+function syncPursuit(){
+ const args={camera:cam,t:elapsed,hour,rain:localWeather(state)==='rain'};
+ level.pursuit.tick(args);level.residents.tick(args)
+}
+function apply(id,arg='',silent=false,startHour=hour,subject=conversation){
  if(state.day===Sim.END){scores();return}
  const skip=id==='wait',why=skip?'':Sim.cost(state,id,arg);
  if(why){toast(why);return}
  if(ops.length>=49998&&id!=='wait'){toast('轨迹已满，请推演至百年或从较早节点分叉。');return}
  const old=state.day,wasDead=state.dead,n=state.achievements.length;
+ const target=subject||(arg&&typeof arg==='string'?level.folks.find(f=>f.id===arg):null);
+ if(target?.generation&&arg===target.id&&['talk','trade','learn'].includes(id))arg=target.relationId;
+ const prev=ops[ops.length-1];
+ const merged=skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998);
+ streets.capture(ops.length,state.day,level,merged);
  const text=skip?Sim.advance(state,arg):Sim.act(state,id,arg);
+ if(!skip&&target&&!state.dead)level.residents.signal(id,cam,target);
  const at=[Math.round(cam.x*100)/100,Math.round(cam.z*100)/100];
- let prev=ops[ops.length-1];
- if(skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998)) {prev[1]+=state.day-old}
+ if(merged)prev[1]+=state.day-old;
  else ops.push([id,skip?state.day-old:arg,old,at,silent?1:0,startHour]);
  if(state.day===Sim.END||!wasDead&&state.dead)speed=0;
  if(!silent)closePanel();
- level.update();save('auto');hud();
+ // Settle any current chase before exchanging household occupants.
+ syncPursuit();level.update();
+ if(floor(old/360)!==floor(state.day/360)){focus=null;refreshNearby()}
+ save('auto');hud();
  if(state.day===Sim.END){speed=0;if(!demo)addRank();scores();return}
  if(!wasDead&&state.dead){speed=0;popup('after','时间线还在继续','此生已尽',block(state.log.filter(e=>e.text.includes('此生止于')).at(-1)?.text||'你留下的影响仍在延续。')+note('仍可行走旁观、推演至百年，也可在纪事中选择先前的节点，另开一世。'),btn('journal','回看纪事')+btn('time','推演后世','primary'));return}
  if(!silent||n!==state.achievements.length||floor(old/360)<floor(state.day/360)&&state.shock){
@@ -407,21 +528,38 @@ function checkChoice(choice,f){
 }
 function reply(npc,i){
  const f=level.folks.find(a=>a.id===npc);
- if(!f||modal!=='actions'||nearest()!==f)return;
+ if(!f||level.pursuit.status().phase==='running'||socialView.occupied(f)||modal!=='actions'||conversation!==f||dist(cam,f)>3.85||!level.canSee(cam,f))return;
  const choice=encounter(state,f).choices[i],why=checkChoice(choice,f);
  if(why){toast(why);return}
- for(let id of choice.ids)apply(id,partner(id,f));
+ for(let id of choice.ids)apply(id,partner(id,f),false,hour,f);
  if(!modal)toast(choice.outcome+' '+state.log.at(-1).text,5500)
 }
-function actions(interact=false){
+function actions(interact=false,selected=null){
  if(state.dead||state.day===Sim.END){scores();return}
- let f=nearest();
+ let f=selected||nearest();
+ if(interact&&!selected&&level.pursuit.canIntercept(cam)){chaseView.act('intercept');return}
+ if(interact&&f?.kind&&level.pursuit.status().phase==='running'){chaseView.options();return}
+ if(interact&&f?.kind)level.residents.engage(f);
+ if(interact&&f?.type==='lost'){socialView.pouchPanel();return}
  if(interact&&!f){toast('走近街坊、井或摊位，朝向它再互动。');return}
- let npc=f?.kind?f.id:'',intro='';
+ const chase=level.pursuit.status().phase==='running';
+ const urgent=socialView.occupied(f);
+ if(interact&&urgent){
+  const rel=level.residents.describe(f);
+  const line=rel.line||(f.job===3?'先把方才的事说清楚。':'我正忙着避让，等街上静下来再谈吧。');
+  popup('actions','街头动静  /  '+region(),nearName(f),socialView.summary(f)+
+   '<blockquote class="spoken">'+esc(line)+'</blockquote>'+socialView.controls(f,true)+
+   note('等事情平息后再商量买卖或邀人同行。'),btn('close','暂且离开','primary'));
+  speechDuration=clamp(.16*line.length,2.1,6);
+  framing(f);residentSpeech(f,line,'dialogue',3);return
+ }
+ let npc=f?.kind&&!urgent&&!chase&&(interact||!level.residents.stats().alert)?f.id:'',intro='';
  if(interact){
   if(npc){
-   let rel=Sim.relation(state,npc),story=encounter(state,f);
-   intro=block('<p class="song" style="font-size:18px">「'+esc(story.line)+'」</p>'+note('往来 '+rel.visits+' 次 · 私交 '+rel.trust+(state.abilities.includes('通言')?' · 通言提示，先作揖，再问来意。':'')))
+   let rel=level.residents.relation(f),story=encounter(state,f);
+   intro=socialView.summary(f)+socialView.answer(f,story.line)+streetInquiry.field(f)+
+    socialView.controls(f,true)+socialView.proposal(f);
+   intro+='<div class="speechNote">往来 '+rel.visits+' 次　·　私交 '+rel.trust+(state.abilities.includes('通言')?'　·　通言已启用':'')+'</div>';
    intro+='<div class="grid">'+story.choices.map((choice,i)=>{
     const why=checkChoice(choice,f),days=choice.ids.reduce((n,id)=>n+Sim.actions[id].days,0);
     return btn('reply:'+npc+':'+i,'<b>'+esc(choice.label)+'</b>'+note(days+' 日 · '+choice.ids.map(id=>Sim.actions[id].hint).join('，'))+(why?'<span class="warn">'+why+'</span>':''),'',!!why)
@@ -434,16 +572,22 @@ function actions(interact=false){
      chip('wait:'+c.days,'等到'+c.next+' · '+c.days+'日'):note('先开试田。试种所得的口粮计入随身储备，新法的社会增产按年结算。')))
   }else intro=note('你停在'+f.name+'，可就地安排以下事务。')
  }else intro=note((state.known?esc(state.host):'身份未明 · 先观察自身')+'　/　体力 '+state.health+'　/　口粮 '+state.food+'　/　钱 '+state.coins+'　/　'+signal());
+ if(chase)intro=block('北市追踪正在进行。耗时行动会推进日历，追逐将随之结束。'+btn('chase:open','回到追踪选项','chip'))+intro;
  let tabs=interact?{'眼前可做':f.list}:{'起居':['observe','work','eat','rest','explore'],'人情':['talk','learn','trade','organize','petition'],'营生与远行':['farm','irrigate','craft','teach','plant','relief','sail']};
  popup('actions',region()+'  /  '+dates(state.day),interact?nearName(f):'今日做什么',intro+Object.entries(tabs).map(([label,list])=>'<h3>'+label+'</h3><div class="grid">'+list.map(id=>actionCard(id,['talk','learn','trade'].includes(id)?npc:'')).join('')+'</div>').join('')+(interact?'':block(note('可就近找人交往，或通过行动面板委托街坊处理远方事务。'+(npc?'眼前是'+nearName(f)+'。':'')))),interact?btn('actions','全部行动')+btn('close','告辞'):'',!interact)
- if(interact&&npc)framing(f)
+ if(interact&&npc){
+  $('pBottom').innerHTML='<button class="outline" id="portraitBtn" data-do="portrait:enter" title="查看衣着与面容 · Z">人物特写</button>'+$('pBottom').innerHTML;
+  const line=$('content').querySelector?.('.spoken')?.textContent||'';
+  speechDuration=clamp(.161*line.length,2.35,7.8);
+  framing(f);residentSpeech(f,line,'dialogue',3)
+ }
 }
 function waitFor(h){
  const before=hour;
  if(state.day===Sim.END||!Number.isFinite(h))return;
  hour=h;speed=0;closePanel();
  if(h<before)apply('wait',1,true,before);
- if(!modal){hud();save('auto');toast('已等到 '+String(h).padStart(2,'0')+' 时 · 按 P 继续日历')}
+ if(!modal){syncPursuit();hud();save('auto');toast('已等到 '+String(h).padStart(2,'0')+' 时 · 按 P 继续日历')}
 }
 function timePanel(){
  const s=state;
@@ -480,11 +624,24 @@ function drawMap(canvas,tiny=false){
   if(state.irrigation)rect(-7,29,1.6,26,'#53989b');
   for(let j=0;j<min(3,Math.ceil(state.adoption/34));j++)rect(4.5,29.5+j*12,17,11,'#cfa74e');
  }
- for(let f of level.folks)dot(f.x,f.z,.61,'#c04625');
+ for(const v of level.traffic.vehicles){
+  rect(v.x-.65,v.z-1.04,1.3,2.08,'#78421f');dot(v.horse.x,v.horse.z,.64,'#6b3018')
+ }
+ const pursuit=level.pursuit.status();
+ for(let f of level.folks){
+  if(f.pursuit==='runner'&&!pursuit.visible)continue;
+  const color=f.pursuit==='runner'?'#a8180b':f.intent==='follow'?'#158d77':f.job===3?'#25476c':f.intent==='flee'?'#bf1c1f':'#bb583a';
+  dot(f.x,f.z,f.pursuit==='runner'?1.21:f.intent==='follow'?.92:.55,color)
+ }
  for(let f of [...level.sites,...level.around(ox,oz).sites])dot(f.x,f.z,.92,'#a57929');
  if(!tiny){
   g.font='bold 6.4px sans-serif';g.textAlign='center';g.lineWidth=.76;g.strokeStyle='#fff2d6';g.fillStyle='#163b33';
   for(let [x,z,t] of (cx||cz?level.around(ox,oz).sites.map(f=>[f.x,f.z,f.name]):level.stops)){g.strokeText(t,x,z-2);g.fillText(t,x,z-2)}
+ }
+ const event=level.lost.status();
+ if(event.marker&&!state.dead&&state.day<Sim.END){
+  const {x,z}=event.marker;
+  dot(x,z,1.45,'#873023');dot(x,z,.83,'#f9d47b');
  }
  if(nav){dot(nav.x,nav.z,1.9,'#ffaf27');dot(nav.x,nav.z,.95,'#914621')}
  g.translate(cam.x,cam.z);g.rotate(cam.yaw);g.fillStyle='#163d36';g.strokeStyle='white';g.lineWidth=.4;
@@ -493,7 +650,7 @@ function drawMap(canvas,tiny=false){
 }
 function mapPanel(){
  popup('map','本地舆图  /  '+state.config.lat+'°, '+state.config.lon+'°','行路问津',
- note('红点是居民，金点是场所，墨箭是你。点击地图标记方向，或选择下方地点直接前往。')+
+ note('红点是街坊，蓝点是卫士，青点是同伴，金点是场所，墨箭是你。点击地图标记方向，或选择下方地点直接前往。')+
  '<canvas id="mapCanvas" width="760" height="660"></canvas><div class="row wrap">'+level.stops.map((e,i)=>chip('go:'+i,e[2])).join('')+'</div>'+
  note('当前位置 · 东 '+Math.round(cam.x)+' 米，北 '+Math.round(-cam.z)+' 米。图外仍可行走。')+(nav?chip('clearNav','移除标记'):''),
  btn('close','收起舆图'));
@@ -504,9 +661,9 @@ function go(i){
  let [x,z,t]=level.stops[i];if(i===8)z-=3.65;if(i===7)z+=3.6;
  return withScenes(level.needs(x,z),t,()=>{
   if(level!==current)return;
-  if(level.collides(x,z,0)){toast('落点被占用，请在舆图标记附近空地。');return}
+  if(level.collides(x,z,0)||level.traffic.blocked(x,z)){toast('落点被占用，请在舆图标记附近空地。');return}
   cam={...startPos(),x,z,pitch:i===2?-.244:i>=9?-.17:i>=7?.18:-.055,yaw:i===2?-.01:i>=9?-PI/2:i===3?PI/2:i===8?PI:i===0?-.13:0};
-  glance=false;inspect=zoom=0;viewButtons();nav=null;closePanel();save('auto');toast('抵达 · '+t)
+  glance=false;inspect=zoom=0;viewButtons();nav=null;syncPursuit();socialView.reset();closePanel();save('auto');toast('抵达 · '+t)
  })
 }
 function chart(){
@@ -545,7 +702,7 @@ function escTitle(){return title.slice(0,30)}
 let archive=null;
 function replayView(i,record=null){
  archive=record;
- const ops=record?record.events:packet().events;
+ const ops=record?record.events:packet(false).events;
  i=clamp(i,0,ops.length);
  let s=rebuild(record?record.config:state.config,ops.slice(0,i)),e=ops[i-1];
  popup('replay','确定性重放  /  '+i+' of '+ops.length,'回看此世',
@@ -556,6 +713,19 @@ function replayView(i,record=null){
  $('scrub').onchange=e=>replayView(+e.target.value,record)
 }
 const dataVersion='hy-1';
+function validPersonId(id,environment){
+ if(typeof id!=='string'||!/^p(?:[0-9]|1[0-9]|2[0-46-9]|[3-8][0-9])$/.test(id))return false;
+ if(environment==='山林')return ['p0','p28','p29','p30'].includes(id);
+ return environment==='都城'||Number(id.slice(1))<=48
+}
+function validVisitId(id,config,day){
+ // Bare IDs are required for compatibility with pre-generation recordings.
+ // Once a suffix is present its occupant must actually be alive at that date.
+ if(validPersonId(id,config.environment))return true;
+ const m=/^(p[0-9]{1,2})g([1-9][0-9]?)$/.exec(id);
+ return !!m&&validPersonId(m[1],config.environment)&&
+  residentCareer(m[1],config.seed,day)?.generation===Number(m[2])
+}
 function fingerprint(s){
  let v=0x811c9dc5;
  for(const c of JSON.stringify(s))v=Math.imul(v^c.codePointAt(0),16777619);
@@ -572,14 +742,20 @@ function rebuild(c,events){
    if(!Number.isInteger(arg)||arg<1||arg+s.day>Sim.END)throw Error('推演跨度异常');
    Sim.advance(s,arg)
   }else{
-   if(typeof id!=='string'||!Object.hasOwn(Sim.actions,id)||typeof arg!=='string'||arg!==''&&(!['talk','learn','trade'].includes(id)||!/^p([0-9]|1[0-9]|2[0-46-9]|30)$/.test(arg)||c.environment==='山林'&&!['p0','p28','p29','p30'].includes(arg))||Sim.cost(s,id,arg))throw Error('轨迹含无效行动');
+   if(typeof id!=='string'||!Object.hasOwn(Sim.actions,id)||typeof arg!=='string'||arg!==''&&(!['talk','learn','trade'].includes(id)||!validVisitId(arg,c,s.day))||Sim.cost(s,id,arg))throw Error('轨迹含无效行动');
    Sim.act(s,id,arg)
   }
  }
  return s
 }
-function packet(){
+function packet(withHistory=true){
  const p={version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],goal,speed,digest:fingerprint(state)};
+ p.residents=level.residents.save();
+ const lost=level.lost.save();if(lost)p.lost=lost;
+ const pursuit=level.pursuit.save();if(pursuit)p.pursuit=pursuit;
+ if(withHistory&&streets){
+  const history=streets.save(streetBudget(p));if(history)p.street=history
+ }
  p.check=fingerprint(p);return p
 }
 function verify(p){
@@ -587,6 +763,11 @@ function verify(p){
  if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&![0,1,10,100,1000].includes(p.speed))throw Error('旅程设置无效');
  if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
  const s=rebuild(p.config,p.events);
+ if(!validStreetHistory(p.street,p.events,s.config.environment,s.config.seed))throw Error('街坊分叉记录无效');
+ if(!validResidentSave(p.residents,s.day,s.config.seed)||p.residents?.people.some(row=>!validPersonId(row[0],s.config.environment)))throw Error('居民记录无效');
+ if(!validLostSave(p.lost,s.day)||p.lost&&(s.config.environment==='山林'||p.lost.seen.some(id=>!validPersonId(id,s.config.environment))))throw Error('失物记录无效');
+ if(!validPursuitSave(p.pursuit,s.day,s.config.seed)||!validPursuitParty(p.pursuit,p.residents)||p.pursuit&&(s.config.environment==='山林'||
+  ![p.pursuit.owner,p.pursuit.runner,...p.pursuit.guards,...p.pursuit.witnesses].every(id=>validPersonId(id,s.config.environment))))throw Error('追踪记录无效');
  if(fingerprint(s)!==p.digest){
   if(p.check!==undefined)throw Error('模拟结果与存档不符');
   const legacy=JSON.parse(JSON.stringify(s));legacy.reach=0;
@@ -617,19 +798,21 @@ function openPacket(p){
  try{
   const s=verify(p);
   let [x,z,yaw,pitch]=p.camera;
-  enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed})
+  enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed,residents:p.residents,lost:p.lost,pursuit:p.pursuit,street:p.street})
  }
  catch(e){toast('无法读取 · '+e.message)}
 }
 function fork(i){
+ if(!Number.isSafeInteger(i)||i<0||i>ops.length)return;
  const sub=ops.slice(0,i),s=rebuild(state.config,sub);
  if(!save('fork'))return;
+ const past=i===ops.length?{residents:level.residents.save(),lost:level.lost.save(),pursuit:level.pursuit.save(),street:streets.save()}:streets.fork(i);
  let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
- enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{goal,speed:0,trial:demo});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
+ enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{...past,goal,speed:0,trial:demo});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
 }
 function rankList(){let arr=read('rank',[]);return Array.isArray(arr)?arr.filter(p=>p&&typeof p.digest==='string').slice(-40):[]}
 function addRank(){
- const p=packet();if(verify(p).day!==Sim.END)return;
+ const p=packet(false);if(verify(p).day!==Sim.END)return;
  const arr=rankList().filter(a=>a.digest!==p.digest);arr.push(p);
  if(!write('rank',arr.slice(-40)))toast('榜单保存失败，请导出备份。')
 }
@@ -650,7 +833,7 @@ function book(){
   if(p){try{const s=verify(p);info=esc(p.config.place)+' · '+dateY(s.year)+' · '+floor(s.day/360)+' / 100 年 · '+esc(p.name)}catch{info='版本不符或轨迹损坏'}}
   html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,p?'覆盖':'写入'):'')+'</div>'
  }
- popup('book','本地时间线','行旅存档',html+block(note('导出的 JSON 包含开局坐标、系统描述、视角及行动记录。分享前请确认没有私人信息。导入会更新最近一世，建议先手动存档。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
+ popup('book','本地时间线','行旅存档',html+block(note('导出的 JSON 含开局坐标、系统描述、视角、居民状态及行动记录。分享前请确认没有私人信息。导入会更新最近一世，建议先手动存档。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
 }
 function exportRun(){
  const p=packet();verify(p);
@@ -662,29 +845,33 @@ $('upload').onchange=async e=>{
  try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());previewLoad(p)}catch(e){toast('导入失败 · '+e.message)}
 };
 const journeyInfo=[
- ['街坊初见','坊南 · 清晨','走近织工，看看她会对陌生人说什么。','按 E 与织工交谈，按 V 看手。'],
+ ['街坊初见','坊南 · 清晨','和织工交谈、问路，看看谁会回应你的喊声。','按 E 对话，Z 看人物特写。Q 找街坊，R 呼喊。'],
  ['提灯夜渡','渡口 · 入夜','带一盏灯，沿木桥走过深夜的河面。','向前走上桥。L 可熄灯，Esc 可以切换细雨。'],
  ['走进织坊','织坊 · 清晨','从织机旁回到街道，看看光线怎样变化。','按 S 退出敞开的门，按 W 回到织机旁。'],
  ['开一块田','田垄 · 待垦','在荒地上选种、开渠，把新法教给邻里。','按 E 查看田头禾牌，选择「开试田」。'],
  ['麦浪初黄','田垄 · 成熟','看新渠和金色作物，一直等到收割。','按 E 查看试田，选择「等到收割」。'],
  ['新法传世','百年 · 有干预','试种、通渠、授业，查阅百年人口与产出。',''],
- ['照旧耕作','百年 · 对照','沿用同一开局和灾变，观察没有开田的结果。','']
+ ['照旧耕作','百年 · 对照','沿用同一开局和灾变，观察没有开田的结果。',''],
+ ['东街遗物','街坊 · 见闻','一只红色货囊落在脚边。谁看见了，又是谁丢的？','按 E 查看红布货囊。拾起后可以呼唤失主，或自己去找他。'],
+ ['北市追踪','街坊 · 追逐','布贩大声求助。追上去、报信，或看看这场追逐的结局。','留意背绛红布卷的人。按 R 报信，Q 跟踪，靠近按 E 拦下。']
 ];
 function tours(){
  return withScenes(['journeys'],'试玩路线',()=>{
-  popup('tours','唐初长安  /  七段行旅','试玩路线',
-   note('同一位匠人的七个时刻。路线默认暂停日历，可以自由探索，不会覆盖个人自动存档。')+
+  popup('tours','唐初长安  /  九段行旅','试玩路线',
+   note('同一位匠人的九段经历。路线默认暂停日历，可以自由探索，不会覆盖个人自动存档。')+
    '<div class="routes">'+journeyInfo.map(([name,when,copy],i)=>
     btn('tour:'+i,'<span class="tourN">0'+(i+1)+'</span><span><b>'+name+'</b><small>'+when+'</small><span class="note">'+copy+'</span></span>'+icon('arrow'),'tourCard')).join('')+'</div>',
    btn('close',state?'继续行旅':'返回标题')+btn('compareTours','对照两条百年历史','primary'),true)
  })
 }
-function launchTour(i){
- const p=sampleJourneys()[i];if(!p)return;
+function launchTour(i,entry=''){
+ if(!journeyInfo[i])return;
+ const p=sampleJourneys()[i>=7?0:i];if(!p)return;
  try{
   const s=verify(p),[x,z,yaw,pitch]=p.camera;
   if(state&&!demo&&!save('auto'))return;
-  return enterGame(s,p.events,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:0,trial:true,route:i,hint:journeyInfo[i][3]})
+  const at=i===8?{x:.15,z:-6.4,yaw:.18,pitch:-.055}:i===7?{x:.63,z:10.6,yaw:.28,pitch:-.472}:{x,z,yaw,pitch};
+  return enterGame(s,p.events,at,i>=7?journeyInfo[i][0]:p.name,p.clock,{goal:i>=7?'free':p.goal,speed:0,trial:true,route:i,entry,hint:journeyInfo[i][3]})
  }catch{toast('示例旅程校验未通过，请确认已更新完整目录。')}
 }
 function compareTours(){
@@ -698,19 +885,32 @@ function compareTours(){
   btn('tours','返回路线')+btn('tour:3','回到开田前','primary'))
 }
 function menu(){
+ voices.refresh();
  popup('menu','百年行旅 / 离线单机','旅途小憩',note(demo?'试玩进度不会自动保存。可在行旅存档中手动另存。':'日历与行动已暂停。'+(storageWarn?'当前本地存储不可用。':'退出到标题画面时自动保存。'))+
- '<h3>天色 · '+skies[localWeather(state)]+'</h3><div class="row wrap">'+Object.entries(skies).map(([id,label])=>chip('sky:'+id,label,skyMode===id)).join('')+'</div>'+note('仅改变光照、能见度和环境声。灾变与百年评分仍由世界种子和行动决定。')+
- '<h3>画面精度</h3><div class="row wrap">'+[.67,1,1.24].map((n,i)=>chip('quality:'+n,['流畅','标准','精细'][i],detail===n)).join('')+'</div>'+note('V 低头看手，L 点灯，按住 Z 凝视，U 隐藏界面。')+
+ '<h3>天色 · '+skies[localWeather(state)]+'</h3><div class="row wrap">'+Object.entries(skies).map(([id,label])=>chip('sky:'+id,label,skyMode===id)).join('')+'</div>'+note('天色影响光照、能见度和环境声。下雨时街坊会避雨，车马会减速。灾变与百年评分仍由世界种子和行动决定。')+
+ '<div id="voiceSettings">'+voiceControls()+'</div>'+
+ '<h3>画面精度</h3><div class="row wrap">'+[.67,1,1.24].map((n,i)=>chip('quality:'+n,['流畅','标准','精细'][i],detail===n)).join('')+'</div>'+note('精细档启用 2K 面部贴图。V 看手，L 点灯，按住 Z 凝视，U 隐藏界面。Q 街坊，R 呼喊。')+
  '<div class="grid" style="margin-top:16px">'+btn('guide','游玩指南')+btn('book','行旅存档')+btn('rank','百年榜')+btn('tours','试玩路线')+btn('home','返回标题')+'</div>',btn('close','继续行旅','primary'))
 }
 function command(op){
  if(busy)return;
  let [k,id,arg]=op.split(':');
- if(k==='sound'){sound=!sound;if(!sound)quiet(true);write('sound',sound);soundIcon();clickSound();return}
+ if(k==='sound'){sound=!sound;if(!sound){ambience?.stop();ambience=null}write('sound',sound);soundIcon();clickSound();return}
  clickSound();
  switch(k){
+ case 'voice':voices.setEnabled(!voices.status().enabled);$('voiceSettings').innerHTML=voiceControls();break;
+ case 'inquire':streetInquiry.send(id,arg);break;
+ case 'chase':chaseView.act(id);break;
+ case 'portrait':portraitView.command(id,arg);break;
+ case 'pouch':socialView.pouchAct(id);break;
+ case 'neighbors':socialView.menu();break;
+ case 'signal':socialView.signal(id,arg);break;
+ case 'favor':socialView.useOffer(id,arg);break;
+ case 'locate':socialView.locate(id);break;
+ case 'meet':socialView.meet(id);break;
  case 'enter':start();break;
  case 'tours':tours();break;
+ case 'portraitTour':if(state)launchTour(0,'portrait');else openDemo('portrait');break;
  case 'tour':launchTour(+id);break;
  case 'compareTours':compareTours();break;
  case 'retryScene':if(retryScene){closePanel();retryScene()}break;
@@ -731,7 +931,13 @@ function command(op){
  case 'guide':guide();break;
  case 'menu':menu();break;
  case 'actions':case 'interact':actions(k==='interact');break;
- case 'act':apply(id,arg);break;
+ case 'act':{
+  const who=arg&&level.folks.find(f=>f.id===arg);
+  if(who&&(level.pursuit.status().phase==='running'||socialView.occupied(who)||dist(who,cam)>3.85||!level.canSee(cam,who))){
+   toast('眼下不方便交谈，等街上安静后再靠近对方。');return
+  }
+  apply(id,arg);break
+ }
  case 'reply':reply(id,+arg);break;
  case 'time':timePanel();break;
  case 'wait':apply('wait',+id);break;
@@ -764,6 +970,16 @@ function command(op){
 document.addEventListener('click',e=>{let b=e.target.closest('button[data-do]');if(b&&!b.disabled)command(b.dataset.do);else if(e.target===$('veil'))closePanel()});
 window.addEventListener('keydown',e=>{
  if(busy)return;
+ // Keep text composition, including pinyin candidates and Latin Z,
+ // separate from in-game shortcuts.
+ if(e.isComposing)return;
+ if(modal&&e.target?.id==='sayInput'&&e.code!=='Escape'&&e.code!=='Tab'){
+  if(e.code==='Enter'||e.code==='NumpadEnter'){
+   e.preventDefault();if(!e.repeat)streetInquiry.send('send')
+  }
+  return
+ }
+ if(portraitView.key(e)){e.preventDefault();return}
  if(e.code==='Escape'&&hiddenUI&&!modal){hiddenUI=false;framing();return}
  if(e.code==='Escape'){if(modal)closePanel();else if(state&&!document.pointerLockElement)menu();return}
  if(modal){
@@ -773,7 +989,7 @@ window.addEventListener('keydown',e=>{
  }
  if(!state)return;
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- const cmd={KeyV:'glance',KeyL:'lantern',KeyU:'immersive',KeyE:'interact',KeyF:'actions',KeyM:'map',KeyT:'time',KeyJ:'journal',KeyC:'score',KeyB:'book',KeyP:'speed:'+(speed?0:1),KeyH:'guide'}[e.code];
+ const cmd={KeyQ:'neighbors',KeyX:'signal:explain',KeyR:'signal:shout',KeyG:'signal:greet',KeyV:'glance',KeyL:'lantern',KeyU:'immersive',KeyE:'interact',KeyF:'actions',KeyM:'map',KeyT:'time',KeyJ:'journal',KeyC:'score',KeyB:'book',KeyP:'speed:'+(speed?0:1),KeyH:'guide'}[e.code];
  if(cmd){e.preventDefault();if(!e.repeat)command(cmd);return}
  if(e.code==='Space'){e.preventDefault();if(!e.repeat)jump()}
  keys[e.code]=1
@@ -797,3 +1013,4 @@ $('jump').onpointerdown=jump;
 window.addEventListener('resize',()=>{if(!state)paint($('art'),custom.era)});
 $('view').addEventListener('webglcontextlost',e=>{e.preventDefault();quiet(true);if(state)save('auto');toast('图形上下文丢失，请刷新后读取最近一世。',30000)});
 soundIcon();front();
+if(typeof location!=='undefined'&&location.hash)openDemo(location.hash.slice(1));

@@ -45,16 +45,24 @@ function dispose(h){
 }
 let vao=null,buf=null,tex=null,rb=null;
 const gl={
- ACTIVE_UNIFORMS:1,FRAMEBUFFER_COMPLETE:2,MAX_TEXTURE_SIZE:3,RGBA8:4,DEPTH_COMPONENT24:5,
+ ACTIVE_UNIFORMS:1,FRAMEBUFFER_COMPLETE:2,MAX_TEXTURE_SIZE:3,RGBA8:4,DEPTH_COMPONENT24:5,RGBA16F:6,
  getParameter:()=>8192,getInternalformatParameter:()=>[4,2],getShaderParameter:()=>true,
  getProgramParameter:(p,id)=>id===1?0:true,checkFramebufferStatus:()=>2,
  createVertexArray(){return Object.assign(create('vao'),{attrs:[]})},
  bindVertexArray(h){if(h)valid(h);vao=h},
  bindBuffer(_,h){if(h)valid(h);buf=h},
  bufferData(_,data){allocate(buf,data.byteLength)},
+ bufferSubData(_,offset,data,start,n){
+  valid(buf);assert(start+n<=data.length&&offset+n*4<=buf.bytes);
+  assert(data.subarray(start,start+n).every(Number.isFinite))
+ },
  vertexAttribPointer(i){valid(vao);valid(buf);vao.attrs[i]=buf},
  bindTexture(_,h){if(h)valid(h);tex=h},
- texStorage2D(_,levels,format,w,h){assert.equal(levels,1);allocate(tex,4*w*h)}, // D24 assumed 4-byte storage.
+ texStorage2D(_,levels,format,w,h){assert(levels>=1);let bytes=0;for(let j=0;j<levels;j++)bytes+=(format===6?8:4)*(w>>j)*(h>>j);allocate(tex,bytes)}, // D24 assumed 4-byte storage.
+ texSubImage2D(_,level,x,y,w,h,format,type,data){
+  valid(tex);assert.equal(x,0);assert(8*w*(y+h)<=tex.bytes);
+  assert.equal(data.length,w*h*4);assert(data.every(Number.isFinite))
+ },
  bindRenderbuffer(_,h){if(h)valid(h);rb=h},
  renderbufferStorageMultisample(_,n,f,w,h){allocate(rb,4*n*w*h)},
  bindFramebuffer(_,h){if(h)valid(h)},
@@ -63,6 +71,9 @@ const gl={
   draws++;if(!vao)return;
   valid(vao);valid(vao.attrs[0]);
   if(vao.attrs[0].bytes<(first+n)*36)throw Error('Vertex overrun');
+  if(vao.attrs[4]){valid(vao.attrs[4]);assert(vao.attrs[4].bytes>=first+n)}
+  if(vao.attrs[6]){valid(vao.attrs[6]);assert(vao.attrs[6].bytes>=2*(first+n))}
+  if(vao.attrs[5]){valid(vao.attrs[5]);assert(vao.attrs[5].bytes>=8*(first+n))}
   if(vao.attrs[3]){valid(vao.attrs[3]);if(vao.attrs[3].bytes<first+n)throw Error('Material overrun')}
  },
  drawArraysInstanced(_,first,n,count){draws++;valid(vao);valid(vao.attrs[0]);assert(count*16<=vao.attrs[0].bytes)}
@@ -70,7 +81,7 @@ const gl={
 for(const type of ['Buffer','Texture','Renderbuffer','Framebuffer','Program','Shader','VertexArray']){
  gl['create'+type]??=()=>create(type.toLowerCase());gl['delete'+type]=dispose
 }
-for(const name of ('shaderSource compileShader attachShader linkProgram texParameteri framebufferTexture2D drawBuffers readBuffer enableVertexAttribArray vertexAttribDivisor vertexAttribIPointer enable disable viewport clear uniform1f uniform2f uniform3f uniform4f uniform1i uniform3fv uniform4fv activeTexture framebufferRenderbuffer blitFramebuffer blendFunc depthMask').split(' '))gl[name]=nil;
+for(const name of ('vertexAttrib2f uniformMatrix4fv generateMipmap shaderSource compileShader attachShader linkProgram texParameteri framebufferTexture2D drawBuffers readBuffer enableVertexAttribArray vertexAttribDivisor vertexAttribIPointer enable disable viewport clear uniform1f uniform2f uniform3f uniform4f uniform1i uniform3fv uniform4fv activeTexture framebufferRenderbuffer blitFramebuffer blendFunc depthMask').split(' '))gl[name]=nil;
 const canvas2=new Proxy({},{get:(o,k)=>o[k]||nil}),elements=new Map();
 const document={querySelectorAll:()=>[],addEventListener:nil,
  createElement:()=>({remove:nil}),
@@ -97,30 +108,34 @@ function snapshot(name){
  }
 }
 function checkVisible(list){
- for(const {mesh:m} of list){
+ for(const {mesh:m,expression} of list){
   if(!m||cache.get(m.key)!==m)throw Error('Stale reference '+m?.key+' at '+frame+' '+section);
-  valid(m.vao);valid(m.b);if(m.mat)valid(m.mat);checks++;
-  if(m.key.startsWith('actor:portrait:')&&list.speaker)talkFrames.add(m.key);
+  valid(m.vao);valid(m.b);if(m.mat)valid(m.mat);if(m.uv)valid(m.uv);if(m.rig)valid(m.rig);checks++;
+  if(m.key.startsWith('actor:portrait:')&&list.speaker){
+   valid(m.delta);valid(m.samples);assert(expression.every(Number.isFinite));
+   if(m.done.every(Boolean))talkFrames.add(expression.slice(0,3).map(x=>x.toFixed(1)).join('/'))
+  }
   if(m.key.startsWith('lod:'))stages.add(kind(m.key));
   if(far&&/^(lod:town:|lod:market|actor:|lod:harbor)/.test(m.key))throw Error('Distant town mesh: '+m.key)
  }
  seen++;
 }
-const modules=['core/math','core/simulation','core/stream','graphics/geometry','graphics/atmosphere','graphics/surfaces','graphics/optics','graphics/rain','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/humans','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
+const modules=['core/math','core/simulation','core/resident-data','core/branch-state','core/stream','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/traits','characters/generations','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
 const code=modules.map(read).join('\n');
 // Optional second path executes the actual worker handler in an isolated
 // function, with a four-frame message delay. Never construct a real Worker.
 const workerMode=process.argv.includes('--worker'),mailbox=[];
-let deliveries=0,workerStops=0;
+let deliveries=0,crowdJobs=0,workerStops=0;
 class SimWorker{
  constructor(url){
-  assert.equal(url,'src/characters/portrait-worker.js');
-  const source=read('characters/portrait-worker');
+  const file=url.split('?')[0];assert.match(file,/^src\/characters\/(portrait|crowd)-worker\.js$/);
+  const crowd=file.endsWith('crowd-worker.js');
+  const source=read(file.slice(4,-3));
   const imports=Array.from(source.matchAll(/'((?:\.\.\/[^']+|[\w-]+)\.js)'/g),m=>path.join('characters',m[1].slice(0,-3)));
   assert(imports.length>0);
   const self={postMessage:(data,transfer)=>{
-   assert.equal(transfer.length,2);assert(!data.error);
-   deliveries++;this.onmessage({data})
+   assert(!data.error,data.error);assert.equal(transfer.length,data.uvs?4:1);
+   if(crowd)crowdJobs++;else deliveries++;this.onmessage({data})
   }};
   Function('self','importScripts',imports.map(read).join('\n')+'\n'+source)(self,nil);
   this.consume=self.onmessage
@@ -203,13 +218,13 @@ async function run(){
  const idleOverhead=+(idle.imagesMiB-snapshots[0].imagesMiB).toFixed(2);
  app.finish();snapshot('cleared');
  assert.equal(loads.length,new Set(loads).size);
- if(workerMode){assert(deliveries>=5);assert.equal(workerStops,1)}
+ if(workerMode){assert(deliveries>=14);assert(crowdJobs>20);assert.equal(workerStops,2)}
  assert.equal(cache.size,0);assert.equal(meshBytes,0);
  console.table(snapshots.filter((s,i)=>!s.name.startsWith('far ')||[10,15,20,25,29,30].includes(i)));
- console.log({frames:frame,workerMode,deliveries,workerStops,idleLensMiB:idleOverhead,objectsChecked:checks,draws,peakCache,peakCells,cellBuilds,originBuilds,originFar,
+ console.log({frames:frame,workerMode,deliveries,crowdJobs,workerStops,idleLensMiB:idleOverhead,objectsChecked:checks,draws,peakCache,peakCells,cellBuilds,originBuilds,originFar,
   farCells:farCells.size,farResidentMeshMiB:[mb(Math.min(...farFrames)),mb(Math.max(...farFrames))],
   uploads,maxUploadMiB:mb(maxUpload),peakMeshMiB:mb(peakMeshBytes),peakTotalMiB:mb(peakBytes),peakFrame,
-  talkFrames:[...talkFrames],disposed,remaining:[...live].map(h=>[h.type,mb(h.bytes)]),
+  talkFrames:talkFrames.size,disposed,remaining:[...live].map(h=>[h.type,mb(h.bytes)]),
   loads:loads.length,uniqueLoads:new Set(loads).size,seconds:+((performance.now()-start)/1000).toFixed(2),
   maxRssMiB:+(process.resourceUsage().maxRSS/1024).toFixed(1)});
  console.table([...built].map(([k,n])=>({category:k,created:n,expired:freed.get(k)||0,uploadedMiB:mb(totals.get(k))})));

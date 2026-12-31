@@ -118,23 +118,53 @@ function world(R,s,events=[]){
   solid(-13.44,fz+4.61,.78,.20,1.27);solid(-12.57,fz+4.6,.82,.80,1.31)
  }
  site(35,0,'河埠',['sail','trade','work']);site(54,0,'河岸林地',['explore','plant']);
- function npc(i,x,z,job,walk=0){
-  const f=rng(hash(s.config.seed,i+30)),pick=str=>str[floor(f()*str.length)];
-  let name=pick('白王李崔赵韦张杜温苏韩林宋陈何严')+pick('青阿仲秋元长景行兰安云怀若灵')+pick('禾川书简远生娘玉山平宁七九石柳');
-  folks.push({x,z,homeX:x,homeZ:z,name,job,id:'p'+i,kind:titles[job],walk,rot:0,seed:hash(i,s.config.seed),list:['talk','learn',...([['trade','work'],['farm','irrigate'],['teach','petition'],['organize','petition'],['craft','work'],['rest','relief'],['explore'],['sail','trade'],['teach','plant']][job])]})
+ // The slot stays stable in the economic log. The actual person can
+ // grow up or be succeeded by a younger member of the same household.
+ const tasks=[['trade','work'],['farm','irrigate'],['teach','petition'],['organize','petition'],
+  ['craft','work'],['rest','relief'],['explore'],['sail','trade'],['teach','plant']];
+ function assignResident(f,profile){
+  Object.assign(f,profile);
+  f.tall=f.traits.tall;
+  f.kind=titles[f.job];
+  f.relationId=f.generation?f.id+'g'+f.generation:f.id;
+  f.list=['talk','learn',...tasks[f.job]];
+  f.modelId=f.generation||f.job!==f.baseJob?f.id+'g'+f.generation+'j'+f.job:f.id
  }
- npc(0,-1.05,11.15,4);
+ const foundingNames=new Set();
+ function npc(i,x,z,walk=0){
+  const f={x,z,homeX:x,homeZ:z,id:'p'+i,walk,rot:0};
+  f.founderName=residentFounderName(i,s.config.seed,foundingNames);
+  assignResident(f,residentProfile(i,s.config.seed,era,s.day,f.founderName));
+  folks.push(f)
+ }
+ let cohort=floor(s.day/360);
+ function advanceResidents(){
+  const year=floor(s.day/360);if(cohort===year)return;
+  cohort=year;
+  const changes=[],matured=[];
+  for(const f of folks){
+   const profile=residentProfile(f.id,s.config.seed,era,s.day,f.founderName);
+   if(profile.generation!==f.generation)changes.push(f.id);
+   else if(profile.job!==f.job)matured.push(f.id);
+   assignResident(f,profile)
+  }
+  if(changes.length||matured.length){
+   residents.populationChanged(changes,matured);
+   lost.populationChanged(changes)
+  }
+ }
+ npc(0,-1.05,11.15);
  if(!sparse){
   for(let i=1;i<25;i++){
    let j=i%2?1:-1;
-   if(i<=6)npc(i,j*2.15,(floor((i-1)/2)-1)*9, [0,0,1,2,5,0,4][i]);
-   else if(i<=14)npc(i,j*(.6+r()*.63),-18+floor((i-7)/2)*7.4,i%9,2.7+r()*.53);
-   else npc(i,j*17,(i-19)*3.2,i%9,4)
+   if(i<=6)npc(i,j*2.15,(floor((i-1)/2)-1)*9);
+   else if(i<=14)npc(i,j*(.6+r()*.63),-18+floor((i-7)/2)*7.4,2.7+r()*.53);
+   else npc(i,j*17,(i-19)*3.2,4)
   }
-  npc(26,-2,-23,3);npc(27,7,-37,2)
+  npc(26,-2,-23);npc(27,7,-37)
  }
- npc(28,34,2,7);npc(29,-5,34,1);npc(30,53,-2,8);
- const animals=[['horse',19,3.9],['dog',-2.3,5],['hen',1.9,16],['hen',2.4,16.9],['horse',-8,32]];
+ npc(28,34,2);npc(29,-5,34);npc(30,53,-2);
+ const animals=[['horse',19,3.9],['dog',2.5,5],['hen',1.9,16],['hen',2.4,16.9],['horse',-8,32]];
  const originLandmarks=getCell(0,0).landmarks;
  for(let t of originLandmarks.sites)stops.push([t.x,t.z,t.name]);
  const homeX=sparse?-9:-10.2,homeZ=sparse?7:17;
@@ -147,6 +177,7 @@ function world(R,s,events=[]){
  const around=(x,z)=>getCell(Math.round(x/256),Math.round(z/256)).landmarks;
  const upgrades=[];
  function update(){
+  advanceResidents();
   if(events.length&&s.counts.farm){
    for(let n=events.length-1;n>=0;n--){
     if(events[n][0]==='farm'){lastPlanting=events[n][2]+Sim.actions.farm.days;break}
@@ -184,28 +215,90 @@ function world(R,s,events=[]){
   if(around(x,z).sites.some(f=>hypot(f.x-x,f.z-z)<88)&&!names.includes('forest'))names.push('forest');
   return names
  }
- let makeWild=null,portWalls,lastTime=0;
+ let makeWild=null,portWalls;
  const furniture=new Map();
  function houseContents(type){
   if(!furniture.has(type))furniture.set(type,interiorWalls(type));
   return furniture.get(type)
  }
- // A character keeps its own direction and speed. Interrupting a walk
- // never accumulates distance that would be applied on the next frame.
- function walk(f,dt,x,z,hour){
-  if(!f.walk||dt<=0||hour<=5||hour>=21||hypot(f.x-x,f.z-z)<2.6)return 0;
-  f.direction??=f.seed%2?1:-1;
-  f.stride??=0;
-  const pace=.78+(f.seed%37)*.012;
-  const dz=f.direction*pace*dt,next=f.z+dz;
-  if(abs(next-f.homeZ)>f.walk||hypot(x-f.x,z-next)<.72||
-     folks.some(other=>other!==f&&hypot(other.x-f.x,other.z-next)<.67)||collides(f.x,next,0)){
-   f.direction*=-1;return 0
+ // The larger ward reuses the stable IDs of earlier journeys. Extra
+ // people are placed on walkable lanes, keeping travel points and the
+ // player's initial sight line clear for every world seed.
+ const count=sparse?4:environment==='乡村'?48:89;
+ const crowdRng=rng(hash(seed,401));
+ const occupied=(x,z,spacing)=>folks.some(f=>hypot(x-f.x,z-f.z)<spacing)||
+  stops.some(p=>hypot(x-p[0],z-p[1])<1.12)||hypot(x,z-13.5)<3.3||
+  abs(x+1.12)<1.28&&z>-17.2&&z< -10.65||hypot(x-.63,z-10.6)<1.26;
+ for(let j=0;j<count-30;j++){
+  const index=j+31,side=j%2?1:-1;
+  let x=0,z=0;
+  let found=false;
+  for(let a=0;a<90;a++){
+   const region=a<20?j%7:2+floor(crowdRng()*4);
+   if(region===0){x=(.47+crowdRng()*1.76)*side;z=crowdRng()*44-23}
+   else if(region===1){x=side*(6.3+crowdRng()*17);z=crowdRng()*3.85-1.92}
+   else if(region===2){x=side*(14.65+crowdRng()*6);z=crowdRng()*39-19.5}
+   else if(region===3){x=side*(18+crowdRng()*5);z=(crowdRng()-.5)*53}
+   else if(region===4){x=side*(.55+crowdRng()*4.6);z=(crowdRng()>.5?1:-1)*(23+crowdRng()*14)}
+   else if(region===5){x=side*(5.7+crowdRng()*17.7);z=(crowdRng()>.5?1:-1)*(3.1+crowdRng()*17.2)}
+   else{x=30.3+crowdRng()*4.3;z=side*(3.4+crowdRng()*12)}
+   if(!occupied(x,z,a<50?1.34:.88)&&!roomAt(x,z)&&!collides(x,z,0)&&!river(x,z)){
+    found=true;break
+   }
   }
-  f.z=next;f.stride=(f.stride+abs(dz)*5.93)%TAU;
-  return f.direction
+  if(found)npc(index,x,z,3)
  }
- function visible(camera,t,hour,photo=null,expression=0){
+ const residents=makeResidents({folks,s,buildings,walls,trees:getCell(0,0).filter(o=>!o.flat&&o.radius===9),
+  collides,river,roomAt,canSee,stops,sites});
+ const lost=makeLostProperty({folks,s,residents,collides,river,canSee});
+ const pursuit=makePursuit({folks,s,residents,collides,river,canSee});
+ const traffic=makeTraffic({folks,s,residents,collides,river,stops});
+ const poseBuffers=new Map();
+ let firstFrame=true;
+ function drawResident(f,t,dist,photo,expression,quality,camera){
+  const job=jobs[f.job],portrait=f===photo,traits=f.traits;
+  if(!portrait&&photo&&dist<1.1)return null;
+  const dx=f.x-camera.x,dz=f.z-camera.z;
+  const angle=camera.yaw||0;
+  const forward=dx*sin(angle)-dz*cos(angle);
+  const side=abs(dx*cos(angle)+dz*sin(angle));
+  const ratio=camera.aspect||1.78;
+  const projected=forward*ratio/(camera.focal||1.44);
+  // Keep the edge of the view warm, and use a cheap articulated shadow
+  // caster behind the player. Hysteresis prevents popping at a threshold.
+  const facing=dist<3.2||forward> -2&&side<max(0,projected)+3.1;
+  const near=portrait||facing&&dist<(quality<1?4.8:quality>1?9.3:6.7)+(f.lod===0?.9:0);
+  const medium=!near&&facing&&dist<(quality<1?11:quality>1?26:18)+(f.lod===1?1.8:0);
+  if(!photo)f.lod=near?0:medium?1:2;
+  const action=f.pose||'idle';
+  if(action!==f.currentPose){
+   f.previousPose=f.currentPose||'idle';f.currentPose=action;f.changed=t
+  }
+  let m,joints;
+  if(portrait){
+   if(R.portrait)m=R.portrait(f.modelId,job,era,f.seed,f.traits.age);
+   else if(Stream.request('portrait'))m=R.mesh('actor:portrait:'+f.modelId+'_rig',
+     g=>buildPortrait(g,job,era,f.seed,null,{rig:true,age:traits.age}))
+  }
+  if(!m){
+   const priority=portrait||firstFrame&&f.id==='p0'&&dist<4;
+   if(R.crowd)m=R.crowd.request(f.modelId,job,era,f.seed,near?0:medium?1:2,dist,priority);
+   else m=near||medium?
+    R.mesh((near?'actor:face:':'actor:body:')+f.modelId,g=>buildHuman(g,job,era,f.seed,null,{lod:near?0:1})):
+    R.mesh('actor:far:'+f.modelId,g=>buildPerson(g,job,era,f.seed,null,true));
+   if(!portrait){
+    if(!poseBuffers.has(f.id))poseBuffers.set(f.id,new Float32Array(256));
+    joints=humanPose(job,f.seed,action,t,f.stride,f.gaze||0,
+     {previous:f.previousPose,mix:clamp((t-f.changed)/.225,0,1)},poseBuffers.get(f.id));
+    if(camera.speaker===f.id)joints[1]=camera.mouth
+   }
+  }
+  return {...obj(m,f.x,f.z,f.rot,0,1,2),person:true,portrait,joints,actorId:f.id,expression:portrait?expression:null,
+   identity:(f.seed%7919)/7919,maturity:traits.maturity,complexion:traits.complexion,
+   female:traits.female,footTall:traits.tall,footBreadth:traits.breadth,
+   eyeY:(traits.chin+traits.eyeY*traits.faceLength)*traits.tall}
+ }
+ function visible(camera,t,hour,photo=null,expression=[0,0,0,0],rain=0,quality=1){
   const {x,z}=camera,required=needs(x,z);
   for(const key of required)Stream.request(key);
   const room=roomAt(x,z),lights=lamps.filter(p=>hypot(x-p[0],z-p[2])<23);
@@ -228,7 +321,7 @@ function world(R,s,events=[]){
     if(d>10.4)continue;
     out.push(obj(R.mesh('lod:room:'+type+k,g=>buildInterior(g,type,era,k+seed)),b.x,b.z,rot));
     let [dx,dy,dz]=type==='house'?[2.227,1.08,-1.77]:[-2.627,1.46,-1.818];
-    lights.push([b.x+dx*cos(rot)+dz*sin(rot),dy,b.z+dz*cos(rot)-dx*sin(rot),room?1.75:.76])
+    lights.push([b.x+dx*cos(rot)+dz*sin(rot),dy,b.z+dz*cos(rot)-dx*sin(rot),1.12,true])
    }
   }
   if(Stream.loaded('harbor')&&hypot(x-42,z)<48){
@@ -263,31 +356,77 @@ function world(R,s,events=[]){
     out[i]={...o,mesh:R.mesh('lod:foliage:'+k,g=>buildFoliage(g,era,k,seed))}
    }
   }
-  const dt=clamp(t-lastTime,0,.095);
-  if(!photo)lastTime=t;
-  for(let f of folks){
-   let d=hypot(x-f.x,z-f.z);if(d>65)continue;
-   const step=photo?0:walk(f,dt,x,z,hour),walking=step!==0;
-   d=hypot(x-f.x,z-f.z);
-   f.rot=walking?(step>0?0:PI):d<4||f===photo?Math.atan2(x-f.x,z-f.z):f.x>0?-PI/2:PI/2;
-   const frame=walking&&d<24?floor(f.stride*4/PI)%8:-1;
-   const close=(d<5.8&&!walking)||f===photo;
-   const gesture=f===photo?expression:0;
-   const high=close&&(d<1.83||f===photo);
-   const pose={blink:gesture===3?1:gesture===4?.52:0,speak:gesture===1?.48:gesture===2?1:0};
-   let m;
-   if(high){
-    if(R.portrait)m=R.portrait(f.id,jobs[f.job],era,f.seed,gesture,pose);
-    else if(Stream.request('portrait'))m=R.mesh('actor:portrait:'+f.id+'_'+gesture,g=>buildPortrait(g,jobs[f.job],era,f.seed,null,pose))
+  traffic.tick({camera,t,hour,photo,rain});
+  pursuit.tick({camera,t,hour,photo,rain});
+  if(photo?.preview)photo.rot=Math.atan2(x-photo.x,z-photo.z);
+  else residents.tick({camera,t,hour,photo,rain});
+  lost.tick({camera,t,hour,photo,rain});
+  const pouch=lost.status();
+  if(pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
+   out.push(obj(R.mesh('lod:pouch',g=>buildPouch(g)),pouch.x,pouch.z,-.24,.012,1,.59))
+  }
+  // Detached props share five canopy patterns or thirteen lamp tints.
+  // Their grips follow the actor. The canopy and the lamp hang vertically.
+  const dark=hour<5.85||hour>=18.75,canopies=[];
+  const propsReady=(dark||rain)&&Stream.loaded('props');
+  R.crowd?.begin();
+  if(photo?.preview){
+   const d=hypot(x-photo.x,z-photo.z);
+   out.push(drawResident(photo,t,d,photo,expression,quality,camera))
+  }
+  for(const f of folks){
+   if(photo?.preview&&f.id===photo.id)continue;
+   const dist=hypot(f.x-x,f.z-z);
+   if(dist>(quality<1?38:62))continue;
+   if(camera.showcase&&photo&&f!==photo&&dist<hypot(x-photo.x,z-photo.z)+.48)continue;
+   const actor=drawResident(f,t,dist,photo,expression,quality,camera);
+   if(actor)out.push(actor);
+   if(propsReady&&actor?.joints&&!photo&&dist<24&&
+     !f.pursuit&&!f.social&&!roomAt(f.x,f.z)&&
+     (f.lod!==2||dist<5)){
+    const job=jobs[f.job],kind=dark&&(f.job===3||!rain)?'lantern':'umbrella';
+    const eligible=kind==='lantern'?f.job===3||f.seed%3===0:f.seed%5!==0;
+    if(eligible&&residentPropAllowed(kind,job,f.pose)&&!residents.describe(f).alert&&
+      !(abs(f.x)<8.1&&abs(abs(f.z)-27)<3.12)){
+     const m=actor.joints,umbrella=kind==='umbrella';
+     const clear=(!umbrella||!collides(f.x-.51,f.z,1.96)&&!collides(f.x+.51,f.z,1.96)&&
+      !collides(f.x,f.z-.51,1.96)&&!collides(f.x,f.z+.51,1.96)&&
+      !canopies.some(v=>hypot(v.x-f.x,v.z-f.z)<1.63)&&dist>1.08);
+     if(clear){
+      residentPropPose(m,kind,job,t,f.stride);
+      const p=residentPropTransform(f,m,kind,job);
+      const id='lod:held:'+kind+':'+(f.seed%(umbrella?5:13))+(f.job===3?'g':'');
+      out.push({...p,mesh:R.mesh(id,g=>buildResidentProp(g,kind,job,era,f.seed)),
+       person:true,radius:umbrella?1.8:1.13});
+      if(umbrella)canopies.push(f);
+      else if(p.light&&dist<10)lights.push(p.light)
+     }
+    }
    }
-   if(!m)m=close?R.mesh('actor:face:'+f.id+'_'+gesture,g=>buildHuman(g,jobs[f.job],era,f.seed,null,pose)):
-    R.mesh('actor:'+f.job+'_'+f.id+'_'+frame,g=>buildPerson(g,jobs[f.job],era,f.seed,frame<0?null:frame*PI/4));
-   out.push({...obj(m,f.x,f.z,f.rot,0,1,2),person:true,portrait:f===photo})
+   if(actor&&f.pursuit==='runner'&&!photo){
+    out.push({...actor,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
+   }
+  }
+  R.crowd?.end();firstFrame=false;
+  for(const m of traffic.vehicles){
+   const d=hypot(x-m.x,z-m.z);
+   if(d>(quality<1?53:74))continue;
+   const {horse,cart,driver}=m;
+   const k='lod:cart:', vehicle=(name,build,at,r=2.5)=>
+    ({...obj(R.mesh(k+name,build),at.x,at.z,at.rot,at.y,1,r),person:true,fur:at===horse,timber:at!==horse&&at!==driver});
+   const step=m.stopped?-1:Math.round(16*m.phase/TAU)%16;
+   out.push(vehicle('horse'+step,g=>buildDraftHorse(g,era,step<0?null:step*TAU/16),horse),
+    vehicle('body'+m.cargo,g=>buildCart(g,era,m.cargo),cart,3),
+    vehicle('driver'+m.cargo,g=>buildDriver(g,era,hash(seed,m.cargo.length*7+m.cargo.charCodeAt(0))),driver,1.7));
+   for(let side of [-1,1]){
+    const axle={x:m.x+cos(m.rot)*.73*side,z:m.z-sin(m.rot)*.73*side,y:.48,rot:m.rot};
+    out.push({...vehicle('wheel',g=>buildCartWheel(g,era),axle,.65),angle:m.wheel})
+   }
   }
   for(let [kind,px,pz] of animals){
    if(hypot(x-px,z-pz)>54)continue;
    let a=t*.48+pz,moving=kind!=='horse',frame=moving?floor(t*8)%8:-1;
-   out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*.84:0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))
+   out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*(kind==='dog'?.31:.84):0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))
   }
   out.lights=lights.sort((a,b)=>hypot(x-a[0],z-a[2])-hypot(x-b[0],z-b[2])).slice(0,6);
   out.inside=!!room;out.speaker=photo?.id;
@@ -298,28 +437,60 @@ function world(R,s,events=[]){
    !sparse&&abs(x)<34&&abs(z)<31?'market':'woods';
   return out
  }
+ // Four-metre bins are a broad phase only. Exact edge, doorway and height
+ // comparisons below stay in metres. A bin table covers just one 256 m
+ // valley, so a stride of 128 keeps its local rows distinct, also at x<0.
+ function collisionGrid(objects,radius){
+  const bins=new Map(),empty=[];
+  for(const o of objects){
+   const w=radius??o.w+.27,d=radius??o.d+.27;
+   const x0=floor((o.x-w-1e-7)/4),x1=floor((o.x+w+1e-7)/4);
+   const z0=floor((o.z-d-1e-7)/4),z1=floor((o.z+d+1e-7)/4);
+   for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+    const id=i*128+j;
+    let bucket=bins.get(id);
+    if(!bucket){bucket=[];bins.set(id,bucket)}
+    bucket.push(o)
+   }
+  }
+  return (x,z)=>bins.get(floor(x/4)*128+floor(z/4))||empty
+ }
  function collides(x,z,y){
-  let a=x-256*Math.round(x/256),b=z-256*Math.round(z/256);
-  for(const house of roomsAt(x,z)){
+  // Spawn validation calls this before world() has returned. Keep the lazy
+  // cache local to this world's function, and never pin evicted valleys.
+  const index=collides.index??={houses:collisionGrid(buildings,6),walls:collisionGrid(walls),cells:new WeakMap()};
+  const X=Math.round(x/256),Z=Math.round(z/256),a=x-256*X,b=z-256*Z;
+  for(const house of (!X&&!Z?index.houses(x,z):roomsAt(x,z))){
    if(hypot(house.x-x,house.z-z)>6)continue;
    const [u,v]=local(house,x,z);
    if(!Stream.loaded('rooms')){
     if(abs(u)<3.88&&abs(v)<2.99)return true
    }else for(const w of houseContents(house.type))if(abs(u-w.x)<w.w+.27&&abs(v-w.z)<w.d+.27&&y<w.h)return true
   }
-  if(Stream.loaded('harbor')&&hypot(x-42,z)<47)for(const w of (portWalls??=harborWalls()))if(abs(x-w.x)<w.w+.27&&abs(z-w.z)<w.d+.27&&y<w.h)return true;
+  if(Stream.loaded('harbor')&&hypot(x-42,z)<47){
+   index.port??=collisionGrid(portWalls??=harborWalls());
+   for(const w of index.port(x,z))if(abs(x-w.x)<w.w+.27&&abs(z-w.z)<w.d+.27&&y<w.h)return true
+  }
   if(abs(x-39)<1.83&&abs(abs(z)-11)<4.24&&y<1.96){
    const dz=abs(abs(z)-11),width=1.48-max(0,dz-2.28)*.664;
    if(abs(x-39)<width+.23)return true
   }
   if(a>35.5&&a<49.5&&abs(abs(b)-3.3)<.34&&y<1.3)return true;
-  for(let wall of around(x,z).walls)if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
+  const cell=getCell(X,Z);
+  let localIndex=index.cells.get(cell);
+  if(!localIndex){
+   localIndex={walls:collisionGrid(cell.landmarks.walls),trees:collisionGrid(cell.filter(o=>!o.flat&&o.radius===9),.5)};
+   index.cells.set(cell,localIndex)
+  }
+  for(const wall of localIndex.walls(x,z))if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
+  // Planted trees change size with the calendar, so test the short live
+  // upgrade list directly rather than retaining a stale radius in a bin.
   if(upgrades.some(o=>o.radius===9&&o.z===31&&hypot(o.x-x,o.z-z)<.33*o.scale+.2))return true;
   if(abs(x)>128||abs(z)>128){
     let u=abs(a)-12,v=abs(b)-10;
     if(abs(u)<4.28&&abs(v)<3.3&&(abs(u)>3.58||v>2.63||v< -2.63&&abs(u)>.83))return true
-  }else for(let wall of walls)if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
-  for(let o of getCell(Math.round(x/256),Math.round(z/256)))if(!o.flat&&o.radius===9&&hypot(x-o.x,z-o.z)<.5)return true;
+  }else for(const wall of index.walls(x,z))if(abs(x-wall.x)<wall.w+.27&&abs(z-wall.z)<wall.d+.27&&y<wall.h)return true;
+  for(const o of localIndex.trees(x,z))if(hypot(x-o.x,z-o.z)<.5)return true;
   return false
  }
  // Ground support for jumpable objects. High obstacles stay solid even
@@ -346,7 +517,7 @@ function world(R,s,events=[]){
   if(src?.x!==dest?.x||src?.z!==dest?.z)return false;
   const dx=b.x-a.x,dz=b.z-a.z;
   const crosses=(w)=>{
-   if(w.h<1.22||abs(a.x-w.x)>w.w+4.35||abs(a.z-w.z)>w.d+4.35)return false;
+   if(w.h<1.22||abs(a.x-w.x)>w.w+abs(dx)||abs(a.z-w.z)>w.d+abs(dz))return false;
    if(!b.kind&&abs(b.x-w.x)<=w.w+.02&&abs(b.z-w.z)<=w.d+.02)return false;
    let lo=0,hi=1;
    for(const [start,step,c,r] of [[a.x,dx,w.x,w.w],[a.z,dz,w.z,w.d]]){
@@ -374,5 +545,5 @@ function world(R,s,events=[]){
   return amount
  }
  function river(x,z){if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
+ return {items,folks,residents,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
 }
