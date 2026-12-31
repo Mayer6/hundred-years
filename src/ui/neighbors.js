@@ -236,6 +236,11 @@ const socialView=(()=>{
     btn('signal:explain:'+v.guard,'当面解释 <kbd>X</kbd>','outline',!v.canExplain))
   }
   if(a.guide)body+=guideView.row(a.guide);
+  const thinking=list.filter(p=>relation(p).thought&&!relation(p).guiding).slice(0,3);
+  if(thinking.length&&(state.abilities.includes('通言')||state.skill>=12)){
+   body+='<div class="noticePlans"><b>听街坊说</b>'+thinking.map(p=>
+    '<p><strong>'+esc(p.name)+'</strong>　'+esc(relation(p).thought.detail)+'</p>').join('')+'</div>'
+  }
   body+=chaseView.menuItem();
   if(pouch.marker)body+=btn('pouch:inspect','<b>东街遗物</b><span>'+esc(pouch.notice)+'</span>','offer');
   else if(pouch.phase==='returned')body+=block('物归原主 · '+esc(pouch.ownerName)+' 已取回货囊。');
@@ -418,6 +423,7 @@ const guideView=(()=>{
   const start=!who||who!==g.id;
   who=g.id;label=g.name;
   const f=person();if(!f){reset();return}
+  if(start&&slowPace)toast('按住 W 跟上 · K 调整步速 · 点击带路提示可查看她的判断',4900);
   if(start||nav?.escort){
    const target=g.phase==='arrived'?g.destination:f;
    nav={x:target.x,z:target.z,name:target.name,escort:true}
@@ -439,13 +445,17 @@ const guideView=(()=>{
   const notice=g.reason&&g.reason!==labels[g.phase]?g.reason:'沿着青绿色标记跟上。带路人过街时会避让车马，走得太快时会停下来等你。';
   popup('lead','街坊往来  /  '+esc(region()),g.name+' · '+g.destination.name,
     block('<b>'+labels[g.phase]+'</b>'+note(esc(notice)))+
+    (g.forecast?note('“'+esc(g.forecast.detail)+'”'):'')+
+    (g.forecast?.action==='match'?note('若不停步，约 '+g.forecast.seconds.toFixed(1)+' 秒后会相距 '+
+     g.forecast.predicted.toFixed(1)+' 米。放慢后预计相距 '+g.forecast.adjusted.toFixed(1)+' 米。'):'')+
     note('带路人离你约 '+Math.round(g.distance)+' 米，离目的地直线约 '+Math.round(g.remaining)+' 米。打开舆图可以查看位置。')+
     note('可以自由离开、绕道或结束带路。读档、远行、跳过时辰或出现紧急状况时，需重新邀请。'),
-    btn('lead:end','结束带路')+btn('map','查看舆图')+btn('lead:resume','继续跟随','primary'))
+    btn('lead:end','结束带路')+btn('lead:pace',slowPace?'恢复步速':'慢走跟随')+btn('map','查看舆图')+btn('lead:resume','继续跟随','primary'))
  }
  function act(key){
   if(!state)return;
   if(key==='options'){options();return}
+  if(key==='pace'){if(modal)closePanel();command('pace');return}
   const f=person();
   if(key==='end'){
    const message=level.residents.stopGuide();

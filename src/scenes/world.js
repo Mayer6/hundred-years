@@ -317,6 +317,15 @@ function world(R,s,events=[]){
    female:traits.female,footTall:traits.tall,footBreadth:traits.breadth,
    eyeY:renderedEyeHeight(traits,style,job==='child')}
  }
+ // The street also advances between renders on slow devices. Keep physics
+ // and perception bounded without building meshes for intermediate steps.
+ function updateStreet(camera,t,hour,rain,photo=null){
+  traffic.tick({camera,t,hour,photo,rain});
+  pursuit.tick({camera,t,hour,photo,rain});
+  if(photo?.preview)photo.rot=Math.atan2(camera.x-photo.x,camera.z-photo.z);
+  else residents.tick({camera,t,hour,photo,rain});
+  lost.tick({camera,t,hour,photo,rain});
+ }
  function visible(camera,t,hour,photo=null,expression=[0,0,0,0],rain=0,quality=1){
   const {x,z}=camera,required=needs(x,z);
   for(const key of required)Stream.request(key);
@@ -375,11 +384,7 @@ function world(R,s,events=[]){
     out[i]={...o,mesh:R.mesh('lod:foliage:'+k,g=>buildFoliage(g,era,k,seed))}
    }
   }
-  traffic.tick({camera,t,hour,photo,rain});
-  pursuit.tick({camera,t,hour,photo,rain});
-  if(photo?.preview)photo.rot=Math.atan2(x-photo.x,z-photo.z);
-  else residents.tick({camera,t,hour,photo,rain});
-  lost.tick({camera,t,hour,photo,rain});
+  updateStreet(camera,t,hour,rain,photo);
   const pouch=lost.status();
   if(pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
    out.push(obj(R.mesh('lod:pouch',g=>buildPouch(g)),pouch.x,pouch.z,-.24,.012,1,.59))
@@ -575,5 +580,5 @@ function world(R,s,events=[]){
   return amount
  }
  function river(x,z){if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,residents,recollections,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
+ return {items,folks,residents,recollections,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,updateStreet,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
 }

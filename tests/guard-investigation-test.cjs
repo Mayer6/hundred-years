@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {setup}=require('./traffic-test.cjs');
 const {localRun,runPursuit}=require('./social-integration.cjs');
 const read=id=>fs.readFileSync(path.join(__dirname,'../src',id+'.js'),'utf8');
-const {makeResidents,Sim,validResidentSave}=Function(['core/math','core/simulation','core/resident-data','characters/residents']
+const {makeResidents,Sim,validResidentSave}=Function(['core/math','core/simulation','core/resident-data','characters/world-model','characters/residents']
  .map(read).join('\n')+';return {makeResidents,Sim,validResidentSave}')();
 const D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),copy=x=>JSON.parse(JSON.stringify(x));
 function escalate(env){

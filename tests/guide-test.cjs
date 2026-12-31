@@ -7,7 +7,7 @@ const read=name=>fs.readFileSync(path.join(root,name+'.js'),'utf8');
 const scripts=['core/math','core/simulation','core/resident-data','characters/traits','characters/generations',
  'characters/recollections','characters/neighborhood-conversation','scenes/town','scenes/landmarks',
  'scenes/rooms','scenes/harbor','characters/traffic','characters/lost-property','characters/pursuit','scenes/world']
- .map(read).join('\n')+'\n'+read('characters/residents');
+ .map(read).join('\n')+'\n'+read('characters/world-model')+'\n'+read('characters/residents');
 const Stream={loaded:()=>true,nearby:()=>[],request:()=>true};
 const {world,Sim,askResident}=Function('Stream',scripts+';return {world,Sim,askResident}')(Stream);
 const D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

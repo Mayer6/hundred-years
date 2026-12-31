@@ -7,7 +7,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
 const loaded = ['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
-  'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/dialogue',
+  'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');
 // Dynamic scripts have already been evaluated in this test. The GPU, cover
@@ -36,7 +36,7 @@ const el = id => {
 const document = {getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
 const window = {addEventListener:(k,h)=>handlers[k]=h};
 const storage={getItem:key=>saves.get(key)||null,setItem:(key,v)=>saves.set(key,v)};
-const app = Function('document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
+const app = Function('performance','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
   return {Sim,sampleJourneys,get demo(){return demo},nearest,portraitCamera,move,verify,rebuild,command,apply,save,read,write,packet,openPacket,fork,rank,encounter,checkChoice,
     get state(){return state}, get level(){return level},get cam(){return cam}, get hour(){return hour},
@@ -45,7 +45,7 @@ const app = Function('document','window','localStorage','requestAnimationFrame',
     enter(config,at,time=9){enterGame(Sim.create(config),[],at,'初行',time)},
     testLevel(config){return world(renderer(), Sim.create(config))}
   };`
-)(document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=82314;return v}});
+)({now:()=>1000},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=82314;return v}});
 const {Sim}=app,clone=x=>JSON.parse(JSON.stringify(x));
 const c = clone(app.custom);
 const snapshot = () => clone(app.packet());

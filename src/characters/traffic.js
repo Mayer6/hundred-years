@@ -130,8 +130,8 @@ function makeTraffic({folks,s,residents,collides,river,stops=[]}){
     remote=false;time+=dt;
     const daytime=hour>=6.12&&hour<16.8,evening=hour>=16.8&&hour<20.85;
     const dir=daytime?1:evening?-1:0;
-    // A normal day takes two real minutes. Don't launch a second delivery
-    // that cannot clear the gate before the return trip. At a paused clock
+    // During fast-forward avoid a second delivery if it cannot clear
+    // the gate before the return trip. At a paused clock
     // more wagons can join the convoy and will queue behind a blocked team.
     if(dt>0&&lastHour!==null)rate=((hour-lastHour+24)%24)/dt;
     lastHour=hour;

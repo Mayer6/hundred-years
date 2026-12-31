@@ -223,6 +223,13 @@ const NeighborhoodConversation=(()=>{
       return say('你的来历，还得由你自己弄清楚。我只知道眼前的事。');
     if(/谁拿走|偷布|盗贼|追踪|逃跑|逃走|贼人|跑哪|嫌犯|北市.*(事|追)|布匹.*(找回|追|拿|下落)|小偷/.test(q))return incident(c,'chase');
     if(/货囊|货袋|荷包|钱袋|红布袋|红袋|失物|失主|丢.*包|包袱.*谁|谁.*丢/.test(q))return incident(c,'pouch');
+    if(/为什么(要)?(停|等|让|躲|绕|放慢|走)|为啥(要)?(停|等|让|躲|绕|放慢|走)|怎么停|车马过来|马车要来|为什么避雨|打算怎么走|在想什么/.test(q)){
+      if(rel.thought?.detail)return say(rel.thought.detail);
+      if(rel.guiding)return say('我在看你是否跟得上，前头有车就靠边等一等。');
+      if(f.intent==='yield')return say('马车已经近了，先往边上让一让。');
+      if(f.intent==='shelter')return say('这阵雨还没停，我去檐下等一等。');
+      return say('眼下没有看清什么特别的动静。我还是先忙自己的事。')
+    }
     // Only positive, unambiguous requests suggest an action. The caller
     // still checks distance, eligibility and cooldowns when applying it.
     const negative=/不要|别再|别跟|不必|不用|不想|不愿|不需要|莫要|不可以|不打算|并非|不打扰/.test(q);
@@ -317,6 +324,7 @@ const NeighborhoodConversation=(()=>{
     if(!know(c.s))return ['你叫什么名字？','可以教我乡音吗？','你在忙什么？'];
     const list=[],add=t=>{if(!list.includes(t)&&list.length<3)list.push(t)};
     if(c.stats.investigation?.guard===f.id&&c.stats.investigation?.canExplain)add('请听我解释。');
+    if(c.rel.thought)add(c.rel.thought.kind==='shelter'?'为什么避雨？':'刚才怎么停下了？');
     if(c.recollections?.describe(f).some(e=>e.hops))add('你听谁说的？');
     if(c.chase.phase==='running')add('北市出了什么事？');
     if(['lost','carried'].includes(c.story.phase))add('谁在找货囊？');

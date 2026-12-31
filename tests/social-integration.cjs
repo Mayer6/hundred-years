@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'../src');
 const read=file=>fs.readFileSync(path.join(root,file+'.js'),'utf8');
 const modules=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
-  'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
+  'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
   'characters/humans','characters/attire','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
   'scenes/harbor','scenes/wilderness','scenes/world'];
 const scripts=modules.map(read).join('\n')+`
@@ -35,19 +35,33 @@ function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=
   }
   return elements.get(id)
  };
- const document={createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
+ // One monotonic clock drives both event handlers and RAF. Advancing it
+ // alone also models an input or visibility change between two frames.
+ let wall=1000;
+ const perf={now:()=>wall};
+ const advanceWall=ms=>{
+  if(!Number.isFinite(ms)||ms<0)throw Error('Invalid virtual duration');
+  wall+=ms;return wall
+ };
+ const document={hidden:false,createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
  const window={innerWidth:width,innerHeight:height,ready,matchMedia:()=>({matches:coarse}),addEventListener:(k,h)=>handlers[k]=h};
  const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
- const app=Function('location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
+ const app=Function('performance','advanceWall','location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
   return {Sim,residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
     get state(){return state},get level(){return level},get cam(){return cam},get modal(){return modal},get demo(){return demo},
     get nav(){return nav},get person(){return conversation},get goal(){return goal},get ops(){return ops},get t(){return elapsed},
-    get hour(){return hour},get busy(){return busy},
+    get hour(){return hour},get busy(){return busy},get speed(){return speed},
+    get wall(){return performance.now()},elapse:advanceWall,
+    step(ms=50){loopOnce(advanceWall(ms))},
     start(seed=618729,environment='都城',at={},h=9){enterGame(Sim.create({...custom,seed,environment,role:'artisan'}),[],at,'本地正本',h,{speed:0})},
-    frame(n=1,dt=.05){for(let i=0;i<n;i++)loopOnce(last+1000*dt)},
+    frame(n=1,dt=.05){for(let i=0;i<n;i++)loopOnce(advanceWall(1000*dt))},
     go(x,z,yaw=0){Object.assign(cam,{x,z,yaw,vx:0,vz:0,feet:0,vy:0});refreshNearby()}
-  };`)({hash,protocol:'file:'},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});
+  };`)(perf,advanceWall,{hash,protocol:'file:'},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});
+ app.visible=on=>{
+  if(document.hidden===!on)return;
+  document.hidden=!on;handlers.visibilitychange()
+ };
  const key=(code,down=true)=>handlers[down?'keydown':'keyup']({code,preventDefault:nil,repeat:false});
  const button=label=>handlers.click({target:{closest:()=>({dataset:{do:label},disabled:false})}});
  function press(code){key(code);key(code,false)}

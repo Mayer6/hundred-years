@@ -3,7 +3,7 @@
 // real templates, cells, schedules and updates. No browser or GPU needed.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const read=id=>fs.readFileSync(path.resolve(__dirname,'../src',id+'.js'),'utf8');
-const deps=['core/math','core/simulation','core/resident-data','characters/traits','characters/generations','characters/recollections','characters/residents',
+const deps=['core/math','core/simulation','core/resident-data','characters/traits','characters/generations','characters/recollections','characters/world-model','characters/residents',
   'characters/traffic','characters/lost-property','characters/pursuit','scenes/town','scenes/landmarks',
   'scenes/rooms','scenes/harbor'];
 const code=deps.map(read).join('\n'),scene=read('scenes/world');

@@ -158,6 +158,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     trades:0,greetings:0,companions:0,pairCompleted:0,pairInterrupted:0,pairLines:0,
     investigations:0,questions:0,searchesEnded:0,explanations:0,
     guidesStarted:0,guidesArrived:0,guideWaits:0,guideYields:0,guideStops:0,
+    streetPredictions:0,roadHolds:0,shelterPlans:0,guideMatches:0,
     witnesses:0,relays:0,dispatched:0,resolved:0,contacts:0,remoteTicks:0,repairs:0,dayJumps:0};
   const nav=residentNavigation({buildings,walls,trees,s,collides,river},info);
   const homeList=buildings.filter(b=>b.type==='house'&&!(abs(b.x)===29&&b.z===25));
@@ -187,6 +188,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     f.tall=f.traits?.tall??(typeof portraitTraits==='function'&&typeof jobs!=='undefined'?portraitTraits(jobs[f.job],f.seed,s.config.era).tall:1);
     f.partnerId=f.social=f.exchange=f.pursuit='';
     f.pose='idle';f.intent='work';f.activity=defaults[f.job][0];f.line='';f.mood='平静';
+    a.model=StreetModel.create();a.scanAt=0;a.roadPause=0;
     people.set(f.id,a);all[i]=a;return a
   }
   folks.forEach(add);
@@ -283,7 +285,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const memory=a.memory?residentMemories[a.memory]:relation(a).visits?'上回见过你':'初次相识';
     return {activity:m.activity,mood:m.mood,line:m.line,memory,attitude:feeling(a),
       partner:people.get(m.partnerId)?.f.name||'',social:m.social,exchange:m.exchange,
-      offer:offer(a),alert:a.alert,following:a.following,guiding:guiding(a),
+      offer:offer(a),alert:a.alert,following:a.following,guiding:guiding(a),thought:reason(a),
       destination:g?at(g.x,g.z,g.name):null}
   }
   // Gates, bedroom doorways and shop fronts are individual goals. A home can
@@ -322,16 +324,25 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(night||watch&&local>10.8&&local<15.2)return task('home','回家歇息',home(a),'rest');
     if(rain&&j!==3&&a.wetAt<=time){
       if(!a.cover){
-        let b=null,score=Infinity;
-        // Spread people between available roofs instead of packing the
-        // entire street into one shop. A shop has less usable floor area.
-        for(const h of buildings){
-          if(abs(h.x)===29&&h.z===25)continue;
-          const count=shelterUse.get(h)||0;
-          const distTo=hypot(f.x-h.x,f.z-h.z)+(h.type==='shop'?2:0)+
-            count*3.1+max(0,count-(h.type==='shop'?2:3))*13;
-          if(distTo<score){score=distTo;b=h}
+        // Familiar eaves are landmarks, not a live view of every room.
+        // Only visible pedestrians contribute to the perceived queue.
+        const candidates=[];
+        for(let i=0;i<buildings.length;i++){
+          const h=buildings[i];if(abs(h.x)===29&&h.z===25)continue;
+          const door=place(h,0,3.54,'屋檐下');
+          candidates.push({id:i,distance:dist(f,door),door,shop:h.type==='shop'})
         }
+        candidates.sort((a,b)=>a.distance-b.distance||a.id-b.id);
+        candidates.length=min(4,candidates.length);
+        for(const p of candidates){
+          p.seen=perceive(f,p.door).seen;p.queue=0;
+          if(p.seen)for(const other of all){
+            if(other!==a&&dist(other.f,p.door)<2.9&&perceive(f,other.f).seen)p.queue++
+          }
+        }
+        const forecast=StreetModel.select(a.model,StreetModel.shelter(a.model,candidates,a.pace));
+        if(forecast){info.shelterPlans++;info.streetPredictions++}
+        const b=forecast?buildings[forecast.best.id]:null;
         const enter=typeof Stream!=='undefined'&&Stream.loaded('rooms');
         const ticket=shelterUse.get(b)||0;
         if(b)shelterUse.set(b,ticket+1);
@@ -689,7 +700,9 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   const guideStateInfo=()=>{
     const g=guideState;if(!g)return null;
     return {id:g.a.f.id,name:g.a.f.name,phase:g.phase,destination:{...g.destination},
-      distance:dist(camera,g.a.f),remaining:dist(g.destination,g.a.f),reason:g.reason}
+      distance:dist(camera,g.a.f),remaining:dist(g.destination,g.a.f),
+      reason:g.reason||(g.paceSample?.mode==='match'?'放慢脚步，等你跟上':''),
+      forecast:guideReason(g)}
   };
   function clearGuideSpeech(a){
     for(let i=inbox.length-1;i>=0;i--)if(inbox[i].id===a.f.id&&inbox[i].type==='guide')inbox.splice(i,1)
@@ -729,6 +742,43 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     actor.intent='guide';actor.activity='带你去'+goal.name;
     hold(a,.52,cam);
     return speak(a,'guide','好，我领你去'+goal.name+'。跟紧些，落下了我会等你。','wave',.52,0)
+  }
+  function guideReason(g){
+    if(!g)return null;
+    const r=g.paceSample;
+    if(g.phase!=='walking'||!r?.tracked||r.predicted==null)return null;
+    return {kind:'guide',action:r.mode,pace:r.pace,observed:r.observed,confidence:r.confidence,
+      predicted:r.predicted,adjusted:r.adjusted,error:r.error,seconds:1.68,
+      detail:r.mode==='match'?'按刚才的脚程，咱们会越走越远。我放慢一些。':
+       r.mode==='stationary'?'你停下了，我再走几步就等你。':'咱们离得不远，就这样往前走。'}
+  }
+  function reason(a){
+    if(a.alert||a.report||a.pursuitTask||a.panic>time||a.evade>time)return null;
+    if(guiding(a))return guideReason(guideState);
+    const r=StreetModel.describe(a.model,time);
+    if(r?.kind==='shelter'&&!rain)return null;
+    return r
+  }
+  function sampleGuidePace(g,cam){
+    if(!g||time<g.depart||g.phase!=='walking'){
+      if(g){g.paceSample=null;g.paceAnchor=null;g.scan=0}
+      return
+    }
+    if(g.paceSample&&time-g.paceSample.t<.1999)return;
+    // A guide intentionally checks behind them, unlike a random bystander.
+    // A wall, distance or poor visibility cuts off the observation stream.
+    const f=g.a.f,seen=dist(f,cam)<(hour>6&&hour<19?12:7)*(rain?.8:1)&&clearSight(f,cam);
+    const previous=g.paceSample;
+    const guideAdvance=seen&&previous?.tracked&&g.paceAnchor?dist(f,g.paceAnchor)-previous.distance:0;
+    const update=guideForecast(previous,{t:time,visible:seen,distance:seen?dist(f,cam):null,
+      guideAdvance,nominal:1.48+.18*g.a.u,phase:g.phase});
+    if(update.predicted!=null)info.streetPredictions++;
+    if(update.mode==='match'&&previous?.mode!=='match')info.guideMatches++;
+    g.paceSample=update;
+    g.paceAnchor=seen?{x:cam.x,z:cam.z}:null;
+    if(seen&&(!g.glanced||time-g.glanced>2.34||update.mode==='match'&&previous?.mode!=='match')){
+     g.glanced=time;g.scan=angle(face(f,cam)-f.rot)>0?1:-1
+    }
   }
   function updateGuide(cam,stamp){
     const g=guideState;if(!g)return;
@@ -1114,14 +1164,15 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       const a=list[(i+offset)%list.length],f=a.f;
       const seller=f.job===0&&a.arrived&&abs(f.x)<5.8&&abs(f.z)<15.8;
       if(!seller&&a.id<=6&&hour<10.2)continue;
-      if(!seller&&!f.walking&&f.intent!=='social'&&f.intent!=='rest')continue;
+      const news=seller?0:recollections?.newsInterest?.(f)||0;
+      if(!seller&&!news&&!f.walking&&f.intent!=='social'&&f.intent!=='rest')continue;
       for(let j=0;j<list.length;j++){
         const b=list[j],g=b.f;
         if(a===b||abs(f.x-g.x)>4.65||abs(f.z-g.z)>4.65)continue;
         if(b.id<=6&&hour<10.2||g.job===0&&seller||g.job===6&&seller)continue;
         const d=dist(f,g);if(d>4.65||d<.73)continue;
         const local=dist(camera,f);
-        const score=d+min(local,18)*.12+(a.lastPartner===b.i?2.8:0)-(seller?2.7:0)+
+        const score=d+min(local,18)*.12+(a.lastPartner===b.i?2.8:0)-(seller?2.7:news)+
           (g.intent==='market'&&seller?-1:0)+((a.i*3+b.i+pairRound)%13)*.075;
         if(score>=value||!clearSight(f,g,d)||!nav.clearLine(f.x,f.z,g.x,g.z))continue;
         if(roomAt(f.x,f.z)||roomAt(g.x,g.z))continue;
@@ -1392,7 +1443,31 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const point=a.path[a.index],dx=point.x-f.x,dz=point.z-f.z,len=hypot(dx,dz);
     if(len<.025){a.path=null;stand(a);return}
     const run=p.run||p.key==='shelter'&&rain&&a.w>.52;
-    const pace=run?(p.pace||(p.key==='dodge'?3.45:2.84+a.v*.65)):p.key==='guide'?1.48+.18*a.u:a.pair?.phase==='walking'?a.pair.pace:a.pace;
+    const pace=run?(p.pace||(p.key==='dodge'?3.45:2.84+a.v*.65)):p.key==='guide'?(guideState?.paceSample?.pace??(1.48+.18*a.u)):a.pair?.phase==='walking'?a.pair.pace:a.pace;
+    // Do not apply the prediction to an emergency, an escort or someone
+    // already clearing the lane. Their existing safety constraints win.
+    if(!run&&!a.pair&&!guiding(a)&&!a.report&&!a.pursuitTask&&!a.following&&p.key!=='yield'&&
+       a.model.track&&time-a.model.track.t<=.64){
+      const m=a.model,last=m.choice;
+      if(!last||last.kind!=='road'||last.t<m.track.t||time-last.t>.28){
+        const decision=StreetModel.road(m,time,f,{x:dx/len,z:dz/len},pace,a.u);
+        if(decision){
+          StreetModel.select(m,decision);info.streetPredictions++;
+          if(decision.action!=='cross'){
+            if(a.roadPause<=time)info.roadHolds++;
+            a.roadPause=time+(decision.action==='pause'?.31:.44);
+            a.look={x:m.track.x,z:m.track.z};a.faceUntil=a.roadPause;
+          }else a.roadPause=0
+        }else a.roadPause=0
+      }
+      if(time<a.roadPause){
+        f.activity='看车等候';f.walking=false;f.pose='idle';
+        if(a.look)f.rot=face(f,a.look);
+        a.progressAt=time+1.42;
+        return
+      }
+    }
+    if(f.activity==='看车等候')f.activity=p.activity;
     const step=min(len,dt*pace),heading=atan2(dx,dz);
     let moving=false;
     for(const off of [0,.56,-.56,1.04,-1.04,1.58,-1.58]){
@@ -1517,7 +1592,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     }
     incident=null
   }
-  function tick({camera:cam,t=0,hour:local=9,photo=null,rain:wet=0}){
+  function tick({camera:cam,t=0,hour:local=9,photo=null,rain:wet=0,manualJump=false}){
     if(!validPos(cam))return;
     endContacts();
     // Portrait sessions don't advance the physical world or consume animation
@@ -1530,10 +1605,12 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     previous=t;camera=cam;hour=wrap(local);time+=dt;
     expireVisits();
     const next=s.day*24+hour;
+    if(manualJump&&guideState)endGuide('时辰已过，这趟带路就到这里。',false);
     updateGuide(cam,next);
+    sampleGuidePace(guideState,cam);
     // Calendar acceleration can cross hours every frame. Coalesce such
     // changes without building a backlog of journeys or teleporting anyone.
-    const jump=clock!==null&&abs(next-clock)>1.25&&time>=nextJump;
+    const jump=manualJump||clock!==null&&abs(next-clock)>1.25&&time>=nextJump;
     if(jump)nextJump=time+.68;
     clock=next;
     if(!nearTown(cam)){
@@ -1551,13 +1628,14 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const changed=nav.rebuild(),raining=wet===true||wet==='rain'||wet>.1,weatherChanged=rain!==raining;
     rain=raining;searchBudget=max(2,Math.ceil(all.length/28));
     if(!active||away||jump||changed||weatherChanged){
-      if(changed||weatherChanged)shelterUse.clear();
+      if(changed||weatherChanged||jump)shelterUse.clear();
       if(changed||weatherChanged||jump)for(const pair of pairs)endPair(pair);
       if(jump){info.dayJumps++;inbox.length=0}
       if(jump&&incident)calm();
       for(const a of all){
         if(changed||!a.validated){reindex(a);validate(a)}
         if(changed||jump||away)redirect(a);
+        if(jump||away){a.model=StreetModel.create();a.roadPause=a.scanAt=0;a.cover=null}
         if(changed||weatherChanged||a.wetAt===undefined){
           a.cover=null;a.wetAt=time+a.v*1.74;
           a.nextThink=0
@@ -1580,6 +1658,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
         if(!s.dead)speak(a,'farewell','我只送到这里。前面的路，你多保重。','wave',2.7,2)
       }
       if(a.speech<=time)f.line='';
+      StreetModel.observeRain(a.model,time,rain);
       if(sense||!a.task)inspect(a);
       if(time>=a.nextThink||!a.task){
         setPlan(a);
@@ -1594,7 +1673,8 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       if(!f.walking&&a.drawNear>time&&a.arrived&&incident){f.rot=face(f,incident);a.look=incident;a.faceUntil=a.drawNear}
       const look=!a.pair&&a.faceUntil>time?a.look:null;
       if(look&&!f.walking&&a.hold>time&&!(guiding(a)&&time<guideState.depart))f.rot=face(f,look);
-      const desired=look?clamp(angle(face(f,look)-f.rot),-.86,.86):0;
+      const checking=guiding(a)&&guideState.phase==='walking'&&guideState.scan&&time-guideState.glanced<.59;
+      const desired=checking?.86*guideState.scan:look?clamp(angle(face(f,look)-f.rot),-.86,.86):0;
       f.gaze+=(desired-f.gaze)*min(1,dt*7.8);
       if(a.speech<=time&&a.hold<=time&&a.arrived&&a.task&&
          ['与你交谈','交接钱粮','主动相助','指路','听完解释','向你道谢','接受赔礼','向你回礼','劝街坊散去','侧身让路'].includes(f.activity))f.activity=a.task.activity
@@ -1734,9 +1814,24 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   let vehicleBlock=null;
   function traffic(vehicles,blockedByCart){
     vehicleBlock=vehicles.length?blockedByCart:null;
-    if(!active||away||!vehicles.length)return;
+    if(!active||away)return;
+    if(!vehicles.length){
+      for(const a of all)if(a.model.track)StreetModel.observe(a.model,time,null);
+      return
+    }
     for(const a of all){
       const f=a.f;
+      if(time>=a.scanAt){
+        a.scanAt=time+.16;
+        let nearest=null,range=15;
+        for(const m of vehicles){
+          const d=dist(f,m);
+          if(d<range&&perceive(f,m).seen){range=d;nearest=m}
+        }
+        // Only the last visible axle sample is passed to the learner.
+        // The physical system below remains the final contact backstop.
+        StreetModel.observe(a.model,time,nearest&&{id:nearest.id,x:nearest.x,z:nearest.z})
+      }
       for(const m of vehicles){
         const dx=f.x-m.x,z=(f.z-m.z)*m.dir;
         if(abs(dx)>2.74||z< -2.4||z>8.4)continue;

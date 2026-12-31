@@ -211,6 +211,21 @@ const ResidentRecollections=(()=>{
       }
       return false
     }
+    // Fresh public news can motivate a conversation. A sender cannot see
+    // the listener's notebook. The actual exchange still requires both
+    // people to meet and uses the normal privacy, time and hop limits.
+    function newsInterest(f){
+      const rows=notebook.get(slot(f));
+      if(!rows||s.dead||s.day>=MAX_DAY)return 0;
+      let score=0;
+      for(const r of rows){
+        const hops=hop(r),age=s.day-heardOn(r);
+        if(hops>=2||!entries.get(r[0]).publicLine||!relevant(r,s.day)||
+           s.day-r[1]>(hops===0?15:8))continue;
+        score=Math.max(score,(hops===1?2.1:1.45)/(1+age*.35))
+      }
+      return score
+    }
     function share(f1,f2,code){
       lastExchange=null;sweep();
       const a=active(f1),b=active(f2);
@@ -287,7 +302,7 @@ const ResidentRecollections=(()=>{
       }
       return true
     }
-    return {record,share,describe,save,restore,dismiss,populationChanged,exchange:()=>lastExchange&&{...lastExchange}}
+    return {record,share,newsInterest,describe,save,restore,dismiss,populationChanged,exchange:()=>lastExchange&&{...lastExchange}}
   }
   return {make,valid}
 })();
