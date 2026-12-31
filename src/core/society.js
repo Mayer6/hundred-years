@@ -5,6 +5,7 @@
 function makeWorldSociety(s,folks,ops,readHour,options={}){
  const {min,max,floor,round}=Math;
  const c=s.config,locals=folks.length;
+ const contacts=c.contextVersion===1&&typeof ContactWorld!=='undefined'?ContactWorld.create(c.seed,options.contacts,s.day):null;
  let people=null,disposed=false,failed=false,queued=false,work=null;
  let through=-1,cursor=0,planned=0,done=0,rows=[],listener=null;
  const paced=options.paced??(typeof document!=='undefined'&&typeof document.createEvent==='function');
@@ -110,6 +111,25 @@ function makeWorldSociety(s,folks,ops,readHour,options={}){
   };
   return people?.person(id)??null
  }
+ function individual(id){
+  if(/^p/.test(id)){
+   const f=folks.find(x=>(x.relationId||x.id)===id);
+   return f?{personId:id,job:f.kind,activity:f.activity}:null
+  }
+  const m=/^n(\d+)g\d+$/.exec(id);if(!m)return null;
+  const p=person(Number(m[1]));return p?.personId===id?p:null
+ }
+ function observe(f,seconds,op){
+  if(!contacts||!f||f.archive||f.preview)return false;
+  const id=f.relationId||f.id;if(contacts.has(id))return false;
+  if(f.worldPerson){
+   const p=individual(id);return !!p&&contacts.see(p,s.day,seconds,op)
+  }
+  return contacts.see({personId:id,name:f.name,seed:f.seed,female:f.traits?.female,bornDay:f.bornDay,
+   joinedDay:f.joinedDay||0,region:0,job:f.kind},s.day,seconds,op)
+ }
+ function contactRecord(id){return contacts?.read(id,s.day,individual,summary)??null}
+ function contactStats(){return contacts?.stats(s.day,individual,summary)??{seen:0,living:0,archived:0,elapsedDays:0}}
  function watch(fn){listener=fn}
  function weather(r=0){return Chronicle.weather(c,s.day,readHour(),r)}
  function summary(r=0){return people?.region(r)??null}
@@ -117,5 +137,5 @@ function makeWorldSociety(s,folks,ops,readHour,options={}){
   if(!Number.isInteger(r)||r<0||r>999||!Number.isInteger(k)||!Number.isInteger(offset)||offset<0||offset>=1000)return [];
   return Array.from({length:min(max(k,0),1000-offset)},(_,j)=>person(1000*r+offset+j))
  }
- return {dispose,sync,watch,info,person,sample,weather,region:summary,stats:()=>people?.stats()??info()}
+ return {dispose,sync,watch,info,person,sample,weather,region:summary,contacts,observe,contactRecord,contactStats,stats:()=>people?.stats()??info()}
 }

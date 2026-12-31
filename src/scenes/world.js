@@ -336,6 +336,7 @@ function world(R,s,events=[]){
   const outer=city?.remote(x,z);
   for(const key of required)Stream.request(key);
   const room=roomAt(x,z),lights=lamps.filter(p=>hypot(x-p[0],z-p[2])<23);
+  const contactActors=[];
   let out=[...(outer?[]:upgrades),obj(mountains,x,z,0,0,1,265)],cx=Math.round(x/256),cz=Math.round(z/256);
   for(let o of items){
    const {type,k}=o.mesh,d=hypot(o.x-x,o.z-z);
@@ -403,6 +404,7 @@ function world(R,s,events=[]){
   function addResident(actor,f,d){
    if(!actor)return;
    out.push(actor);
+   if(!f.preview&&!f.archive)contactActors.push(f);
    if(actor.art!=='anime'||!actor.portrait&&(d>(quality<1?3.5:quality>1?8:5.6)||!actor.mesh.key.startsWith('actor:face:')))return;
    // The pieces sit on the actual torso. The walking and conversation
    // meshes have different necklines, including during the first worker job.
@@ -481,6 +483,7 @@ function world(R,s,events=[]){
    let a=t*.48+pz,moving=kind!=='horse',frame=moving?floor(t*8)%8:-1;
    out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*(kind==='dog'?.31:.84):0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))
   }
+  out.contactActors=contactActors;
   out.lights=lights.sort((a,b)=>hypot(x-a[0],z-a[2])-hypot(x-b[0],z-b[2])).slice(0,6);
   out.inside=!!room;out.speaker=photo?.id;
   out.sheltered=!!room||!sparse&&environment!=='乡村'&&abs(x)<8.1&&abs(abs(z)-27)<3.1||

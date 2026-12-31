@@ -325,7 +325,7 @@ function activateGame(s,events,at,name,time,prefs){
  state=s;ops=events;streets=timeline;cam=position;level=next;speed=s.day===Sim.END?0:prefs.speed??1;
  hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
  society?.dispose();worldPanel.reset();
- society=makeWorldSociety(s,next.folks,events,()=>hour);
+ society=makeWorldSociety(s,next.folks,events,()=>hour,{contacts:prefs.contacts});
  next.city?.bind(society);
  if(s.chronicle)society.sync();
  TravelerView.reset(prefs.view??0);
@@ -558,6 +558,16 @@ function drawFrame(dt){
  const sky=localWeather(state);
  let scene=level.visible(camera,elapsed,hour,subject,expression,sky==='rain'?1:0,detail);
  scene.rain=sky==='rain'?1:0;scene.fog=sky==='fog'?1:sky==='rain'?.44:0;
+ // A visible character is activated in the world ledger, independently
+ // of LOD, mesh disposal, and the NPC's own attention. Gallery previews
+ // are not in-world encounters.
+ if(society?.contacts&&!subject&&!modal&&!camera.showcase&&!state.dead){
+  for(const f of scene.contactActors||[]){
+   const id=f.relationId||f.id;
+   if(!society.contacts.has(id)&&ContactWorld.visible(camera,f,level.canSee,{night:hour<6||hour>=19,rain:sky==='rain'}))
+    society.observe(f,secondOfDay(hour),ops.length);
+  }
+ }
  if(!conversation){
   ambientFrame(scene,dt);
   const desired=level.armFold(cam);
@@ -620,6 +630,7 @@ function apply(id,arg='',silent=false,startHour=hour,subject=conversation){
  const old=state.day,wasDead=state.dead,n=state.achievements.length;
  const target=subject||(arg&&typeof arg==='string'?level.folks.find(f=>f.id===arg):null);
  if(target?.generation&&arg===target.id&&['talk','trade','learn'].includes(id))arg=target.relationId;
+ if(target&&society?.contacts&&!state.dead)society.observe(target,secondOfDay(hour),ops.length);
  const prev=ops[ops.length-1];
  const merged=skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998);
  streets.capture(ops.length,state.day,level,merged);
@@ -898,6 +909,7 @@ function rebuild(c,events){
 function packet(withHistory=true){
  const p={version:dataVersion,name:title,config:state.config,events:ops,clock:hour,camera:[cam.x,cam.z,cam.yaw,cam.pitch],goal,speed,digest:fingerprint(state)};
  p.residents=level.residents.save();
+ if(withHistory&&society?.contacts)p.contacts=society.contacts.save();
  const lost=level.lost.save();if(lost)p.lost=lost;
  const pursuit=level.pursuit.save();if(pursuit)p.pursuit=pursuit;
  const memories=level.recollections.save();if(memories&&withHistory)p.recollections=memories;
@@ -911,6 +923,7 @@ function verify(p){
  if(p.goal!==undefined&&(!Object.hasOwn(aims,p.goal)||typeof p.goal!=='string')||p.speed!==undefined&&!CLOCK_RATES.includes(p.speed))throw Error('旅程设置无效');
  if(p.check!==undefined){let {check,...fields}=p;if(check!==fingerprint(fields))throw Error('轨迹内容已变化')}
  const s=rebuild(p.config,p.events);
+ if(p.contacts!==undefined&&(typeof ContactWorld==='undefined'||!ContactWorld.valid(p.contacts,s.day,s.config.seed)))throw Error('接触人口记录无效');
  if(!validRecollections(p.recollections,s.day,s.config.environment,s.config.seed))throw Error('居民往事无效');
  if(!validStreetHistory(p.street,p.events,s.config.environment,s.config.seed))throw Error('街坊分叉记录无效');
  if(!validResidentSave(p.residents,s.day,s.config.seed)||p.residents?.people.some(row=>!validPersonId(row[0],s.config.environment)))throw Error('居民记录无效');
@@ -952,7 +965,7 @@ function openPacket(p){
   const history=p.events.map(event=>{
    const row=event.slice();row[3]=event[3].slice();return row
   });
-  enterGame(s,history,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed,residents:p.residents,lost:p.lost,pursuit:p.pursuit,street:p.street,recollections:p.recollections})
+  enterGame(s,history,{x,z,yaw,pitch},p.name,p.clock,{goal:p.goal,speed:p.speed,residents:p.residents,lost:p.lost,pursuit:p.pursuit,street:p.street,recollections:p.recollections,contacts:p.contacts})
  }
  catch(e){toast('无法读取 · '+e.message)}
 }
@@ -961,6 +974,7 @@ function fork(i){
  const sub=ops.slice(0,i),s=rebuild(state.config,sub);
  if(!save('fork'))return;
  const past=i===ops.length?{residents:level.residents.save(),lost:level.lost.save(),pursuit:level.pursuit.save(),street:streets.save(),recollections:level.recollections.save()}:streets.fork(i);
+ if(society?.contacts)past.contacts=society.contacts.prefix(s.day,secondOfDay(ops[i]?.[5]??hour),i);
  let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
  enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{...past,goal,speed:0,trial:demo});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
 }
@@ -1093,7 +1107,7 @@ function command(op){
   $('stepSettings').innerHTML=stepControls();break;
  case 'voice':voices.setEnabled(!voices.status().enabled);$('voiceSettings').innerHTML=voiceControls();break;
  case 'live':if(['traveler','modern','journey','realtime','pace','world','city','xuanwu','relief','million','avenue','mingde','westmarket','palace'].includes(id))launchTour(0,id);break;
- case 'world':case 'atlas':case 'worldEvent':case 'bio':case 'personKey':case 'person':case 'region':
+ case 'world':case 'droughtClue':case 'droughtCheck':case 'droughtChoice':case 'droughtSubmit':case 'learningKind':case 'learningChoice':case 'learningCheck':case 'learningApply':case 'contact':case 'contactPage':case 'atlas':case 'worldEvent':case 'bio':case 'personKey':case 'person':case 'region':
  case 'palace':case 'dispatch':case 'prove':case 'historyJump':case 'rethink':case 'deliver':case 'city':case 'localMap':
   return worldPanel.command(k,id,arg);
  case 'pace':

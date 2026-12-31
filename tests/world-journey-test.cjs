@@ -125,6 +125,24 @@ function water(){
  assert.equal(verify(e).digest,copy.digest);
  console.log('PASS: historical drought, active preparation, irrigation, role-specific response, contact, weather and unmodified history.')
 }
+function inquiry(){
+ const e=make({hash:'#relief'}),{app:a,button,content}=e;
+ const before=verify(e);
+ button('world:drought');
+ assert.match(content(),/一仓粮，几户人/);
+ for(const k of ['map','letter','ledger'])button('droughtClue:'+k);
+ const q=a.DroughtInquiry.create(a.state,a.Chronicle.catalog(a.state.config).find(e=>e.id===a.DroughtInquiry.eventId));
+ e.el('droughtAnswer').value='0';button('droughtCheck');assert.match(e.el('droughtFeedback').textContent,/再核对/);
+ e.el('droughtAnswer').value=String(q.answer);button('droughtCheck');button('droughtChoice:relief');
+ assert.match(content(),/确认递信/);assert.equal(verify(e).digest,before.digest);
+ button('droughtSubmit:relief');
+ const after=verify(e);assert.equal(after.events.length,before.events.length+1);assert.equal(a.state.day,before.events.at(-1)[1]+2);
+ assert.equal(a.state.chronicle.proposals.length,1);
+ button('droughtSubmit:relief');assert.equal(verify(e).digest,after.digest);
+ a.openPacket(after);button('world:drought');assert.match(content(),/已经结算/);
+ button('droughtSubmit:relief');assert.deepEqual(verify(e).events,after.events);
+ console.log('PASS: story clues and arithmetic are read-only; confirmation is one-time, replay and reopen preserve the decision.')
+}
 function million(){
  const e=make({hash:'#million'}),{app:a,content,button,press}=e;
  assert.equal(a.society.stats().total,1e6);assert.match(content(),/人号 1,000,000/);
@@ -138,5 +156,5 @@ function million(){
  console.log('PASS: last person, region boundary, fullwidth keys, Enter search and no time charged by world panels.')
 }
 let problems=0;
-for(const fn of [travel,geography,water,million])try{fn()}catch(e){problems++;console.error(fn.name,e.stack?.slice(0,680))}
+for(const fn of [travel,geography,water,inquiry,million])try{fn()}catch(e){problems++;console.error(fn.name,e.stack?.slice(0,680))}
 if(problems)process.exitCode=1;
