@@ -17,6 +17,10 @@ const streetInquiry=(()=>{
  function send(action,arg){
   const f=interlocutor;
   if(!state||!f||conversation!==f||modal!=='actions'||portraitView.active)return;
+  if(action==='lead'){
+   if(!destination)return;
+   guideView.start(f,destination);return
+  }
   if(action==='mark'){
    if(!destination)return;
    nav={...destination};closePanel();
@@ -32,7 +36,12 @@ const streetInquiry=(()=>{
   if(speech)speech.textContent=line;
   const confirm=answer.signal?btn('signal:'+answer.signal+':'+f.id,'确认'+esc(answer.label),'chip active'):
    destination?btn('inquire:mark',icon('pin')+' 标记'+esc(destination.name),'chip active'):'';
-  $('answerAction').innerHTML=confirm;
+  const publicPlace=destination&&level.stops.some(p=>p[2]===destination.name&&
+   Math.hypot(p[0]-destination.x,p[1]-destination.z)<.08);
+  const option=publicPlace?level.residents.guideOption(f,destination,cam):null;
+  const lead=option?.ok?btn('inquire:lead',esc(option.label),'chip escort'):'';
+  const why=option&&!option.ok?note(esc(option.reason)):'';
+  $('answerAction').innerHTML=confirm+lead+why;
   $('content').scrollTop=0;
   input.value='';portraitTime=0;speechDuration=clamp(.161*line.length,2.35,7.8);
   voices.stop();residentSpeech(f,line,'dialogue',3)

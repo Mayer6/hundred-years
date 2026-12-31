@@ -5,6 +5,9 @@
 // can be measured this way. No browser, packages, server or network required.
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const read=id=>fs.readFileSync(path.resolve(__dirname,'../src',id+'.js'),'utf8');
+// Keep the accounting state private to each caller. Imported probes stop
+// before setting up a game, scheduling a worker or starting the 10k route.
+function makeFixture(endurance){
 const start=performance.now(),MiB=1024**2, mb=n=>+(n/MiB).toFixed(2);
 let frame=0,section='startup',far=false,seen=0,cells,cache,peakCells=0,peakCache=0;
 let originBuilds=0,originFar=0,cellBuilds=0,farCells=new Set(),uploads=0,maxUpload=0;
@@ -82,6 +85,12 @@ for(const type of ['Buffer','Texture','Renderbuffer','Framebuffer','Program','Sh
  gl['create'+type]??=()=>create(type.toLowerCase());gl['delete'+type]=dispose
 }
 for(const name of ('vertexAttrib2f uniformMatrix4fv generateMipmap shaderSource compileShader attachShader linkProgram texParameteri framebufferTexture2D drawBuffers readBuffer enableVertexAttribArray vertexAttribDivisor vertexAttribIPointer enable disable viewport clear uniform1f uniform2f uniform3f uniform4f uniform1i uniform3fv uniform4fv activeTexture framebufferRenderbuffer blitFramebuffer blendFunc depthMask').split(' '))gl[name]=nil;
+if(!endurance)return {
+ gl,WatchMap,live,read,checkVisible,
+ nextFrame(label){frame++;section=label},
+ get cache(){return cache},get bytes(){return gpuBytes},get meshBytes(){return meshBytes},
+ get peakBytes(){return peakBytes},get peakCache(){return peakCache},get draws(){return draws}
+};
 const canvas2=new Proxy({},{get:(o,k)=>o[k]||nil}),elements=new Map();
 const document={querySelectorAll:()=>[],addEventListener:nil,
  createElement:()=>({remove:nil}),
@@ -120,7 +129,7 @@ function checkVisible(list){
  }
  seen++;
 }
-const modules=['core/math','core/simulation','core/resident-data','core/branch-state','core/stream','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/traits','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
+const modules=['core/math','core/simulation','core/resident-data','core/branch-state','core/stream','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
 const code=modules.map(read).join('\n');
 // Optional second path executes the actual worker handler in an isolated
 // function, with a four-frame message delay. Never construct a real Worker.
@@ -232,3 +241,6 @@ async function run(){
  assert.equal(idleOverhead,0,'Unused lens render targets were retained');
 }
 run().catch(e=>{console.error(section,frame,e);process.exitCode=1});
+}
+module.exports={makeGLProbe:()=>makeFixture(false)};
+if(require.main===module)makeFixture(true);

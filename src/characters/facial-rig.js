@@ -6,10 +6,22 @@
 const faceTargets=[
  {speak:.90},{blink:1},{gazeX:-.6},{gazeX:.6},{smile:.62},{smile:-.55,brow:-.70}
 ];
-function makeFaceBind(job,era,seed,age){
+function makeFaceBind(job,era,seed,age,style='natural'){
  const g=new Geometry(123);
+ // Keep Geometry's colour, UV and normal rules. Stream the largest array
+ // directly into GPU-width floats instead of growing a boxed JS array.
+ let data=new Float32Array(9*262144);
+ g.data={length:0,push(x,y,z,nx,ny,nz,r,g,b){
+  const p=this.length;
+  if(p===data.length){
+   const grown=new Float32Array(data.length*2);grown.set(data);data=grown
+  }
+  data[p]=x;data[p+1]=y;data[p+2]=z;data[p+3]=nx;data[p+4]=ny;data[p+5]=nz;
+  data[p+6]=r;data[p+7]=g;data[p+8]=b;
+  this.length+=9
+ }};
  g.morphIds=[];
- buildPortrait(g,job,era,seed,null,{rig:true,age});
+ buildPortrait(g,job,era,seed,null,{rig:true,age,style});
  const N=g.data.length/9;
  if(g.morphIds.length!==N||g.types.length!==N||g.uvs.length!==N*2)throw Error('Incomplete facial rig');
  let highest=0;
@@ -19,23 +31,23 @@ function makeFaceBind(job,era,seed,age){
  const origin=new Float32Array(rows*256*6);
  for(let i=0;i<N;i++){
   const id=g.morphIds[i];if(!id)continue;
-  for(let k=0;k<6;k++)origin[id*6+k]=g.data[9*i+k]
+  for(let k=0;k<6;k++)origin[id*6+k]=data[9*i+k]
  }
  return {
-  bind:{job,era,seed,age,rows,origin,n:N},
-  mesh:{vertices:new Float32Array(g.data),materials:new Uint8Array(g.types),
-   uvs:new Float32Array(g.uvs),ids:new Uint16Array(g.morphIds),rows,toolSpan:g.toolSpan||null}
+  bind:{job,era,seed,age,style,rows,origin,n:N},
+  mesh:{vertices:data.slice(0,g.data.length),materials:new Uint8Array(g.types),
+   uvs:new Float32Array(g.uvs),ids:new Uint16Array(g.morphIds),rows,toolSpan:g.toolSpan||null,pendants:g.pendants||null}
  }
 }
 function bakeFaceLayer(bind,index){
- const {job,era,seed,age,rows,origin}=bind;
+ const {job,era,seed,age,style,rows,origin}=bind;
  const pixels=new Float32Array(rows*512*4);
  const done=new Uint8Array(rows*256);
  let n=0;
  // Collect the samples directly from the parametric surface tessellator.
  // This avoids producing six extra full coloured/UV buffer sets.
- const point=(p,normal)=>{
-  const id=g.morphIds[n++];
+ const point=(id,p,normal)=>{
+  n++;
   if(!id||done[id])return;
   if(id>=done.length||!normal)throw Error('Incompatible facial sample');
   done[id]=1;
@@ -45,19 +57,15 @@ function bakeFaceLayer(bind,index){
    pixels[v+1024+k]=Math.fround(normal[k])-origin[o+3+k]
   }
  };
- const g={morphIds:[],material:0,uvFace:null,
-  tri(){n+=3},
-  smoothTri(a,b,c,col,na,nb,nc){point(a,na);point(b,nb);point(c,nc)},
-  shadedTri(a,b,c,ca,cb,cc,na,nb,nc){point(a,na);point(b,nb);point(c,nc)}
- };
+ const g={material:0,uvFace:null,faceSample:point,eyesOnly:index>=1&&index<=3,skipped:0};
  if(!faceTargets[index])throw Error('Unknown expression');
- buildPortrait(g,job,era,seed,null,{rig:true,age,...faceTargets[index]});
- if(n!==bind.n||g.morphIds.length!==n)throw Error('Facial topology changed');
+ buildPortrait(g,job,era,seed,null,{rig:true,age,style,...faceTargets[index]});
+ if(n+g.skipped!==bind.n)throw Error('Facial topology changed');
  return pixels
 }
 // Speech, blinking, gaze and expression are independent channels. Saccades
 // consist mostly of fixation, with short transitions and a return to eye contact.
-function faceMotion(t,seed,feeling,speech,examining=false){
+function faceMotion(t,seed,feeling,speech,examining=false,social=0){
  const sat=x=>Math.max(0,Math.min(1,x));
  const ease=x=>{x=sat(x);return x*x*(3-2*x)};
  const pulse=(x,a,b,c,d)=>ease((x-a)/(b-a))*(1-ease((x-c)/(d-c)));
@@ -70,7 +78,8 @@ function faceMotion(t,seed,feeling,speech,examining=false){
  const talk=examining?0:articulation*pause*ease(t*7)*ease((speech-t)*4);
  const fix=pulse(phase,.63,.775,1.036,1.205)-.59*pulse(phase,2.29,2.43,2.82,3.01);
  const gaze=(.11*Math.sin(angle)+.33*fix)*(1-blink);
- const mood=feeling>=6?.9:feeling<=-5?-.88:feeling*.049;
+ const attitude=feeling>=6?.9:feeling<=-5?-.88:feeling*.049;
+ const mood=social<0?Math.min(social,attitude):social>0?Math.max(social,attitude):attitude;
  const affect=mood*(.91+.07*Math.sin(t*2.45))*(1-.17*talk);
  return [talk,blink,gaze,affect]
 }

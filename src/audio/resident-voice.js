@@ -105,7 +105,7 @@ function makeResidentVoice(host=globalThis){
        typeof text!=='string'||!text.trim()||text.length>220||!/[\u3400-\u9fff]/.test(text)||
        /[<>\x00-\x08\x0b-\x1f]|(?:https?|file):|@/i.test(text)||
        !['street','dialogue','reaction','chat','guard','witness','panic','bump','dodge','market','greet',
-         'pursuit','property','cart','talk','reply','help','trade','ask','follow','apologize','farewell'].includes(kind))return false;
+         'pursuit','property','cart','guide','talk','reply','help','trade','ask','follow','apologize','farewell'].includes(kind))return false;
     const t=clock(),line=text.trim().replace(/\s+/g,' '),p=kind==='dialogue'?3:clamp(Number(priority)||1,1,3);
     if(id===lastId&&line===lastLine&&t-lastAt<2600||p===1&&t<nextStreet)return false;
     // Refresh before selecting. A previously installed local voice can be

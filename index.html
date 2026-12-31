@@ -7,18 +7,18 @@
 <meta name="description" content="百年行旅，纯代码 3D 离线第一人称历史穿越沙盒。由一人入世，观百年余波。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect fill='%23aa3623' width='36' height='36' rx='5'/%3E%3Ctext x='5' y='28' font-size='26' fill='white'%3E百%3C/text%3E%3C/svg%3E">
 <title>百年行旅 · 历史穿越沙盒</title>
-<link rel="stylesheet" href="src/ui/theme.css?v=0.4.1">
+<link rel="stylesheet" href="src/ui/theme.css?v=0.5.0">
 </head>
 <body>
 <canvas id="view" class="full" hidden aria-label="第一人称行旅"></canvas>
 <section id="front" class="full">
  <canvas class="full" id="art" aria-hidden="true"></canvas>
  <div id="mast" class="flex">
-  <div id="brand"><svg viewBox="0 0 58 39"><circle cx="30" cy="16" r="12" fill="#bc4529" stroke="none"/><path d="M2 29l12-11 6 4 11-10 10 11 4-3 11 9M5 32h48M13 36h32M7 13h14M2 10h11M39 8h11"/></svg><div>时空纪行<small>HUNDRED YEARS　·　0.4.1</small></div></div>
+  <div id="brand"><svg viewBox="0 0 58 39"><circle cx="30" cy="16" r="12" fill="#bc4529" stroke="none"/><path d="M2 29l12-11 6 4 11-10 10 11 4-3 11 9M5 32h48M13 36h32M7 13h14M2 10h11M39 8h11"/></svg><div>时空纪行<small>HUNDRED YEARS　·　0.5.0</small></div></div>
   <div class="row"><button id="portraitsLink" class="txt" data-do="portraitTour"><span data-icon="people"></span>人物特写</button><button class="round sound" aria-label="声音" title="声音"></button><button class="round" data-do="guide" data-icon="help" aria-label="游玩指南" title="游玩指南"></button></div>
  </div>
  <div id="intro">
-  <div class="eyebrow">第一人称 · 开放世界沙盒</div>
+  <div class="eyebrow">第一人称 · 3D 开放世界沙盒</div>
   <h1>百年行旅<span class="seal">异世</span></h1>
   <p id="poem">一朝入世，百年之后，何人记我？</p>
   <div id="starting"></div>
@@ -37,6 +37,8 @@
  <div id="bark" aria-live="polite" hidden></div>
  <button id="pursuitBox" class="control" data-do="chase:open" hidden></button>
  <div id="runnerPin" aria-hidden="true" hidden></div>
+ <button id="leadBox" class="glass" data-do="lead:options" hidden></button>
+ <div id="leadPin" hidden aria-hidden="true"><span></span></div>
  <div id="aim"></div><button id="focus" class="control" data-do="interact" hidden></button>
  <div id="hudBottom">
  <button class="control" data-do="actions"><span data-icon="hand"></span>行动<kbd>F</kbd></button>
@@ -64,14 +66,23 @@
  <div id="portraitStage" hidden>
   <div id="portraitTurn" aria-hidden="true"></div>
   <div class="portraitTop"><div><strong id="portraitName"></strong><span id="portraitDegree"></span></div>
-   <div class="portraitTools"><button id="savePortrait" data-do="portrait:save" title="只保存场景画面，不包含界面">留影</button>
+   <div class="portraitTools"><button id="savePortrait" data-do="portrait:save" title="保存当前画幅的纯画面，自动避开眨眼">留影</button>
+   <button id="tallPortrait" data-do="portrait:tall" title="以 3∶4 竖幅重新取景并保存 PNG" aria-label="竖幅留影"><span aria-hidden="true">▯</span>竖幅</button>
    <button id="returnPortrait" data-do="portrait:exit">返回交谈 <kbd>Esc</kbd></button></div>
   </div>
   <div class="portraitCast" id="portraitCast" hidden>
    <button data-do="portrait:prev" aria-label="上一位街坊">‹</button>
-   <span id="portraitIndex"></span>
+   <button id="openCast" data-do="portrait:directory" aria-controls="castSheet" aria-expanded="false" aria-label="街坊名册"><span class="castCaption">名册 · </span><span id="portraitIndex"></span> <span aria-hidden="true">▾</span></button>
    <button data-do="portrait:next" aria-label="下一位街坊">›</button>
   </div>
+  <section id="castSheet" aria-label="街坊名册" hidden>
+   <div class="catalogTop"><b id="castHeading">街坊名册</b><button id="closeCast" data-do="portrait:directory" aria-label="关闭名册">×</button></div>
+   <div class="catalogSearch">
+    <input id="castSearch" type="search" aria-label="按姓名查找" maxlength="15" placeholder="输入姓名" autocomplete="off">
+    <select id="castTrade" aria-label="按职业筛选"></select>
+   </div>
+   <div id="castList" aria-label="名册中的街坊"></div>
+  </section>
   <details id="portraitYears" class="portraitYears" hidden>
    <summary id="portraitYearLabel">百年相簿</summary>
    <p id="portraitFamily"></p>
@@ -79,15 +90,21 @@
    <div id="familyTicks"><button data-do="portrait:year:0">初年</button><button data-do="portrait:year:10">十年</button><button data-do="portrait:year:30">三十年</button><button data-do="portrait:year:50">五十年</button><button data-do="portrait:year:100">百年</button></div>
    <p class="tiny">仅预览这一户的面貌与接班人，街景与旅程日期不变。</p>
   </details>
+  <div class="portraitOptions">
+  <div id="portraitStyle" class="portraitMood" role="group" aria-label="人物风格">
+   <button data-do="style:anime" data-art="anime">CG 动漫</button>
+   <button data-do="style:natural" data-art="natural">写实</button>
+  </div>
   <div id="portraitMood" class="portraitMood" role="group" aria-label="预览神态" hidden>
    <button data-do="portrait:mood:natural" data-mood="natural">自然</button>
    <button data-do="portrait:mood:warm" data-mood="warm">微笑</button>
    <button data-do="portrait:mood:uneasy" data-mood="uneasy">担忧</button>
    <button data-do="portrait:mood:talk" data-mood="talk">交谈</button>
   </div>
+  </div>
   <div class="studioControls">
    <div role="group" aria-label="取景"><button data-do="portrait:frame:face" data-frame="face">面部</button><button data-do="portrait:frame:bust" data-frame="bust">半身</button><button data-do="portrait:frame:figure" data-frame="figure">全身</button></div>
-   <div role="group" aria-label="临时光照"><button data-do="portrait:light:world" data-light="world">现场</button><button data-do="portrait:light:sun" data-light="sun">斜阳</button><button data-do="portrait:light:lantern" data-light="lantern">灯下</button></div>
+   <div role="group" aria-label="临时光照"><button data-do="portrait:light:world" data-light="world">现场</button><button data-do="portrait:light:sun" data-light="sun">斜阳</button><button data-do="portrait:light:lantern" data-light="lantern">灯下</button><button data-do="portrait:light:moon" data-light="moon" title="月下微光与流萤">月下</button></div>
    <div role="group" aria-label="左右转动"><button data-do="portrait:turn:-30" aria-label="向左转动">‹</button><button data-do="portrait:front">正面</button><button data-do="portrait:turn:30" aria-label="向右转动">›</button></div>
   </div>
  </div>
@@ -99,19 +116,19 @@
 
 <div id="loading" class="full" hidden role="status"><div class="loader"><div class="eyebrow">百年行旅</div><h2 id="sceneTitle">入世</h2><progress id="loadBar" max="100" value="1"></progress><p id="loadText"></p></div></div>
 <noscript>请在浏览器中启用 JavaScript，以运行 3D 游戏。</noscript>
-<script src="src/core/math.js?v=0.4.1"></script>
-<script src="src/core/simulation.js?v=0.4.1"></script>
-<script src="src/core/resident-data.js?v=0.4.1"></script>
-<script src="src/characters/traits.js?v=0.4.1"></script>
-<script src="src/characters/generations.js?v=0.4.1"></script>
-<script src="src/characters/recollections.js?v=0.4.1"></script>
-<script src="src/core/branch-state.js?v=0.4.1"></script>
-<script src="src/core/stream.js?v=0.4.1"></script>
-<script src="src/audio/resident-voice.js?v=0.4.1"></script>
-<script src="src/ui/cover.js?v=0.4.1"></script>
-<script src="src/ui/neighbors.js?v=0.4.1"></script>
-<script src="src/ui/inquiry.js?v=0.4.1"></script>
-<script src="src/ui/portrait-view.js?v=0.4.1"></script>
-<script src="src/game.js?v=0.4.1"></script>
+<script src="src/core/math.js?v=0.5.0"></script>
+<script src="src/core/simulation.js?v=0.5.0"></script>
+<script src="src/core/resident-data.js?v=0.5.0"></script>
+<script src="src/characters/traits.js?v=0.5.0"></script>
+<script src="src/characters/generations.js?v=0.5.0"></script>
+<script src="src/characters/recollections.js?v=0.5.0"></script>
+<script src="src/core/branch-state.js?v=0.5.0"></script>
+<script src="src/core/stream.js?v=0.5.0"></script>
+<script src="src/audio/resident-voice.js?v=0.5.0"></script>
+<script src="src/ui/cover.js?v=0.5.0"></script>
+<script src="src/ui/neighbors.js?v=0.5.0"></script>
+<script src="src/ui/inquiry.js?v=0.5.0"></script>
+<script src="src/ui/portrait-view.js?v=0.5.0"></script>
+<script src="src/game.js?v=0.5.0"></script>
 </body>
 </html>

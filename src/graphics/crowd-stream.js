@@ -24,17 +24,18 @@ function makeCrowdStream(upload,lookup,mesh){
   const old=worker;worker=null;old?.terminate()
  }
  function build(task){
-  return mesh(task.key,g=>buildHuman(g,task.job,task.era,task.seed,null,{lod:task.lod}))
+  return mesh(task.key,g=>buildHuman(g,task.job,task.era,task.seed,null,{lod:task.lod,style:task.style,age:task.age}))
  }
- function request(id,job,era,seed,lod,distance,priority=false){
+ function request(id,job,era,seed,lod,distance,priority=false,style='natural',age){
+  id=actorAppearanceId(id,style,age);
   if(!open)begin();
   if(lod!==0&&lod!==1){
    wants.delete(id);
-   return mesh(keyFor(id,2),g=>buildPerson(g,job,era,seed,null,true))
+   return mesh(keyFor(id,2),g=>buildPerson(g,job,era,seed,null,true,style,age))
   }
   const key=keyFor(id,lod),hit=lookup(key);
   if(hit){wants.delete(id);return hit}
-  const task={id,key,job,era,seed,lod,distance,priority};
+  const task={id,key,job,era,seed,lod,distance,priority,style,age};
   // Only the designated speaker or opening subject may bypass the queue.
   // A synchronous build counts against the local budget even on file://.
   if(priority&&!spent&&flight?.key!==key){
@@ -44,7 +45,7 @@ function makeCrowdStream(upload,lookup,mesh){
   if(!last||lod<last.lod||priority&&!last.priority||distance<last.distance)wants.set(id,task);
   // Reuse a cached neighbouring level while crossing a threshold. All
   // three meshes use the same bind dimensions and the same joint palette.
-  return lookup(keyFor(id,1-lod))||mesh(keyFor(id,2),g=>buildPerson(g,job,era,seed,null,true))
+  return lookup(keyFor(id,1-lod))||mesh(keyFor(id,2),g=>buildPerson(g,job,era,seed,null,true,style,age))
  }
  function next(){
   let best=null;

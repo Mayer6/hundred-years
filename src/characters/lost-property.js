@@ -28,10 +28,10 @@ function makeLostProperty({folks,s,residents,collides,river,canSee}){
   }
   function canReturn(cam,f=merchant){
     const id=typeof f==='string'?f:f?.id;
-    return !!(phase==='carried'&&open()&&id==='p5'&&visible(cam,merchant,3.75))
+    return !!(phase==='carried'&&open()&&id==='p5'&&!merchant.pursuit&&visible(cam,merchant,3.75))
   }
   function start(){
-    if(!open()||phase!=='inactive')return '';
+    if(!open()||phase!=='inactive'||merchant.pursuit||residents.describe(merchant).guiding)return '';
     if(collides(spot.x,spot.z,0)||river(spot.x,spot.z))return '';
     phase='lost';day=s.day;nextLook=now+1;nextHint=now+16;
     react('lost',merchant,spot);
@@ -71,7 +71,9 @@ function makeLostProperty({folks,s,residents,collides,river,canSee}){
     return recall(cam,'')
   }
   function recall(cam,prefix){
-    if(!called)react('called',merchant,cam);
+    if(called&&residents.describe(merchant).guiding)return '失主正在给你带路。先结束带路，再叫他来认领。';
+    if(merchant.pursuit||residents.describe(merchant).alert)return '失主正有急事，等街上平静后再唤他。';
+    if(!called&&!react('called',merchant,cam))return '失主暂时没能过来。循着标记找找看。';
     called=true;nextLook=now+1.55;
     if(phase==='lost')react('search',merchant,{x:spot.x+.97,z:spot.z+.84});
     else react('retrieve',merchant,cam);

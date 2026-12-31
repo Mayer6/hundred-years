@@ -24,6 +24,9 @@ const dateY=y=>y<0?'前 '+(-y)+' 年':y+' 年', numSeed=()=>crypto.getRandomValu
  defaultW=Object.values(Sim.weights).map(x=>Math.round(x*100)), validW=w=>Array.isArray(w)&&w.length===9&&w.every(x=>Number.isInteger(x)&&x>=0&&x<=100)&&w.reduce((a,b)=>a+b,0)===100;
 let custom={era:'tang',year:618,lat:34.26,lon:108.94,place:'长安里坊',mode:'soul',role:'random',memory:false,system:'翻译乡音、解释语境与礼仪',environment:'都城',seed:numSeed(),weights:defaultW};
 const key='hundred-years/v1/',read=(k,f=null)=>{try{return JSON.parse(localStorage.getItem(key+k))??f}catch{return f}};
+// A local rendering preference. It never enters the simulation packet.
+let humanStyle=read('humanStyle')==='natural'?'natural':'anime';
+let localFootsteps=read('footsteps',true)!==false;
 let sound=read('sound',false),audio=null,tipTime=0,storageWarn=false;
 function write(k,v){try{localStorage.setItem(key+k,JSON.stringify(v));return true}catch{storageWarn=true;return false}}
 function toast(str,ms=3400){$('toast').textContent=str;$('toast').hidden=false;clearTimeout(tipTime);tipTime=setTimeout(()=>$('toast').hidden=true,ms)}
@@ -49,6 +52,10 @@ const voices=makeResidentVoice();
 function residentSpeech(f,line,kind='street',priority=1){
  if(!f||!line||!voices.status().enabled)return;
  voices.speak({id:f.id,text:line,traits:f.traits,seed:f.seed,kind,priority})
+}
+function stepControls(){
+ return '<div class="flex wrap"><b>街坊脚步与衣声</b>'+btn('footsteps',localFootsteps?'跟随环境音效':'已关闭',
+  'chip'+(localFootsteps?' active':''))+'</div>'+note(sound?'近处脚步的方向、音量与距离、地面和遮挡有关。':'右上角的音效开关已关闭，街坊脚步也已静音。')
 }
 function voiceControls(){
  const v=voices.status();
@@ -82,6 +89,8 @@ function ambientFrame(scene,dt){
   stepsTravelled+=dt*velocity;
   ambience.update({zone:scene.zone,hour,speed:velocity,steps:stepsTravelled,water:level.river(cam.x,cam.z),
    inside:scene.inside,wood:scene.wood,lantern,dt,
+   residentAudio:localFootsteps,folks:level.folks,guideId:guideView.person()?.id,
+   roomAt:level.roomAt,visible:level.canSee,riverAt:level.river,
    carts:level.traffic.vehicles,listener:cam,running:velocity>4.3,active:!modal&&!document.hidden,
    rain:scene.rain*(scene.sheltered?.32:1)})
  }catch(e){quiet(true);sound=false;soundIcon();toast('环境声不可用，可以继续行旅。')}
@@ -184,7 +193,8 @@ function guide(){
  popup('guide','游玩指南  /  离线沙盒','初入此世',`
  <p>你只有一生，世界却会走满一百年。你可以随处行走，靠做工换取钱粮，也可以开一块试田，看看几代人后有多少家学会新耕法。</p>
  <h3>如何行走</h3>${note('WASD 移动，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。按 T 可等到清晨、正午、黄昏或入夜。按 Esc 在菜单中切换晴雨和薄雾。')}
- <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得几件往事。街坊相遇时会互相传话。展开「过往见闻」可区分亲历、目击与听说。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。试玩中的「百年相簿」可以预览不同年份的同一户人家。')}
+ <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。白天问织工「织坊怎么走」，点击「请她带路」，跟着青绿色标记走。跟不上时她会等一会儿。读档后需要重新邀请。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得几件往事。街坊相遇时会互相传话。展开「过往见闻」可区分亲历、目击与听说。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。试玩中的「百年相簿」可以预览不同年份的同一户人家。')}
+ <h3>人物与留影</h3>${note('交谈时按 Z 进入特写。拖动转身，滚轮切换取景。人物风格可以在 CG 动漫和写实之间切换，街景也会同步。斜阳、灯下和月下只调整镜头里的光线。「留影」保存纯画面，「竖幅」按 3∶4 重新取景。标题页的人物特写另有神态预览和百年相簿。点人物编号打开名册，可按姓名或职业选择街坊。')}
  <h3>两件街坊逸事</h3>${note('东街有一只红布货囊，可拾起、呼唤失主、当面交还。北市布摊附近按 Q 可介入追逐。按 R 报信，或跟着背绛红布卷的人跑，走到两米内对准他按 E 拦下。进入试玩路线可直接遇上这两件事。')}
  <h3>如何入户</h3>${note('沿着主街看向两侧，穿过敞开的木门便能进入民居和织坊。按 M 也可直达民居、渡口、驿亭或古树。前往田垄后按 E 开试田，可以等到作物拔节或成熟。场景随行程载入，下载版要保留完整的 src 目录。')}
  <h3>如何活下去</h3>${note('点「行动」或按 F，先观察身份、做工或开试田。每十天消耗 1 份口粮，安顿后每月获得口粮。原始人须开田，或学会乡音并赢得信任。用饭和休养恢复体力。')}
@@ -256,7 +266,12 @@ function activateGame(s,events,at,name,time,prefs){
  last=performance.now();cancelAnimationFrame(frameId);frameId=requestAnimationFrame(loopOnce);
  if(demo&&prefs.entry==='portrait'){
   // No ordinary timeline saves or preferences are touched by a shared demo.
-  actions(true,level.folks[0]);portraitView.command('enter');drawFrame(0)
+  actions(true,level.folks[0]);portraitView.command('enter');portraitView.compose(prefs.shot);drawFrame(0)
+ }else if(demo&&prefs.entry==='walk'){
+  const weaver=level.folks[0];
+  actions(true,weaver);
+  $('sayInput').value='织坊怎么走？';
+  streetInquiry.send('send');drawFrame(0)
  }else if(demo&&prefs.entry==='chase'){
   drawFrame(0);chaseView.options()
  }
@@ -266,9 +281,12 @@ function activateGame(s,events,at,name,time,prefs){
  }
 }
 async function openDemo(entry){
- const routes={portrait:0,street:0,pouch:7,chase:8,night:1};
+ const [route,...shot]=String(entry).split('/');
+ if(shot.length&&route!=='portrait')return;
+ entry=route;
+ const routes={portrait:0,street:0,walk:0,pouch:7,chase:8,night:1};
  if(!Object.hasOwn(routes,entry)||state||busy)return;
- const begin=()=>launchTour(routes[entry],entry);
+ const begin=()=>launchTour(routes[entry],entry,shot);
  try{
   if(!Stream.loaded('journeys'))await Stream.load('journeys');
   if(!busy&&!state&&!modal)return begin()
@@ -334,7 +352,7 @@ function refreshNearby(){
  const headings=['北','东北','东','东南','南','西南','西','西北'];
  let angle=cam.yaw,way='';
  if(nav){const dx=nav.x-cam.x,dz=nav.z-cam.z,d=hypot(dx,dz),bearing=Math.atan2(dx,-dz)-angle;
-  way='　'+(cos(bearing)>.94?'↑':sin(bearing)>0?'→':'←')+' '+Math.round(d)+'m';if(d<2.5&&!nav.chase){toast('已抵达 · '+nav.name);nav=null}}
+  way='　'+(cos(bearing)>.94?'↑':sin(bearing)>0?'→':'←')+' '+Math.round(d)+'m';if(d<2.5&&!nav.chase&&!nav.escort){toast('已抵达 · '+nav.name);nav=null}}
  $('compass').textContent='·　'+headings[(Math.round(angle*4/PI)%8+8)%8]+'　·'+way
 }
 function jump(){
@@ -388,7 +406,7 @@ function fillAvatar(scene,t){
  const compact=innerWidth/innerHeight<.90;
  const mesh=gpu.mesh('avatar:'+pose+frame+(compact?'mobile':''),g=>buildBody(g,state.config.era,state.role,state.config.seed,phase,pose,compact));
  const x=cam.x,z=cam.z,y=cam.y-1.57,rot=-cam.yaw;
- scene.push({mesh,x,z,y,rot,radius:1.9,person:true,hands:true});
+ scene.push({mesh,x,z,y,rot,radius:1.9,person:true,hands:true,art:humanStyle});
  // The head casts a shadow, but must never cover the eye camera.
  const head=gpu.mesh('avatar:head',g=>{
   for(let j=0;j<6;j++)for(let k=0;k<10;k++){
@@ -402,7 +420,7 @@ function portraitCamera(person){
  const dx=person.x-cam.x,dz=person.z-cam.z,heading=Math.atan2(dx,-dz);
  const narrow=innerWidth<=780&&!(innerHeight<=550&&innerWidth>innerHeight),aspect=innerWidth/innerHeight;
  const distance=max(.14,hypot(dx,dz)),traits=person.traits;
- const targetY=(traits.chin+traits.eyeY*traits.faceLength)*traits.tall;
+ const targetY=renderedEyeHeight(traits,humanStyle,person.child);
  let reach=min(.94,distance*.92);
  const blocked=r=>level.collides(person.x-sin(heading)*r,person.z+cos(heading)*r,0);
  while(reach<distance&&blocked(reach))reach=min(reach+.12,distance);
@@ -430,9 +448,10 @@ function drawFrame(dt){
  if(!conversation&&gestureKind){
   const wave=gestureScale();camera.pitch=camera.pitch*(1.-wave)-.276*wave
  }
- camera.aspect=innerWidth/innerHeight;
+ camera.aspect=camera.vertical?.75:innerWidth/innerHeight;camera.style=humanStyle;
  const expression=subject?faceMotion(portraitTime,subject.seed,
-  subject.archive?0:level.residents.describe(subject).attitude,speechDuration,portraitView.active):null;
+  subject.archive?0:level.residents.describe(subject).attitude,speechDuration,portraitView.active,
+  subject.archive?0:residentAffect(subject.mood)):null;
  if(expression)portraitView.animate(expression,portraitTime,subject.seed);
  const speaking=voices.status().id;
  if(speaking){
@@ -456,7 +475,9 @@ function drawFrame(dt){
  const renderHour=portraitView.adjust(scene,camera,hour);
  // The explicit inspection view uses high-quality skin by default on
  // desktop. The low preset and all mobile preferences remain authoritative.
- const quality=portraitView.active&&detail===1&&innerWidth>780&&innerHeight>550?1.24:detail;
+ const autoDetail=portraitView.active&&detail===1&&innerWidth>780&&innerHeight>550&&
+  !(typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches);
+ const quality=autoDetail?1.24:detail;
  gpu.render(camera,scene,elapsed+portraitTime,renderHour,state.day,quality)
 }
 function loopOnce(now){
@@ -478,7 +499,7 @@ function loopOnce(now){
  }
  refreshNearby();
  if(now-lastHud>240){hud();lastHud=now}
- drawFrame(dt);socialView.reaction();chaseView.refresh()
+ drawFrame(dt);socialView.reaction();chaseView.refresh();guideView.mark()
 }
 // Resolve immediate time changes and travel before autosaving. A modal
 // can prevent the next animation frame from ever running.
@@ -506,6 +527,8 @@ function apply(id,arg='',silent=false,startHour=hour,subject=conversation){
  if(!silent)closePanel();
  // Settle any current chase before exchanging household occupants.
  syncPursuit();level.update();
+ if(state.dead||state.day===Sim.END)guideView.reset();
+ else if(nav?.escort)guideView.reflect(level.residents.stats());
  if(floor(old/360)!==floor(state.day/360)){focus=null;refreshNearby()}
  save('auto');hud();
  if(state.day===Sim.END){speed=0;if(!demo)addRank();scores();return}
@@ -541,6 +564,7 @@ function actions(interact=false,selected=null){
  let f=selected||nearest();
  if(interact&&!selected&&level.pursuit.canIntercept(cam)){chaseView.act('intercept');return}
  if(interact&&f?.kind&&level.pursuit.status().phase==='running'){chaseView.options();return}
+ if(interact&&f?.kind&&level.residents.describe(f).guiding){guideView.options();return}
  if(interact&&f?.kind)level.residents.engage(f);
  if(interact&&f?.type==='lost'){socialView.pouchPanel();return}
  if(interact&&!f){toast('走近街坊、井或摊位，朝向它再互动。');return}
@@ -555,7 +579,7 @@ function actions(interact=false,selected=null){
   speechDuration=clamp(.16*line.length,2.1,6);
   framing(f);residentSpeech(f,line,'dialogue',3);return
  }
- let npc=f?.kind&&!urgent&&!chase&&(interact||!level.residents.stats().alert)?f.id:'',intro='';
+ let npc=f?.kind&&!urgent&&!chase&&!level.residents.describe(f)?.guiding&&(interact||!level.residents.stats().alert)?f.id:'',intro='';
  if(interact){
   if(npc){
    let rel=level.residents.relation(f),story=encounter(state,f);
@@ -629,9 +653,10 @@ function drawMap(canvas,tiny=false){
  for(const v of level.traffic.vehicles){
   rect(v.x-.65,v.z-1.04,1.3,2.08,'#78421f');dot(v.horse.x,v.horse.z,.64,'#6b3018')
  }
- const pursuit=level.pursuit.status();
+ const pursuit=level.pursuit.status(),leader=guideView.person();
  for(let f of level.folks){
   if(f.pursuit==='runner'&&!pursuit.visible)continue;
+  if(f===leader){dot(f.x,f.z,1.64,'#0c625e');dot(f.x,f.z,.94,'#d8e6a7');continue}
   const color=f.pursuit==='runner'?'#a8180b':f.intent==='follow'?'#158d77':f.job===3?'#25476c':f.intent==='flee'?'#bf1c1f':'#bb583a';
   dot(f.x,f.z,f.pursuit==='runner'?1.21:f.intent==='follow'?.92:.55,color)
  }
@@ -664,6 +689,7 @@ function go(i){
  return withScenes(level.needs(x,z),t,()=>{
   if(level!==current)return;
   if(level.collides(x,z,0)||level.traffic.blocked(x,z)){toast('落点被占用，请在舆图标记附近空地。');return}
+  if(level.residents.stats().guide)level.residents.stopGuide();
   cam={...startPos(),x,z,pitch:i===2?-.244:i>=9?-.17:i>=7?.18:-.055,yaw:i===2?-.01:i>=9?-PI/2:i===3?PI/2:i===8?PI:i===0?-.13:0};
   glance=false;inspect=zoom=0;viewButtons();nav=null;syncPursuit();socialView.reset();closePanel();save('auto');toast('抵达 · '+t)
  })
@@ -854,7 +880,7 @@ $('upload').onchange=async e=>{
  try{if(file.size>4000000)throw Error('文件超过 4 MB');let p=JSON.parse(await file.text());previewLoad(p)}catch(e){toast('导入失败 · '+e.message)}
 };
 const journeyInfo=[
- ['街坊初见','坊南 · 清晨','和织工交谈、问路，看看谁会回应你的喊声。','按 E 对话，Z 看人物特写。Q 找街坊，R 呼喊。'],
+ ['街坊初见','坊南 · 清晨','问织工「织坊怎么走」，请她亲自带路。','按 E 交谈，问织坊在哪里，邀请织工带路。Q 找街坊，R 呼喊。'],
  ['提灯夜渡','渡口 · 入夜','带一盏灯，沿木桥走过深夜的河面。','向前走上桥。L 可熄灯，Esc 可以切换细雨。'],
  ['走进织坊','织坊 · 清晨','从织机旁回到街道，看看光线怎样变化。','按 S 退出敞开的门，按 W 回到织机旁。'],
  ['开一块田','田垄 · 待垦','在荒地上选种、开渠，把新法教给邻里。','按 E 查看田头禾牌，选择「开试田」。'],
@@ -873,14 +899,14 @@ function tours(){
    btn('close',state?'继续行旅':'返回标题')+btn('compareTours','对照两条百年历史','primary'),true)
  })
 }
-function launchTour(i,entry=''){
+function launchTour(i,entry='',shot){
  if(!journeyInfo[i])return;
  const p=sampleJourneys()[i>=7?0:i];if(!p)return;
  try{
   const s=verify(p),[x,z,yaw,pitch]=p.camera;
   if(state&&!demo&&!save('auto'))return;
   const at=i===8?{x:.15,z:-6.4,yaw:.18,pitch:-.055}:i===7?{x:.63,z:10.6,yaw:.28,pitch:-.472}:{x,z,yaw,pitch};
-  return enterGame(s,p.events,at,i>=7?journeyInfo[i][0]:p.name,p.clock,{goal:i>=7?'free':p.goal,speed:0,trial:true,route:i,entry,hint:journeyInfo[i][3]})
+  return enterGame(s,p.events,at,i>=7?journeyInfo[i][0]:p.name,p.clock,{goal:i>=7?'free':p.goal,speed:0,trial:true,route:i,entry,shot,hint:journeyInfo[i][3]})
  }catch{toast('示例旅程校验未通过，请确认已更新完整目录。')}
 }
 function compareTours(){
@@ -893,11 +919,23 @@ function compareTours(){
   '<div class="row wrap">'+chip('tour:5','查看新法结算')+chip('tour:6','查看对照结算')+'</div>',
   btn('tours','返回路线')+btn('tour:3','回到开田前','primary'))
 }
+function styleControls(){
+ return '<h3>人物风格</h3><div class="row wrap">'+chip('style:anime','CG 动漫',humanStyle==='anime')+
+  chip('style:natural','写实',humanStyle==='natural')+'</div>'
+}
+function changeStyle(style){
+ if(!['anime','natural'].includes(style)||style===humanStyle)return;
+ humanStyle=style;write('humanStyle',style);
+ if(portraitView.active)portraitView.styleChanged();
+ else if(modal==='menu')$('styleSettings').innerHTML=styleControls();
+ if(state)drawFrame(0)
+}
 function menu(){
  voices.refresh();
  popup('menu','百年行旅 / 离线单机','旅途小憩',note(demo?'试玩进度不会自动保存。可在行旅存档中手动另存。':'日历与行动已暂停。'+(storageWarn?'当前本地存储不可用。':'退出到标题画面时自动保存。'))+
  '<h3>天色 · '+skies[localWeather(state)]+'</h3><div class="row wrap">'+Object.entries(skies).map(([id,label])=>chip('sky:'+id,label,skyMode===id)).join('')+'</div>'+note('天色影响光照、能见度和环境声。下雨时街坊会避雨，车马会减速。灾变与百年评分仍由世界种子和行动决定。')+
- '<div id="voiceSettings">'+voiceControls()+'</div>'+
+ '<div id="voiceSettings">'+voiceControls()+'</div><div id="stepSettings">'+stepControls()+'</div>'+
+ '<div id="styleSettings">'+styleControls()+'</div>'+
  '<h3>画面精度</h3><div class="row wrap">'+[.67,1,1.24].map((n,i)=>chip('quality:'+n,['流畅','标准','精细'][i],detail===n)).join('')+'</div>'+note('精细档启用 2K 面部贴图。V 看手，L 点灯，按住 Z 凝视，U 隐藏界面。Q 街坊，R 呼喊。')+
  '<div class="grid" style="margin-top:16px">'+btn('guide','游玩指南')+btn('book','行旅存档')+btn('rank','百年榜')+btn('tours','试玩路线')+btn('home','返回标题')+'</div>',btn('close','继续行旅','primary'))
 }
@@ -907,9 +945,13 @@ function command(op){
  if(k==='sound'){sound=!sound;if(!sound){ambience?.stop();ambience=null}write('sound',sound);soundIcon();clickSound();return}
  clickSound();
  switch(k){
+ case 'footsteps':localFootsteps=!localFootsteps;write('footsteps',localFootsteps);
+  $('stepSettings').innerHTML=stepControls();break;
  case 'voice':voices.setEnabled(!voices.status().enabled);$('voiceSettings').innerHTML=voiceControls();break;
+ case 'lead':guideView.act(id);break;
  case 'inquire':streetInquiry.send(id,arg);break;
  case 'chase':chaseView.act(id);break;
+ case 'style':changeStyle(id);break;
  case 'portrait':portraitView.command(id,arg);break;
  case 'pouch':socialView.pouchAct(id);break;
  case 'neighbors':socialView.menu();break;

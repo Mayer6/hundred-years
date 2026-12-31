@@ -7,7 +7,7 @@ const src=path.join(base,'src');
 const file=name=>fs.readFileSync(path.join(src,name),'utf8');
 const streamSource=file('graphics/crowd-stream.js');
 const workerSource=file('characters/crowd-worker.js');
-const deps=['core/math.js','graphics/geometry.js','characters/crowd.js','characters/traits.js','characters/humans.js'];
+const deps=['core/math.js','graphics/geometry.js','characters/crowd.js','characters/traits.js','characters/coiffure.js','characters/armour.js','characters/humans.js'];
 const shared=deps.map(file).join('\n'),version='?v=fixture-238';
 const factory=Function('location','Worker','assetQuery','upload','lookup','mesh','setTimeout','clearTimeout',
   shared+'\n'+streamSource+'\nreturn {queue:makeCrowdStream(upload,lookup,mesh),Geometry}');
@@ -128,4 +128,17 @@ for(const {queue,timers} of [local,atOnce,remote,broken,malformed]){
  queue.release();assert.equal(timers.size,0)
 }
 assert.equal(mail.length,0);
+// The same person's appearance must update at a birthday, even when the
+// job, seed and household have not changed and the old mesh is still hot.
+const aging=setup('file:',null);
+for(const style of ['natural','anime']){
+ const age63=[...actor('p2',0,1.4,true,'farmer',2174131259),style,63];
+ const age64=[...age63.slice(0,-1),64];
+ const old=aging.frame(age63)[0],next=aging.frame(age64)[0];
+ assert.notEqual(old.key,next.key);
+ assert.notDeepEqual(old.vertices,next.vertices);
+ assert.equal(aging.frame(age63)[0],old);
+ assert.equal(old.materials.includes(7),style==='anime')
+}
+aging.queue.release();
 console.log('PASS: actor priority, single-frame local budget, worker parity, transfers, eviction, stale jobs and fallback.');

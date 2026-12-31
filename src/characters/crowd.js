@@ -46,7 +46,7 @@ function figureTools(g, seed, scale, width = 1) {
   return {rand,pick,tri,quad,box,beam,loft,oval};
 }
 
-function buildPerson(g,job,era,seed,phase,rig=false) {
+function buildPerson(g,job,era,seed,phase,rig=false,style='natural',age) {
   // The distant mesh uses the same bind matrices as the closer figures.
   // Baking a new mesh for every gait frame changes clothes when LOD switches
   // and multiplies buffer allocations as the street gets busier.
@@ -59,8 +59,11 @@ function buildPerson(g,job,era,seed,phase,rig=false) {
   const tall=child ? .748+base.rand()*.039 : (.995+base.rand()*.047);
   const breadth=guard?1.07:weaver? .91:child? .96:.93+base.rand()*.12;
   const {pick,rand,tri,quad,box,beam,loft,oval}=figureTools(g,job+'-'+seed,tall,breadth);
-  const skin=pick(farmer||sailor?['#ba7c50','#c88a5b','#c29066']:['#d29a72','#dfad83','#c88d68','#ebbe97','#d5a078']);
-  const hair=monk?skin:pick(['#211f20','#302a29','#242325','#342b25']);
+  let skin=pick(farmer||sailor?['#ba7c50','#c88a5b','#c29066']:['#d29a72','#dfad83','#c88d68','#ebbe97','#d5a078']);
+  let hair=monk?skin:pick(['#211f20','#302a29','#242325','#342b25']);
+  // Keep all dye draws in the same order when the viewer changes style.
+  const identity=rig||style==='anime'?portraitTraits(job,seed,era,age,style):null;
+  if(style==='anime')({skin,hair}=identity);
   const dark='#28252a',linen='#e7d8b4', leather='#654032', gold='#d7a451';
   const byEra={
     tang:['#46716a','#993d32','#be823b','#586e49','#51637c','#b4573d'],
@@ -159,8 +162,7 @@ function buildPerson(g,job,era,seed,phase,rig=false) {
   tri(loc(-.016,.076,.123),loc(.016,.076,.123),loc(0,.076,.145),'#996649');
   box(lean,y+.044,.117,.048,.008,.008,weaver?'#b84a40':'#99584a');
   tag(2,2);
-  const identity=rig?portraitTraits(job,seed,era):null;
-  if (identity?identity.beard:!child && !monk && !weaver && !healer && (merchant||rand()>.59)){
+  if (identity?identity.beard&&(style!=='anime'||identity.age>37||guard):!child && !monk && !weaver && !healer && (merchant||rand()>.59)){
     tri(loc(-.038,.031,.115),loc(.038,.031,.115),loc(.008,-.049,.116),hair);
     for (const s of [-1,1]) tri(loc(0,.066,.125),loc(s*.046,.043,.12),loc(s*.012,.054,.125),hair);
   }

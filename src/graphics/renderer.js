@@ -24,6 +24,7 @@ function renderer(canvas){
  ${humanMotionGLSL}
 
  uniform vec3 faceCentre;uniform float closePass;
+ ${ornamentGLSL}
  ${faceMotionGLSL}
  uniform vec4 pos; uniform float size;
  uniform float motion,clock,fold,wheelAngle;
@@ -46,17 +47,23 @@ function renderer(canvas){
   }
   if(motion==3.){
    faceBlend(v,norm);
+   if(shapeRows>0)animateOrnaments(v,norm);
    // The collar blends softly into a small glance and a nod. Attachments
    // share the same pivot as the skin, so hairpins and lashes move with it.
    float h=faceCentre.y;
    float mask=smoothstep(h-.187,h-.088,v.y)*(1.-smoothstep(.127,.187,abs(v.x)));
-   float yaw=.038*(sin(clock*.88)+.47*sin(clock*1.71))*mask;
-   float nod=(.017*sin(clock*1.62)+.009*sin(clock*.81))*mask;
+   // The shape atlas may still be streaming. Do not reuse the last
+   // speaker's facial weights before this character is ready.
+   vec4 w=shapeRows>0?expression:vec4(0.);
+   float yaw=(.038*(sin(clock*.88)+.47*sin(clock*1.71))+.032*w.z)*mask;
+   float nod=(.017*sin(clock*1.62)+.009*sin(clock*.81)+.021*w.x+.023*max(-w.w,0.))*mask;
+   float roll=(.026*w.w+.008*sin(clock*1.013+.49))*mask;
    mat2 turn=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
    mat2 dip=mat2(cos(nod),sin(nod),-sin(nod),cos(nod));
    vec3 pivot=vec3(0.,h-.149,-.015);
-   v-=pivot;v.xz=turn*v.xz;v.yz=dip*v.yz;v+=pivot;
-   norm.xz=turn*norm.xz;norm.yz=dip*norm.yz;
+   mat2 lean=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
+   v-=pivot;v.xz=turn*v.xz;v.yz=dip*v.yz;v.xy=lean*v.xy;v+=pivot;
+   norm.xz=turn*norm.xz;norm.yz=dip*norm.yz;norm.xy=lean*norm.xy;
   }
   vec3 q=rotateY(tilt(v))*size+pos.xyz;
   if(motion==2.){
@@ -109,8 +116,25 @@ function renderer(canvas){
   const g=new Geometry(123);gen(g);
   return upload(key,new Float32Array(g.data),g.types?new Uint8Array(g.types):null,g.bones?new Uint8Array(g.bones):null,g.uvs?new Float32Array(g.uvs):null)
  }
- function upload(key,vertices,materials,bones,uvs,ids=null,rows=0,toolSpan=null){
+ // Reserve space before allocation. Rapid paging can generate many meshes
+ // between two periodic sweeps, particularly for locally opened files.
+ const portable=matchMedia('(pointer:coarse)').matches;
+ function reserveFace(bytes){
+  const count=portable?2:3,limit=(portable?38:58)*1048576;
+  let cost=bytes;
+  const faces=[];
+  for(const m of cache.values())if(m.delta){faces.push(m);cost+=m.bytes}
+  faces.sort((a,b)=>a.seen-b.seen);
+  while(faces.length&&(faces.length>=count||cost>limit)){
+   const previous=faces.shift();
+   cost-=previous.bytes;dispose(previous);cache.delete(previous.key)
+  }
+ }
+ function upload(key,vertices,materials,bones,uvs,ids=null,rows=0,toolSpan=null,pendants=null){
   if(cache.has(key))return cache.get(key);
+  const bytes=vertices.byteLength+(materials?.byteLength||0)+(bones?.byteLength||0)+
+   (uvs?.byteLength||0)+(ids?.byteLength||0)+(ids?512*rows*6*8:0);
+  if(ids)reserveFace(bytes);
   const vao=gl.createVertexArray(),b=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,b);
   gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
   for(let i=0;i<3;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12)}
@@ -123,9 +147,7 @@ function renderer(canvas){
   };
   const mat=attribute(materials,3,1,gl.UNSIGNED_BYTE),rig=attribute(bones,4,1,gl.UNSIGNED_BYTE),
         uv=attribute(uvs,5,2,gl.FLOAT),samples=attribute(ids,6,1,gl.UNSIGNED_SHORT);
-  const bytes=vertices.byteLength+(materials?.byteLength||0)+(bones?.byteLength||0)+
-   (uvs?.byteLength||0)+(ids?.byteLength||0);
-  const m={vao,b,mat,rig,uv,samples,key,rows,bytes,toolSpan,seen:tick,count:vertices.length/9};
+  const m={vao,b,mat,rig,uv,samples,key,rows,bytes,toolSpan,pendants,seen:tick,count:vertices.length/9};
   if(ids){
    // Half-float vertex data. NEAREST + texelFetch requires no float
    // filtering or render-to-float extension. Partially filled rows are
@@ -140,7 +162,7 @@ function renderer(canvas){
   }
   cache.set(key,m);return m
  }
- let tick=0,lastLens=-1,lastShadow=-1,lastCount=0,center=[0,0,0],direction=[0,1,1];
+ let tick=0,lastLens=-1,lastShadow=-1,lastCount=0,lastFocus=null,lastTurn=0,center=[0,0,0],direction=[0,1,1];
  const lookup=key=>{
   const m=cache.get(key);
   if(m)m.seen=tick;
@@ -152,11 +174,19 @@ function renderer(canvas){
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,m.rows*index,512,m.rows,gl.RGBA,gl.FLOAT,pixels);
   gl.activeTexture(gl.TEXTURE0);m.done[index]=1
  });
+ const ornaments=ornamentRig();
  const lampData=new Float32Array(28);
  function render(camera,objects,time,hour,day=0,quality=1){
   tick++;
-  const scale=min(devicePixelRatio,1.5,2060/innerWidth,1440/innerHeight)*quality;
-  const w=max(1,floor(innerWidth*scale)),h=max(1,floor(innerHeight*scale));
+  // For large displays, retain the aspect ratio but avoid super-sampling
+  // an already physical-pixel portrait beyond the useful lens resolution.
+  const pixels=innerWidth*innerHeight;
+  const maxPixels=camera.focusAt?3276800:3740000;
+  const scale=min(min(devicePixelRatio,1.5,2060/innerWidth,1440/innerHeight)*quality,
+   Math.sqrt(maxPixels/max(1,pixels)));
+  const photoHeight=quality<1?960:portable?1200:1600;
+  const w=camera.vertical?photoHeight*.75:max(1,floor(innerWidth*scale));
+  const h=camera.vertical?photoHeight:max(1,floor(innerHeight*scale));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
   const {x,y,z,yaw:a,pitch:p}=camera;
   const right=[cos(a),0,sin(a)],front=[sin(a)*cos(p),sin(p),-cos(a)*cos(p)],up=cross(right,front);
@@ -165,7 +195,9 @@ function renderer(canvas){
   bank.prepare(quality);
   gl.vertexAttrib2f(5,-2,-2);
   const speaker=objects.find(o=>o.portrait);
+  if(!speaker)portraits.suspend();
   const rig=speaker?.mesh.delta;
+  const sway=ornaments.step(speaker,time);
   if(rig){
    gl.activeTexture(gl.TEXTURE0+10);gl.bindTexture(gl.TEXTURE_2D,rig);
    gl.activeTexture(gl.TEXTURE0)
@@ -186,6 +218,11 @@ function renderer(canvas){
   function draw(shader,isShadow,close=false){
    gl.uniform1i(shader.faceDeltas,rig?10:3);
    gl.uniform1i(shader.shapeRows,rig?speaker.mesh.rows:0);
+   gl.uniform1i(shader.partCount,sway.count);
+   if(sway.count){
+    gl.uniform4fv(shader['locks[0]'],sway.spans);
+    gl.uniform4fv(shader['hinges[0]'],sway.pivots)
+   }
    if(rig){
     const [jaw,blink,gaze,mood]=speaker.expression,done=speaker.mesh.done;
     gl.uniform4f(shader.expression,jaw*done[0],blink*done[1],gaze*done[gaze<0?2:3],mood*done[mood>0?4:5])
@@ -202,14 +239,19 @@ function renderer(canvas){
      const forward=dx*front[0]+dz*front[2]+((o.y||0)-y)*front[1];
      if(forward< -r||abs(dx*right[0]+dz*right[2])>max(forward,0)*tangent+r*(1+tangent))continue;
      if(o.person){
+      gl.uniform1f(shader.characterArt,o.art==='anime'?1:0);
+      gl.uniform1f(shader.ornament,o.ornament||0);
       const surface=o.fur?3:o.timber?2:o.female?1:0;
       gl.uniform4f(shader.phenotype,o.identity||0,o.maturity||0,o.complexion||0,surface)
      }
      gl.uniform1f(shader.category,o.mesh.key==='peaks'?-2:o.flat?-1:o.portrait?2:o.person?1:0)
     }
     const id=o.mesh.key;
-    const motion=o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait?3:id.startsWith('lod:town:boat')?4:0;
-    if(o.joints)gl.uniformMatrix4fv(shader['joints[0]'],false,o.joints);
+    const motion=o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait||o.poseWithSpeaker?3:id.startsWith('lod:town:boat')?4:0;
+    if(o.joints){
+     gl.uniform1f(shader.streetAffect,o.affect||0);
+     gl.uniformMatrix4fv(shader['joints[0]'],false,o.joints)
+    }
     if(motion===8)gl.uniform1f(shader.wheelAngle,o.angle);
     gl.uniform1f(shader.motion,motion);
     gl.uniform4f(shader.pos,o.x,o.y||0,o.z,o.rot||0);gl.uniform1f(shader.size,o.scale||1);
@@ -223,7 +265,13 @@ function renderer(canvas){
    gl.bindVertexArray(null)
   }
   gl.enable(gl.DEPTH_TEST);
-  if(lastShadow<0||time<lastShadow||time-lastShadow>.065||hypot(center[0]-x,center[2]-z)>1.55||objects.length!==lastCount||hypot(...vec(source,direction))>.015){
+  // The album suspends street simulation. Refresh the large directional
+  // atlas for a new pose, camera/light change or occasional foliage drift.
+  // The small face map below is always drawn for every animated frame.
+  const album=camera.showcase&&speaker? speaker.mesh:null;
+  const moved=album!==lastFocus||album&&abs((speaker.rot||0)-lastTurn)>.025;
+  if(moved||lastShadow<0||time<lastShadow||time-lastShadow>(album?.49:.065)||hypot(center[0]-x,center[2]-z)>1.55||objects.length!==lastCount||hypot(...vec(source,direction))>.015){
+   lastFocus=album;lastTurn=speaker?.rot||0;
    direction=source;lastShadow=time;lastCount=objects.length;center=[Math.round(x),0,Math.round(z)];
    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,shadowSize,shadowSize);gl.clear(gl.DEPTH_BUFFER_BIT);
    gl.useProgram(depth.p);draw(depth,true);gl.bindFramebuffer(gl.FRAMEBUFFER,null)
@@ -240,6 +288,7 @@ function renderer(canvas){
   gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);prepare(main);gl.uniform3f(main.eye,x,y,z);
   bank.bind(main);
   gl.uniform1i(main.portraitShadow,closeMap?9:0);
+  gl.uniform1f(main.moonlit,camera.moonlit?1:0);
   gl.uniform1i(main.atlas,0);gl.uniform1f(main.texel,1/shadowSize);
   gl.uniform4fv(main['lamps[0]'],lampData);gl.uniform1i(main.lightCount,lights.length);
   draw(main,false);
@@ -250,7 +299,7 @@ function renderer(canvas){
    rain.draw(camera,right,front,up,w/h,focal,time,daylight,objects.rain)
   }else if(!objects.rain&&rain){rain.release();rain=null}
   if(post){
-   lens.end(camera.focusAt||0,daylight,quality,focal);lastLens=tick
+   lens.end(camera.focusAt||0,daylight,quality,focal,camera.style==='anime',camera.moonlit?time:undefined);lastLens=tick
   }else if(lastLens>=0&&(quality<1||tick-lastLens>=120)){
    // Drop the full-resolution MSAA and depth targets after a short grace
    // period. Retain shader programs so the next portrait can restart.
@@ -259,21 +308,17 @@ function renderer(canvas){
   // Only dynamic, unreferenced meshes may expire. Cell and town base meshes
   // are held by the current world and freed together on quit / reload.
   if(tick%24===0){
-   const idle=[],faces=[];let people=0;
+   const idle=[];let people=0;
    const budget=(quality<1?69:quality>1?145:112)*1048576;
    for(const [key,m] of cache){
     if(!/^(lod:|actor:|avatar:)/.test(key))continue;
-    const resident=key.startsWith('actor:')&&!m.delta;
+    const resident=(key.startsWith('actor:')||key.startsWith('lod:attire:'))&&!m.delta;
     const age=tick-m.seen;
     if(age>(resident?360:m.delta?35:90)){dispose(m);cache.delete(key);continue}
-    if(m.delta)faces.push(m);
     if(resident){
      people+=m.bytes;
      if(age>2)idle.push(m)
     }
-   }
-   if(faces.length>3)for(const m of faces.sort((a,b)=>b.seen-a.seen).slice(3)){
-    if(m.seen<tick-2){dispose(m);cache.delete(m.key)}
    }
    if(people>budget)for(const m of idle.sort((a,b)=>a.seen-b.seen)){
     dispose(m);cache.delete(m.key);people-=m.bytes;if(people<=budget)break
@@ -289,9 +334,9 @@ function renderer(canvas){
   map.clear()
  }
  function clear(){
-  releaseClose();bank.destroy();portraits.release();crowd.release();lens?.release();rain?.release();rain=null;
+  ornaments.reset();releaseClose();bank.destroy();portraits.release();crowd.release();lens?.release();rain?.release();rain=null;
   ground?.release();ground=null;
-  discard(cache);lastShadow=lastLens=-1;tick=0
+  discard(cache);lastFocus=null;lastShadow=lastLens=-1;tick=0
  }
  // Build a new world synchronously in a private mesh cache. Loading a
  // malformed record must leave both the old state and its GPU handles alive.

@@ -3,7 +3,7 @@
 // retained meshes. The regular scene test also checks the GPU buffer sizes.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const source=name=>fs.readFileSync(path.join(__dirname,'..','src','characters',name+'.js'),'utf8');
-const {portraitTraits,buildPortrait}=Function(['crowd','traits','portrait'].map(source).join('\n')+
+const {portraitTraits,buildPortrait}=Function(['crowd','traits','coiffure','armour','portrait'].map(source).join('\n')+
   '\nreturn {portraitTraits,buildPortrait}')();
 const jobs=['weaver','merchant','guard','child','scholar','healer','farmer','sailor','monk'];
 const eras=['tang','qin','han','song','ming','shang','myth','custom'];

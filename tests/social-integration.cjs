@@ -6,23 +6,24 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.resolve(__dirname,'../src');
 const read=file=>fs.readFileSync(path.join(root,file+'.js'),'utf8');
 const modules=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
-  'characters/crowd','characters/traits','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
-  'characters/humans','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
+  'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
+  'characters/humans','characters/attire','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
   'scenes/harbor','scenes/wilderness','scenes/world'];
 const scripts=modules.map(read).join('\n')+`
- const innerWidth=1600,innerHeight=900;
+ const {innerWidth,innerHeight,matchMedia}=window;
  const Stream={loaded:()=>true,request:()=>true,initial:()=>[],nearby:()=>[],ensure:async()=>{}};
  paint=()=>{};
  function renderer(){
   return {mesh(key,build){
     if(['valley','field','townGround'].includes(key))build({box(){},tri(){},quad(){},beam(){}});
+    if(window.ready&&key.startsWith('actor:portrait:'))return {key,delta:true,done:[1,1,1,1,1,1]};
     return {key}
-  },clear(){},render(){}}
+  },clear(){},render(camera,scene,time,hour,day,quality){window.view={camera,quality}}}
  }
 `+read('game');
 const nil=()=>{},clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
-function make(){
- const elements=new Map(),saved=new Map(),handlers={},style={},ctx=new Proxy({},{get:(o,k)=>o[k]||nil});
+function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=false}={}){
+ const elements=new Map(),handlers={},style={},ctx=new Proxy({},{get:(o,k)=>o[k]||nil});
  const el=id=>{
   if(!elements.has(id)){
    const flags=new Set();
@@ -34,10 +35,10 @@ function make(){
   }
   return elements.get(id)
  };
- const document={getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
- const window={addEventListener:(k,h)=>handlers[k]=h};
+ const document={createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
+ const window={innerWidth:width,innerHeight:height,ready,matchMedia:()=>({matches:coarse}),addEventListener:(k,h)=>handlers[k]=h};
  const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
- const app=Function('document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
+ const app=Function('location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
   return {Sim,residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
     get state(){return state},get level(){return level},get cam(){return cam},get modal(){return modal},get demo(){return demo},
@@ -46,14 +47,14 @@ function make(){
     start(seed=618729,environment='都城',at={},h=9){enterGame(Sim.create({...custom,seed,environment,role:'artisan'}),[],at,'本地正本',h,{speed:0})},
     frame(n=1,dt=.05){for(let i=0;i<n;i++)loopOnce(last+1000*dt)},
     go(x,z,yaw=0){Object.assign(cam,{x,z,yaw,vx:0,vz:0,feet:0,vy:0});refreshNearby()}
-  };`)(document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});
+  };`)({hash,protocol:'file:'},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});
  const key=(code,down=true)=>handlers[down?'keydown':'keyup']({code,preventDefault:nil,repeat:false});
  const button=label=>handlers.click({target:{closest:()=>({dataset:{do:label},disabled:false})}});
  function press(code){key(code);key(code,false)}
  const upload=async p=>el('upload').onchange({target:{value:'memory',files:[{text:async()=>JSON.stringify(p),size:JSON.stringify(p).length}]}});
  const snapshot=()=>clone(app.packet());
  const content=()=>el('content').innerHTML+el('pBottom').innerHTML;
- return {app,el,key,press,button,snapshot,content,upload,handlers,storage,saved}
+ return {app,el,key,press,button,snapshot,content,upload,handlers,storage,saved,view:()=>window.view}
 }
 const findings=[],cases=[];
 async function check(name,fn){

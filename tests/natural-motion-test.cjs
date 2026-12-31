@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const root=path.resolve(__dirname,'..');
 const read=id=>fs.readFileSync(path.join(root,'src',id+'.js'),'utf8');
-const {humanPose,body}=Function(['core/math','graphics/geometry','characters/crowd','characters/traits','characters/humans']
+const {humanPose,body}=Function(['core/math','graphics/geometry','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/humans']
  .map(read).join('\n').replace('pose.actions=Object.freeze(poses);','pose.body=body;pose.actions=Object.freeze(poses);')+
  '\nreturn {humanPose,body:humanPose.body}')();
 const xyz=(m,b,x,y,z)=>[0,1,2].map(n=>{

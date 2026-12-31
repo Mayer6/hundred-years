@@ -32,6 +32,9 @@ void main(){
   // pass. The render target alpha is otherwise opaque. Direct drawing to
   // the opaque game canvas does not use this private material channel.
   float mask=category>1.5&&material==1.?0.:1.;
+  // Reserve a separate band for colour contours. This is only consumed
+  // on the private resolve target. The default framebuffer is opaque.
+  if(characterArt>.5)mask=material==1.?.24:material==2.?.39:material==3.||material==7.?.72:.56;
   frag=vec4(mix(personColor,horizon(),fogStrength),mask);
   return;
  }

@@ -2,7 +2,7 @@
 // One character identity for the crowd, dialogue mesh and material layers.
 // Only the wardrobe depends on the era. Coordinates are in local metres,
 // before applying tall, breadth, and the vertical faceLength multiplier.
-function portraitTraits(job,seed,era='tang',presentAge) {
+function portraitTraits(job,seed,era='tang',presentAge,style='natural') {
   // Keep changes to facial details independent from clothing and body size.
   function stream(key) {
     let hash=2166136261;
@@ -65,7 +65,74 @@ function portraitTraits(job,seed,era='tang',presentAge) {
   const nose=(child? .0138:female? .0182:.0211)+.00282*jitter()+maturity*.00146;
   const beard=!child&&!female&&!monk&&age>=24&&person()<(merchant? .87:scholar? .71:guard? .45:.51);
   const height=(chin+.241*faceLength)*tall;
-  return {age,female,complexion,height,tall,breadth,skin,hair,wardrobe,archetype,
+  const profile={age,female,complexion,height,tall,breadth,skin,hair,wardrobe,archetype,
     maturity,wide,jawRatio,eyeX,eyeY,eyeH,eyeW,tilt,mouthW,nose,beard,chin,
     faceLength,cheek,chinWidth,browWidth};
+  if(style!=='anime')return profile;
+  // Preserve the cast's identities, body proportions and garment colours.
+  // Eye and jaw proportions are authored in local metres for both rigs.
+  const eyeGain=child?1.23:female?1.19:1.12;
+  const lidGain=child?1.45:female?1.43:1.28;
+  const warmSkin={
+   '#ba7c50':'#c78b66','#c88a5b':'#d89874','#c29066':'#d7a486',
+   '#d29a72':'#e6ad91','#dfad83':'#efbfa2','#c88d68':'#dfa282',
+   '#ebbe97':'#f1cdb6','#d5a078':'#e8b69b'
+  };
+  const darkHair={'#211f20':'#232031','#302a29':'#3d2a30','#242325':'#292839','#342b25':'#372931'};
+  const illustratedLength=faceLength*illustratedScale(female,child);
+  // One colour pair for life. The same child keeps the iris colour when
+  // growing into a new trade and when moving between levels of detail.
+  const gems=[
+   ['#53404c','#c9a5ae'],['#85503d','#dfa96a'],['#3f5263','#8bb6cb'],['#395e5c','#8bc4a8'],
+   ['#86572b','#eaae60'],['#644439','#bf8973'],['#764152','#df9094'],['#666043','#c6b373']
+  ];
+  const [iris,irisLight]=gems[Math.floor(stream('iris/'+seed)()*gems.length)];
+  const coiffure=Math.floor(stream('coiffure/'+seed)()*4);
+  return {...profile,iris,irisLight,coiffure,
+   faceLength:illustratedLength,height:(chin+.241*illustratedLength)*tall,
+   skin:warmSkin[skin]||skin,hair:monk?warmSkin[skin]:darkHair[hair]||hair,
+   jawRatio:jawRatio*(child?.958:female?.928:.961),
+   chinWidth:chinWidth*(child?.962:female?.892:.943),
+   eyeW:eyeW*eyeGain,eyeH:eyeH*lidGain,
+   tilt:tilt*(child?.83:female?1.12:1.01),
+   mouthW:mouthW*(child?.916:female?.892:.93),
+   nose:nose*(child?.755:female?.774:.847),
+   cheek:cheek*(child?1.06:.89),browWidth:browWidth*(female?.85:.94)
+  };
+}
+
+// Social state drives a visual response, never the inverse. A recent
+// fright can temporarily suppress a smile toward a well-liked friend.
+function residentAffect(mood){
+ switch(mood){
+  case '亲厚':return .91;
+  case '亲切':return .67;
+  case '愉快':return .48;
+  case '警戒':return -.57;
+  case '恼火':return -.93;
+  case '惊慌':return -.87;
+  case '受惊':return -.73;
+  case '戒备':return -.6;
+  default:return 0
+ }
+}
+// A painted forehead motif is a costume choice, never an inherited
+// characteristic. The two designs are original stylised ornaments.
+function foreheadOrnament(era,job,traits,seed){
+ if(!traits.female||traits.age<18||traits.age>52||!(era==='tang'||era==='myth'))return 0;
+ if(job!=='weaver'&&job!=='healer'&&job!=='merchant')return 0;
+ const variation=(seed>>>8)%4;
+ return variation<2?0:variation-1
+}
+// The economic modelId only changes on succession or a change of trade.
+// Also key the visible face by the wearer's age and the lens preference.
+function actorAppearanceId(id,style,age){
+ return id+(style==='anime'?':a'+(age||''):Number.isInteger(age)?':n'+age:'')
+}
+function illustratedScale(female,child){return child?1:female?.972:.988}
+// Callers supply the original resident profile. Never mutate an economic
+// record or swap its identity when changing an optical preference.
+function renderedEyeHeight(traits,style,child){
+ const factor=style==='anime'?illustratedScale(traits.female,child):1;
+ return (traits.chin+traits.eyeY*traits.faceLength*factor)*traits.tall
 }

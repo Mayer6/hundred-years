@@ -254,10 +254,12 @@ function world(R,s,events=[]){
  const lost=makeLostProperty({folks,s,residents,collides,river,canSee});
  const pursuit=makePursuit({folks,s,residents,collides,river,canSee});
  const traffic=makeTraffic({folks,s,residents,collides,river,stops});
- const poseBuffers=new Map();
+ const poseBuffers=new Map(),faceState=new Map();
  let firstFrame=true;
  function drawResident(f,t,dist,photo,expression,quality,camera){
   const job=jobs[f.job],portrait=f===photo,traits=f.traits;
+  const style=camera.style==='anime'?'anime':'natural',age=traits.age;
+  const model=actorAppearanceId(f.modelId,style,age);
   if(!portrait&&photo&&dist<1.1)return null;
   const dx=f.x-camera.x,dz=f.z-camera.z;
   const angle=camera.yaw||0;
@@ -268,36 +270,52 @@ function world(R,s,events=[]){
   // Keep the edge of the view warm, and use a cheap articulated shadow
   // caster behind the player. Hysteresis prevents popping at a threshold.
   const facing=dist<3.2||forward> -2&&side<max(0,projected)+3.1;
-  const near=portrait||facing&&dist<(quality<1?4.8:quality>1?9.3:6.7)+(f.lod===0?.9:0);
-  const medium=!near&&facing&&dist<(quality<1?11:quality>1?26:18)+(f.lod===1?1.8:0);
+  // Focused views leave the street behind the subject out of focus.
+  // Do not queue a 22k-triangle face for each blurred bystander. Keep
+  // silhouettes just outside the view for near shadow continuity.
+  const backdrop=!!photo&&!portrait&&camera.showcase;
+  if(backdrop&&(forward< -2.6||side>max(0,projected)+4.6&&dist>7))return null;
+  const near=portrait||!backdrop&&facing&&dist<(quality<1?4.8:quality>1?9.3:6.7)+(f.lod===0?.9:0);
+  const bodyRange=backdrop?(quality<1?6.3:11.6):quality<1?11:quality>1?26:18;
+  const medium=!near&&facing&&dist<bodyRange+(f.lod===1?1.8:0);
   if(!photo)f.lod=near?0:medium?1:2;
   const action=f.pose||'idle';
   if(action!==f.currentPose){
    f.previousPose=f.currentPose||'idle';f.currentPose=action;f.changed=t
   }
-  let m,joints;
+  let m,joints,affect=0;
   if(portrait){
-   if(R.portrait)m=R.portrait(f.modelId,job,era,f.seed,f.traits.age);
-   else if(Stream.request('portrait'))m=R.mesh('actor:portrait:'+f.modelId+'_rig',
-     g=>buildPortrait(g,job,era,f.seed,null,{rig:true,age:traits.age}))
+   if(R.portrait)m=R.portrait(f.modelId,job,era,f.seed,age,style);
+   else if(Stream.request('portrait'))m=R.mesh('actor:portrait:'+model+'_rig',
+     g=>buildPortrait(g,job,era,f.seed,null,{rig:true,age,style}))
   }
   if(!m){
    const priority=portrait||firstFrame&&f.id==='p0'&&dist<4;
-   if(R.crowd)m=R.crowd.request(f.modelId,job,era,f.seed,near?0:medium?1:2,dist,priority);
+   if(R.crowd)m=R.crowd.request(f.modelId,job,era,f.seed,near?0:medium?1:2,dist,priority,style,age);
    else m=near||medium?
-    R.mesh((near?'actor:face:':'actor:body:')+f.modelId,g=>buildHuman(g,job,era,f.seed,null,{lod:near?0:1})):
-    R.mesh('actor:far:'+f.modelId,g=>buildPerson(g,job,era,f.seed,null,true));
+    R.mesh((near?'actor:face:':'actor:body:')+model,g=>buildHuman(g,job,era,f.seed,null,{lod:near?0:1,style,age})):
+    R.mesh('actor:far:'+model,g=>buildPerson(g,job,era,f.seed,null,true,style,age));
    if(!portrait){
     if(!poseBuffers.has(f.id))poseBuffers.set(f.id,new Float32Array(256));
     joints=humanPose(job,f.seed,action,t,f.stride,f.gaze||0,
-     {previous:f.previousPose,mix:clamp((t-f.changed)/.225,0,1)},poseBuffers.get(f.id));
-    if(camera.speaker===f.id)joints[1]=camera.mouth
+     {previous:f.previousPose,mix:clamp((t-f.changed)/.225,0,1)},poseBuffers.get(f.id),{style,age,era});
+    if(camera.speaker===f.id)joints[1]=camera.mouth;
+    if(style==='anime'&&(near||medium)){
+     const target=residentAffect(f.mood),last=faceState.get(f.id);
+     // Preserve continuity across walking LODs, but never let an heir
+     // inherit the previous wearer's expression.
+     const keep=last&&last.seed===f.seed&&last.t<=t;
+     const current=keep?last:{seed:f.seed,t,amount:target};
+     current.amount+=(target-current.amount)*(1-Math.exp(-9*(t-current.t)));
+     current.t=t;faceState.set(f.id,current);affect=current.amount
+    }
    }
   }
-  return {...obj(m,f.x,f.z,f.rot,0,1,2),person:true,portrait,joints,actorId:f.id,expression:portrait?expression:null,
+  return {...obj(m,f.x,f.z,f.rot,0,1,2),person:true,art:style,portrait,joints,affect,actorId:f.id,expression:portrait?expression:null,
    identity:(f.seed%7919)/7919,maturity:traits.maturity,complexion:traits.complexion,
+   ornament:style==='anime'&&(near||medium)?foreheadOrnament(era,job,traits,f.seed):0,
    female:traits.female,footTall:traits.tall,footBreadth:traits.breadth,
-   eyeY:(traits.chin+traits.eyeY*traits.faceLength)*traits.tall}
+   eyeY:renderedEyeHeight(traits,style,job==='child')}
  }
  function visible(camera,t,hour,photo=null,expression=[0,0,0,0],rain=0,quality=1){
   const {x,z}=camera,required=needs(x,z);
@@ -370,18 +388,29 @@ function world(R,s,events=[]){
   // Their grips follow the actor. The canopy and the lamp hang vertically.
   const dark=hour<5.85||hour>=18.75,canopies=[];
   const propsReady=(dark||rain)&&Stream.loaded('props');
+  function addResident(actor,f,d){
+   if(!actor)return;
+   out.push(actor);
+   if(actor.art!=='anime'||!actor.portrait&&(d>(quality<1?3.5:quality>1?8:5.6)||!actor.mesh.key.startsWith('actor:face:')))return;
+   // The pieces sit on the actual torso. The walking and conversation
+   // meshes have different necklines, including during the first worker job.
+   const portrait=actor.mesh.key.startsWith('actor:portrait:'),age=f.traits.age;
+   const key='lod:attire:'+f.modelId+':'+age+(portrait?'p':'w');
+   const mesh=R.mesh(key,g=>buildAttire(g,jobs[f.job],era,f.seed,{portrait,age}));
+   out.push({...actor,mesh,portrait:false,attire:true,poseWithSpeaker:actor.portrait,expression:null})
+  }
   R.crowd?.begin();
   if(photo?.preview){
    const d=hypot(x-photo.x,z-photo.z);
-   out.push(drawResident(photo,t,d,photo,expression,quality,camera))
+   addResident(drawResident(photo,t,d,photo,expression,quality,camera),photo,d)
   }
   for(const f of folks){
    if(photo?.preview&&f.id===photo.id)continue;
    const dist=hypot(f.x-x,f.z-z);
-   if(dist>(quality<1?38:62))continue;
+   if(dist>(camera.showcase?40:quality<1?38:62))continue;
    if(camera.showcase&&photo&&f!==photo&&dist<hypot(x-photo.x,z-photo.z)+.48)continue;
    const actor=drawResident(f,t,dist,photo,expression,quality,camera);
-   if(actor)out.push(actor);
+   addResident(actor,f,dist);
    if(propsReady&&actor?.joints&&!photo&&dist<24&&
      !f.pursuit&&!f.social&&!roomAt(f.x,f.z)&&
      (f.lod!==2||dist<5)){
@@ -405,7 +434,7 @@ function world(R,s,events=[]){
     }
    }
    if(actor&&f.pursuit==='runner'&&!photo){
-    out.push({...actor,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
+    out.push({...actor,art:null,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
    }
   }
   R.crowd?.end();firstFrame=false;

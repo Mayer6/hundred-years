@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=file=>fs.readFileSync(path.join(__dirname,'..','src',file+'.js'),'utf8');
 const {Geometry,buildHuman,buildPerson,humanPose,humanMotionGLSL,humanFaceFit,portraitTraits}=Function([
- 'core/math','graphics/geometry','characters/crowd','characters/traits','characters/humans'
+ 'core/math','graphics/geometry','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/humans'
 ].map(src).join('\n')+'\nreturn {Geometry,buildHuman,buildPerson,humanPose,humanMotionGLSL,humanFaceFit,portraitTraits}')();
 const jobs=['weaver','merchant','scholar','farmer','guard','sailor','healer','monk','child'];
 const actions=['idle','walk','run','work','talk','wave','cower','guard','rest','point','help','bow','give'];

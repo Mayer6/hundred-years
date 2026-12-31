@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../src');
 const read=id=>fs.readFileSync(path.join(root,id+'.js'),'utf8');
 const source=read('graphics/foot-contact');
 const {makeFootContact,humanPose,buildDraftHorse,Geometry}=Function(['core/math','graphics/geometry',
- 'characters/crowd','characters/traits','characters/humans','scenes/carriage'].map(read).join('\n')+
+ 'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/humans','scenes/carriage'].map(read).join('\n')+
  '\n'+source+'\nreturn {makeFootContact,humanPose,buildDraftHorse,Geometry}')();
 const close=(a,b,msg,eps=2e-6)=>assert(Math.abs(a-b)<eps,msg+' ('+a+' vs '+b+')');
 const state={alive:new Set(),uniforms:new Map(),attribs:[],passes:0,updates:0,blend:false,depth:false,writable:true};

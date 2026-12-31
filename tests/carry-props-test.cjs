@@ -4,7 +4,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),fs=require(
 const src=n=>fs.readFileSync(path.join(__dirname,'..','src',n+'.js'),'utf8');
 const props=src('characters/carry-props');
 const {Geometry,buildResidentProp,residentPropTransform,residentPropPose,residentPropAllowed,humanPose}=
-  Function(['core/math','graphics/geometry','characters/crowd','characters/traits','characters/humans']
+  Function(['core/math','graphics/geometry','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/humans']
     .map(src).join('\n')+'\n'+props+'\nreturn {Geometry,buildResidentProp,residentPropTransform,residentPropPose,residentPropAllowed,humanPose}')();
 const jobs=['merchant','farmer','scholar','guard','weaver','healer','child','sailor','monk'];
 const kinds=['umbrella','lantern'];

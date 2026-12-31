@@ -45,7 +45,9 @@ vec3 ggx(vec3 n,vec3 v,vec3 lightDir,float rough,vec3 f0){
  vec3 fresnel=mix(f0,vec3(1.),fifth(1.-vh));
  return min(vec3(1.55),distribution*.5/max(.0001,g1+g2)*fresnel*nl);
 }
+${illustrativeLibrary}
 vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
+ if(characterArt>.5)return shadeIllustrated(base,N0,e,d,farShadow);
  bool skin=material==1.,hair=material==2.,eyeBall=material==3.,lip=material==4.;
  bool metal=material==5.,silk=material==6.,onChart=chart>.5;
  bool wood=material<.5&&phenotype.w==2.;
@@ -56,7 +58,7 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
  float randomKey=phenotype.x;
  vec3 n=N0;
  float rough=skin?.54:hair?.37:eyeBall?.19:lip?.4:metal?.32:silk?.49:.76;
- float ao=1.;
+ float ao=1.,fibreMask=1.,strandWidth=0.;
 
  vec3 gloss=vec3(skin?.032:eyeBall?.037:fabric?.025:.038);
  vec3 local=localPoint;
@@ -162,16 +164,31 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
   }else if(hair||fabric||metal){
    vec2 plane=local.xy+vec2(.39,.22)*local.z;
    if(abs(n.y)>.73)plane=local.xz+vec2(.16,.26)*local.y;
-   vec2 U=hair&&onChart?surfaceUV*vec2(3.,1.):plane*(hair?vec2(6.2,4.1):vec2(9.,8.7));
+   vec2 U=hair&&onChart?surfaceUV*vec2(2.8,1.):plane*(hair?vec2(6.2,4.1):vec2(9.,8.7));
+   if(hair&&onChart){
+    U.x+=.0026*(field(vec2(U.x*18.+randomKey*13.,U.y*2.45))-.5);
+   }
    vec2 coords=tileCoord(fract(U+vec2(randomKey,.55*randomKey)),hair?vec2(1.,0.):vec2(0.,0.));
-   vec2 dx=.494*dFdx(U),dy=.494*dFdy(U);
+   float prefilter=metal?1.:hair?1.21:1.31;
+   vec2 dx=.494*prefilter*dFdx(U),dy=.494*prefilter*dFdy(U);
+   if(hair&&onChart)strandWidth=abs(dFdx(U.x))+abs(dFdy(U.x));
    colorMap=textureGrad(detailTint,coords,dx,dy);
    normalMap=textureGrad(detailNormal,coords,dx,dy);
    float attenuation=1.-smoothstep(2.,9.,d);
+   if(hair&&onChart){
+    float root=smoothstep(.008,.12,surfaceUV.y);
+    float fit=1.-smoothstep(.31,.7,367.*strandWidth);
+    fibreMask=(.48+.52*root)*(.43+.57*colorMap.a);
+    attenuation*=.66+.34*fit;
+   }
    base*=1.+(colorMap.rgb-.5)*attenuation*(hair?1.29:metal?.23:1.41);
    if(!metal)n=basisNormal(n,U,normalMap.xy,(hair?.31:silk?.3:.49)*attenuation);
    ao=mix(1.,normalMap.a,attenuation*.72);
    if(!silk&&!metal)rough=normalMap.b;
+   if(hair&&onChart){
+    rough=max(.432,rough)+.091*(1.-fibreMask);
+    gloss*=.53+.21*fibreMask;
+   }
    if(silk||fabric){
     // Repeating lozenge brocade with concentric flower petals. Dye and
     // stitch contrast depend on the person rather than world coordinates.
@@ -242,7 +259,7 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
  if(hair||silk||fur){
   float strip=pow(max(0.,dot(n,normalize(e+vec3(-.12,.69,.11)))),hair?29.:19.);
   float fuzz=pow(1.-nv,2.7);
-  result+=vec3(.14,.14,.159)*(.22+.78*day)*(strip*(hair?.32:.15)+fuzz*(hair?.39:.21))*(hair&&!onChart?.28:1.);
+  result+=vec3(.14,.14,.159)*(.22+.78*day)*(strip*(hair?.162:.15)+fuzz*(hair?.248:.21))*fibreMask*(hair&&!onChart?.28:1.);
  }
  if(category>1.5){
   // A large, soft sky fill models light reflected from the street in front
@@ -273,7 +290,7 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
   result+=albedo*mix(vec3(.136,.148,.198),vec3(.271,.236,.202),day)*(.105+.895*facing)*ao*eyeFill;
   if(hair&&onChart){
    float reflection=pow(max(0.,dot(N0,normalize(e+rim))),31.);
-   result+=vec3(.042,.038,.035)*reflection*(.4+.6*day);
+   result+=vec3(.024,.022,.020)*reflection*(.4+.6*day)*fibreMask;
   }
   if(skin||lip)result+=ggx(n,e,soft,max(.35,rough),gloss)*(.138+.16*day);
   if(eyeBall&&onChart){
@@ -299,6 +316,10 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
   result+=radiance*(albedo*(.185+.845*lambert)+ggx(n,e,v,rough,f0)*(eyeBall?.162:.46))*ao;
  }
  if(C.r>.995&&C.g>.62&&C.b<.47)result+=vec3(.941,.414,.089);
+ if(moonlit>.5&&category>1.5){
+  float blue=smoothstep(-.28,.9,dot(n,normalize(.14*e+.92*rightV+.62*upV)));
+  result+=albedo*vec3(.098,.15,.237)*blue+vec3(.104,.186,.294)*blue*pow(1.-nv,2.5);
+ }
  vec3 mapped=result/(1.+.263*result);
  return pow(max(vec3(.0001),mapped*1.152),vec3(.454545));
 }

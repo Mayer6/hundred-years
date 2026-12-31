@@ -5,8 +5,8 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const html=read('index.html'),game=read('src/game.js');
 for(const [,cmd] of html.matchAll(/data-do="(\w+)/g))assert(game.includes("case '"+cmd+"':")||cmd==='sound',cmd);
-const sources=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
-  'characters/body','characters/crowd','characters/traits','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/portrait','characters/dialogue',
+const sources=['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
+  'characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue',
   'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market',
   'scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];
 const modules=fs.readdirSync(path.join(root,'src'),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()
@@ -72,7 +72,7 @@ for(const era of ['tang','qin','han','song','ming','shang','myth','custom']){
  for(let i=0;i<5;i++){
   const speech=[i/4,0,0,0];
   const list=level.visible({x:0,z:13.5},i*.5,19,level.folks[0],speech);
-  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:portrait:p0_rig'&&o.expression===speech));
+  assert(list.some(o=>o.portrait&&o.mesh.key==='actor:portrait:p0:n'+level.folks[0].traits.age+'_rig'&&o.expression===speech));
  }
  // Simulate release of transient vertex buffers. Returning must rebuild the
  // visible set from seeds, never reuse an already disposed reference.

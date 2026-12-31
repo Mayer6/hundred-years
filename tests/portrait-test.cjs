@@ -9,8 +9,8 @@ const workerFiles=Array.from(workerSource.matchAll(/'((?:\.\.\/[^']+|[\w-]+)\.js
 const helpers=workerFiles.map(read).join('\n');
 function make(protocol,Worker,available=true){
  const cache=new Map();
- const upload=(key,vertices,materials,bones,uvs,ids,rows)=>{
-  const mesh={key,vertices,materials,uvs,ids,rows,done:new Uint8Array(6),targets:[]};
+ const upload=(key,vertices,materials,bones,uvs,ids,rows,toolSpan,pendants)=>{
+  const mesh={key,vertices,materials,uvs,ids,rows,toolSpan,pendants,done:new Uint8Array(6),targets:[]};
   cache.set(key,mesh);return mesh
  };
  const add=(m,i,pixels)=>{
@@ -73,6 +73,34 @@ for(let i=0;i<6;i++){
 }
 assert.deepEqual(remote.pool.request(...request),reference);
 assert.equal(sent.length,0);
+// Alternate styles on the same live worker and file-backed cache. The
+// eye material, pendants, deformation texture and geometry must all switch.
+const shot=[...request,37,'anime'];
+const styled=local.pool.request(...shot);
+assert.equal(styled.key,'actor:portrait:p0_rig37a');
+assert(styled.materials.includes(7)&&!reference.materials.includes(7));
+assert.equal(styled.pendants.length,8);
+assert.equal(remote.pool.request(...shot),null);
+assert.equal(sent[0].data.style,'anime');
+assert.equal(remote.pool.request(...request),remote.cache.get(reference.key));
+deliver();assert(!remote.cache.has(styled.key),'Obsolete style was uploaded');
+assert.equal(remote.pool.request(...shot),null);deliver();
+for(let i=0;i<6;i++){
+ const m=remote.pool.request(...shot);
+ assert.equal(sent[0].data.index,i);deliver();
+ assert.equal(m.done[i],1)
+}
+for(let i=0;i<16;i++)local.pool.request(...shot);
+assert(styled.done.every(Boolean));
+const other=remote.pool.request(...shot);
+for(const k of ['vertices','materials','uvs','ids','done'])assert.deepEqual(other[k],styled[k]);
+for(let i=0;i<6;i++)assert.deepEqual(other.targets[i],styled.targets[i]);
+assert.deepEqual(JSON.parse(JSON.stringify(other.pendants)),styled.pendants);
+assert.equal(remote.cache.size,2);
+assert.equal(local.pool.request(...request),reference);
+remote.pool.request('p1','merchant','tang',1822);
+remote.pool.suspend();deliver();
+assert.equal(remote.cache.size,2,'A closed portrait consumed GPU resources');
 remote.pool.request('p1','merchant','tang',1822);
 const obsolete=instances[0].onerror;
 remote.pool.release();

@@ -157,6 +157,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   const info={grids:0,searches:0,expanded:0,failed:0,arrivals:0,steps:0,reroutes:0,evaded:0,yields:0,
     trades:0,greetings:0,companions:0,pairCompleted:0,pairInterrupted:0,pairLines:0,
     investigations:0,questions:0,searchesEnded:0,explanations:0,
+    guidesStarted:0,guidesArrived:0,guideWaits:0,guideYields:0,guideStops:0,
     witnesses:0,relays:0,dispatched:0,resolved:0,contacts:0,remoteTicks:0,repairs:0,dayJumps:0};
   const nav=residentNavigation({buildings,walls,trees,s,collides,river},info);
   const homeList=buildings.filter(b=>b.type==='house'&&!(abs(b.x)===29&&b.z===25));
@@ -204,6 +205,10 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   }
   let camera={x:0,z:13.5,vx:0,vz:0},time=0,previous=null,clock=null,hour=9,rain=false,
     incident=null,serial=0,quietUntil=0,away=false,active=false,turn=0,searchBudget=0,nextSense=0,nextJump=0,nextPair=1.25,nextConversation=3,pairRound=0;
+  // A guided walk is real-time only. Nothing here is serialized into the
+  // economic log, social notebook, resident rows or the current save packet.
+  let guideState=null,guideEnd='',guideEndAt=0;
+  const guiding=a=>!!guideState&&guideState.a===a;
   const find=f=>people.get(typeof f==='string'?f:f?.id);
   const nearTown=p=>abs(p.x)<134&&abs(p.z)<134;
   const validPos=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
@@ -257,7 +262,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       a.memory===5&&a.stamp===s.day?'恼火':bond< -6?'戒备':bond>=25?'亲厚':bond>=7?'亲切':a.following?'愉快':'平静'
   }
   function offer(a){
-    if(!a||a.pursuitTask||a.alert||a.panic>time||s.dead||s.day>=Sim.END||feeling(a)<-5)return null;
+    if(!a||guiding(a)||a.pursuitTask||a.alert||a.panic>time||s.dead||s.day>=Sim.END||feeling(a)<-5)return null;
     const friendly=feeling(a)>=12||s.day-a.stamp<=9&&(a.memory===16||a.memory===4);
     const needy=s.food<=2||s.health<48;
     if(!friendly&&!needy&&(a.aid<=time||s.day-(a.aidDay??s.day)>1))return null;
@@ -274,11 +279,11 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   function describe(f){
     const a=find(f);
     if(!a)return null;
-    const m=a.f,g=a.askedUntil>time?a.asked:a.goal;
+    const m=a.f,g=guiding(a)?guideState.destination:a.askedUntil>time?a.asked:a.goal;
     const memory=a.memory?residentMemories[a.memory]:relation(a).visits?'上回见过你':'初次相识';
     return {activity:m.activity,mood:m.mood,line:m.line,memory,attitude:feeling(a),
       partner:people.get(m.partnerId)?.f.name||'',social:m.social,exchange:m.exchange,
-      offer:offer(a),alert:a.alert,following:a.following,
+      offer:offer(a),alert:a.alert,following:a.following,guiding:guiding(a),
       destination:g?at(g.x,g.z,g.name):null}
   }
   // Gates, bedroom doorways and shop fronts are individual goals. A home can
@@ -503,6 +508,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(all.some(a=>a.pursuitTask&&a.f.pursuit==='runner'))return;
     const prior=incident,level=min(3,(prior?.level||0)+(reason==='bump'?2:1));
     if(prior)for(const a of prior.known)clearIncident(a)
+    if(guideState)endGuide('街上有动静，这趟带路先停下。',false);
     const event=incident={x:p.x,z:p.z,n:++serial,level,reason,victim,known:new Set(),guards:new Set(),
       next:time+.15,expires:time+19+level*4,again:time+1.25,dispatch:time+1.15,arrived:0,curious:0};
     // The nearest guard who can actually hear the disturbance gets there
@@ -636,6 +642,166 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       hold(a,.4,e);a.f.activity='维持秩序';a.f.intent='guard'
     }
   }
+  // Only genuine public stop records can become a route. Coordinates for
+  // a person, a house or a quest objective never become a walking request.
+  // For the weaving shop stop just outside the existing east-facing door.
+  function guideDestination(dest){
+    const marker=Array.isArray(dest)?at(dest[0],dest[1],dest[2]):dest;
+    if(!validPos(marker)||typeof marker.name!=='string')return null;
+    const i=stops.findIndex(([x,z,name])=>name===marker.name&&hypot(x-marker.x,z-marker.z)<.06);
+    if(i<0||i>6&&i!==10)return null;
+    const [x,z,name]=stops[i];
+    const labels=['坊南','村口','山径','长街','田垄','渡口','东郊','北道','西林','织坊内室'];
+    if(!labels.includes(name)||sparse&&i===1)return null;
+    const door=i===10&&name==='织坊内室';
+    const destination=at(door?x+1.94:x,z,door?'织坊门前':name);
+    if(!nav.bounds(destination.x,destination.z)||!nav.free(destination.x,destination.z)||!nav.legal(destination.x,destination.z)||
+       roomAt(destination.x,destination.z))return null;
+    return {i,destination,point:at(x,z,name)}
+  }
+  function guideOption(f,dest,cam=camera){
+    const a=find(f),label=a?.f.traits?.female?'请她带路':'请他带路';
+    const no=reason=>({ok:false,reason,label});
+    if(!a||typeof f!=='string'&&a.f!==f||!validPos(cam))return no('找不到这位街坊。');
+    const actor=a.f;
+    if(s.dead||s.day>=Sim.END)return no('这次行旅已结束。');
+    if(!language())return no('还听不懂乡音，先学几句本地话吧。');
+    if(guideState)return no(guiding(a)?'我正在给你带路。':'你已经有人领路了。');
+    if(actor.job===6||actor.traits?.age<18)return no('我还小，不能领人出门。');
+    if(!active||away||!nearTown(cam)||dist(actor,cam)>3.8||!clearSight(actor,cam))return no('请到这位街坊面前再问。');
+    if(hour<6||hour>=20.5)return no('天色太暗了，天亮再走吧。');
+    if(incident||a.alert||a.report||a.pursuitTask||a.panic>time||a.evade>time||
+       a.errand?.until>time||['search','retrieve','recover','pursue','escape'].includes(actor.intent)||
+       a.invite>time||all.some(v=>v.f.pursuit==='runner'))
+      return no('眼下有急事，等街上平静些再说。');
+    if(a.following)return no('咱们还在同行，先结束同行再请我带路吧。');
+    const location=guideDestination(dest);
+    if(!location)return no('这条路我不能带你去。请选本地的公共去处。');
+    const {i,destination}=location,d=dist(actor,destination);
+    if(d>67)return no('路途太远，我只能给你指个方向。');
+    if(d<1.15)return no('已经到了，就在这里。');
+    const localTrade=d<=16&&(actor.job===4&&i===10||actor.job===7&&i===3||
+      actor.job===1&&i===2||actor.job===0&&i===1);
+    const required=actor.job===3?18:localTrade?0:5;
+    if(feeling(a)<required)return no(actor.job===3?'我还在当值，只能帮熟识的朋友。':'咱们还不熟，先聊上几句吧。');
+    return {ok:true,reason:'',label,destination:{...destination},required}
+  }
+  const guideStateInfo=()=>{
+    const g=guideState;if(!g)return null;
+    return {id:g.a.f.id,name:g.a.f.name,phase:g.phase,destination:{...g.destination},
+      distance:dist(camera,g.a.f),remaining:dist(g.destination,g.a.f),reason:g.reason}
+  };
+  function clearGuideSpeech(a){
+    for(let i=inbox.length-1;i>=0;i--)if(inbox[i].id===a.f.id&&inbox[i].type==='guide')inbox.splice(i,1)
+  }
+  function endGuide(reason,announce=true){
+    const g=guideState;if(!g)return '';
+    const a=g.a,f=a.f;
+    guideState=null;guideEnd=reason;guideEndAt=time+6.8;
+    clearGuideSpeech(a);redirect(a);
+    a.faceUntil=a.poseUntil=a.hold=a.speech=a.waitUntil=0;
+    a.look=null;a.lastGreeting=time;a.pairAfter=time+3;
+    f.line='';f.walking=false;f.gaze=0;f.pose='idle';
+    const plan=choose(a);f.intent=plan.key;f.activity=plan.activity;
+    if(g.phase!=='arrived')info.guideStops++;
+    if(announce&&dist(camera,f)<9)queue(a,'guide',reason,2);
+    return reason
+  }
+  function stopGuide(){
+    return guideState?endGuide('好，咱们就在这里分别。',false):'眼下没有人带路。'
+  }
+  function guide(f,dest,cam=camera){
+    const option=guideOption(f,dest,cam);
+    if(!option.ok)return option.reason;
+    const a=find(f),actor=a.f,{point}=guideDestination(dest),goal=option.destination;
+    const route=nav.path(actor,goal);
+    if(!route||!route.length)return '前面走不通，我没法领你过去。';
+    const length=route.reduce((n,p,i)=>n+dist(i?route[i-1]:actor,p),0);
+    if(length>92)return '这条路要绕得太远，我只能给你指个方向。';
+    camera=cam;engage(actor);redirect(a);clearGuideSpeech(a);
+    a.waitUntil=0;a.askedUntil=0;a.asked=null;a.aid=0;
+    guideEnd='';guideEndAt=0;
+    guideState={a,destination:goal,point,phase:'walking',reason:'',day:s.day,started:time,
+      turnFrom:face(actor,cam),turnTo:face(actor,route[0]),yieldFrom:0,askedSide:false,
+      waitingSince:0,hiddenSince:0,lastCall:time-4,clock:s.day*24+hour,arrival:0,
+      progressX:actor.x,progressZ:actor.z,progressAt:time,depart:time+.52,previousCam:{x:cam.x,z:cam.z}};
+    info.guidesStarted++;
+    actor.intent='guide';actor.activity='带你去'+goal.name;
+    hold(a,.52,cam);
+    return speak(a,'guide','好，我领你去'+goal.name+'。跟紧些，落下了我会等你。','wave',.52,0)
+  }
+  function updateGuide(cam,stamp){
+    const g=guideState;if(!g)return;
+    const a=g.a,f=a.f,d=dist(f,cam),goal=g.destination;
+    if(s.dead||s.day>=Sim.END)return endGuide('这次行旅已经结束。',false);
+    if(!nearTown(cam)||!nav.bounds(cam.x,cam.z)||dist(cam,g.previousCam)>9.5)
+      return endGuide('你已离开带路的街区，这趟就送到这里。',false);
+    g.previousCam.x=cam.x;g.previousCam.z=cam.z;
+    if(hour<6||hour>=20.5)return endGuide('天色晚了，我得回去。改日再带你走。');
+    if(s.day!==g.day||abs(stamp-g.clock)>1.25)return endGuide('时辰已过，这趟带路就到这里。');
+    g.clock=stamp;
+    if(incident||a.alert||a.report||a.pursuitTask||a.errand?.until>time||a.following)
+      return endGuide('街上有事，我得先离开。');
+    if(d>15)return endGuide('你离得太远，带路的街坊已先行离开。',false);
+    if(time-g.started>145)return endGuide('走了好一阵，我得先回去了。');
+    if(g.phase==='arrived'){
+      if(time>=g.arrival)return endGuide('已经抵达'+goal.name+'。',false);
+      return
+    }
+    if(a.yieldUntil>time&&a.sidewalk){
+      if(g.phase!=='yield'){
+        g.pausedWait=g.phase==='waiting';
+        g.phase='yield';g.reason='先等车马过去。';info.guideYields++;
+        g.yieldFrom=time;g.askedSide=false;
+        a.nextThink=0;a.hold=0;a.poseUntil=0;g.progressAt=time;
+        clearGuideSpeech(a);queue(a,'guide',g.reason,2)
+      }
+      if(time-g.yieldFrom>23)return endGuide('车道还堵着，我只能送到这里了。');
+      if(a.cart?.reason==='player'&&time-g.yieldFrom>1.25&&!g.askedSide){
+        g.askedSide=true;g.reason='一起靠边，给马车让条路。';
+        clearGuideSpeech(a);queue(a,'guide',g.reason,2)
+      }
+      return
+    }
+    if(g.phase==='yield'){
+      g.phase=g.pausedWait?'waiting':'walking';g.reason=g.pausedWait?'等你跟上':'';g.progressAt=time;redirect(a);
+      if(g.pausedWait){f.activity='停步等你';f.intent='guideWait'}
+    }
+    if(d>3.6&&!clearSight(f,cam)){
+      if(!g.hiddenSince)g.hiddenSince=time
+    }else g.hiddenSince=0;
+    const occluded=g.hiddenSince>0&&time-g.hiddenSince>.76;
+    if(g.phase==='waiting'){
+      if(time-g.waitingSince>19)return endGuide('等了好一阵也没跟上。改日再走吧。');
+      if(d<=3.35&&clearSight(f,cam)){
+        clearGuideSpeech(a);g.phase='walking';g.reason='';g.progressAt=time;
+        a.hold=0;a.poseUntil=0;a.speech=0;f.line='';redirect(a);
+        f.intent='guide';f.activity='带你去'+goal.name
+      }else{
+        if(time-g.lastCall>7.8){g.lastCall=time;speak(a,'guide','我在这儿，跟上来再走。','wave',1.62,2)}
+        return
+      }
+    }
+    if(d>5.6||occluded||d>=4.35&&dist(f,goal)<1.1){
+      info.guideWaits++;g.phase='waiting';g.reason='等你跟上';g.waitingSince=g.lastCall=time;
+      g.progressAt=time;redirect(a);clearGuideSpeech(a);
+      f.intent='guideWait';f.activity='停步等你';f.walking=false;f.rot=face(f,cam);
+      speak(a,'guide','慢些，我在这里等你。','wave',1.9,2);return
+    }
+    if(dist(f,goal)<(goal.name==='织坊门前'?.62:1.09)&&d<4.35&&!roomAt(f.x,f.z)&&clearSight(f,goal)){
+      g.phase='arrived';g.reason='已经抵达'+goal.name+'。';g.arrival=time+3.7;
+      info.guidesArrived++;redirect(a);clearGuideSpeech(a);
+      const hint=goal.name==='织坊门前'?'到了，穿过这道门就是织坊。':'到了，前面就是'+goal.name+'。';
+      f.intent='guidePoint';f.activity='指给你看'+goal.name;
+      hold(a,3.7,g.point);speak(a,'guide',hint,'point',3.7,3);
+      return
+    }
+    if(time-g.progressAt>=12){
+      if(hypot(f.x-g.progressX,f.z-g.progressZ)<.68)return endGuide('路上太挤，暂时走不通。稍后再找我吧。');
+      g.progressAt=time;g.progressX=f.x;g.progressZ=f.z
+    }
+
+  }
   function ask(a,p){
     let n=[1,2,5,5,10,9,0,3,7][a.f.job];
     if(a.f.job===4&&sparse)n=9;
@@ -688,6 +854,8 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       if(!a)return '四下无人应声。'
     }
     if(!a)return '';
+    if(guiding(a)&&type!=='bump')
+      return '我正在给你带路。要办别的事，先结束带路吧。';
     const f=a.f,d=dist(f,p);
     if((d<=4.6&&clearSight(f,p,d))||type==='help'&&d<16)endPair(a.pair);
     if(type==='follow'&&a.following){
@@ -700,6 +868,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(d>(type==='bump'?1.38:4.6)||!clearSight(f,p,d))return '离得太远，走近些再说。';
     if(type==='bump'){
       if(a.pursuitTask||time-a.lastBump<2.4)return '';
+      if(guiding(a))endGuide('刚才险些撞上了，先各自走吧。',false);
       a.lastBump=time;remember(a,5,-16);
       if(f.job!==3)evade(a,p,true);
       alarm(type,p,a);status(a);
@@ -910,7 +1079,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   }
   function available(a){
     const f=a.f;
-    if(a.pair||a.pursuitTask||a.alert||a.following||a.hold>time||a.invite>time||a.evade>time||a.panic>time||
+    if(guiding(a)||a.pair||a.pursuitTask||a.alert||a.following||a.hold>time||a.invite>time||a.evade>time||a.panic>time||
       a.yieldUntil>time||a.errand?.until>time||a.pairAfter>time||a.poseUntil>time||!a.task||
       f.job===3||a.id===0&&hour<11.65||f.intent==='shelter'||f.intent==='home'||f.intent==='watch')return false;
     return abs(f.x)<35&&abs(f.z)<51&&dist(f,camera)>1.58
@@ -976,6 +1145,12 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(a.yieldUntil>time&&a.sidewalk&&!(a.pursuitTask&&a.cart&&abs(f.x-a.cart.x)>1.32))
       return task('yield','给车马让路',a.sidewalk,'idle');
     if(a.pursuitTask)return a.pursuitTask;
+    if(guiding(a)){
+      const g=guideState;
+      if(g.phase==='waiting')return task('guideWait','停步等你',at(f.x,f.z,'等候处'),'wave');
+      if(g.phase==='arrived')return task('guidePoint','指给你看'+g.destination.name,at(f.x,f.z,'到达处'),'point');
+      return task('guide','带你去'+g.destination.name,g.destination,'walk')
+    }
     if(a.panic>time)return task('fear','躲避骚动',at(f.x,f.z,'路边'),'cower');
     if(a.drawNear>time&&a.gather)return task('witness','停步围观',a.gather,'talk');
     if(a.following||a.invite>time){
@@ -991,7 +1166,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(s.dead||D>17){a.seen=a.heard=false;return}
     const perceived=senses(a,camera,speed>4.1?9.2:speed>1.2?3.2:0);
     if(!perceived)return;
-    if(a.report||a.pursuitTask||a.evade>time||a.panic>time)return;
+    if(guiding(a)||a.report||a.pursuitTask||a.evade>time||a.panic>time)return;
     if(speed>4.1&&D<3.85&&f.job!==3&&time-a.lastBump>2.4){
       const vx=(camera.vx||0)/speed,vz=(camera.vz||0)/speed,x=f.x-camera.x,z=f.z-camera.z;
       const forward=x*vx+z*vz;
@@ -1034,7 +1209,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if((plan.key==='follow'||plan.key==='assist'||plan.key==='respond')&&a.task?.key===plan.key&&
        a.goal&&dist(a.goal,p)<.96&&!a.arrived){a.task=plan;return}
     nav.release(a.goal);
-    const g=nav.berth(p.x,p.z);
+    const g=guiding(a)&&plan.key==='guide'?at(p.x,p.z,p.name):nav.berth(p.x,p.z);
     if(!g){a.goal=null;a.path=null;a.planned='';return}
     a.task=plan;a.planned=label;a.goal={...g,name:p.name};
     a.progressAt=time+1.45;a.progressX=f.x;a.progressZ=f.z;
@@ -1112,11 +1287,11 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     a.blocked+=dt;stand(a);
     if(a.blocked<.58)return;
     const f=a.f;
-    if(a.goal&&dist(f,a.goal)<1.26&&!a.report&&!a.following){arrive(a);return}
+    if(a.goal&&dist(f,a.goal)<1.26&&!a.report&&!a.following&&!guiding(a)){arrive(a);return}
     a.avoid=crowd(a,f.x,f.z,1.78,true)||new Set();
     a.avoid.add(nav.key(camera.x,camera.z));a.path=null;a.nextPlan=time+.08+.16*a.u;
     a.blocked=0;a.unreachable++;info.reroutes++;
-    if(a.unreachable>=4){
+    if(a.unreachable>=4&&!guiding(a)){
       a.unreachable=0;a.cycle++;
       const task=a.task,base=task.goal,ang=a.k*.01+a.cycle*1.8;
       const alt=nav.berth(base.x+sin(ang)*1.55,base.z+cos(ang)*1.55,a.avoid);
@@ -1152,6 +1327,16 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   }
   function advance(a,dt){
     const f=a.f,p=a.task;
+    if(guiding(a)&&time<guideState.depart&&guideState.phase==='walking'){
+      const g=guideState,u=clamp((time-g.started)/.52,0,1);
+      f.rot=angle(g.turnFrom+angle(g.turnTo-g.turnFrom)*u*u*(3-2*u));
+      f.pose='wave';f.walking=false;f.gaze=0;return
+    }
+    if(guiding(a)&&(guideState.phase==='waiting'||guideState.phase==='arrived')){
+      const atEnd=guideState.phase==='arrived';
+      f.walking=false;f.rot=face(f,atEnd?guideState.point:camera);f.gaze=0;
+      f.pose=atEnd?'point':time<a.poseUntil?'wave':'idle';return
+    }
     if(a.pair){
       const pair=a.pair,other=pair.a===a?pair.b:pair.a;
       if(pair.phase==='converse'||pair.phase==='approach'&&a===pair.a){
@@ -1169,7 +1354,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     if(a.following&&d<2.21&&clearSight(f,camera)){stand(a);f.rot=face(f,camera);return}
     // A passer-by will pause for someone standing directly in their path,
     // then walk around them instead of being held indefinitely by proximity.
-    if(!p.run&&!a.pair&&!a.pursuitTask&&p.key!=='yield'&&!a.following&&a.seen&&d<2.45&&hypot(camera.vx||0,camera.vz||0)<.65&&
+    if(!p.run&&!a.pair&&!a.pursuitTask&&!guiding(a)&&p.key!=='yield'&&!a.following&&a.seen&&d<2.45&&hypot(camera.vx||0,camera.vz||0)<.65&&
        time>a.waitUntil+5&&a.panic<=time){
       a.waitUntil=time+1.17+a.u*.61;f.rot=face(f,camera);stand(a);return
     }
@@ -1190,12 +1375,12 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       return
     }
     if(!a.path){
-      if(time<a.nextPlan||searchBudget<=0){stand(a);return}
+      if(time<a.nextPlan||searchBudget<=0&&!guiding(a)){stand(a);return}
       searchBudget--;
       a.path=nav.path(f,a.goal,a.avoid);a.avoid=null;a.index=0;
       if(!a.path){
         a.nextPlan=time+1.6+a.u;a.unreachable++;
-        if(a.unreachable>1){
+        if(a.unreachable>1&&!guiding(a)){
           a.unreachable=0;a.cycle++;
           const alternate=nav.berth(a.goal.x+2.65*sin(a.k+a.cycle*1.57),a.goal.z+2.65*cos(a.k+a.cycle*1.57));
           if(alternate){nav.release(a.goal);a.goal={...alternate,name:p.goal.name};a.nextThink=time+4.8}
@@ -1207,7 +1392,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const point=a.path[a.index],dx=point.x-f.x,dz=point.z-f.z,len=hypot(dx,dz);
     if(len<.025){a.path=null;stand(a);return}
     const run=p.run||p.key==='shelter'&&rain&&a.w>.52;
-    const pace=run?(p.pace||(p.key==='dodge'?3.45:2.84+a.v*.65)):a.pair?.phase==='walking'?a.pair.pace:a.pace;
+    const pace=run?(p.pace||(p.key==='dodge'?3.45:2.84+a.v*.65)):p.key==='guide'?1.48+.18*a.u:a.pair?.phase==='walking'?a.pair.pace:a.pace;
     const step=min(len,dt*pace),heading=atan2(dx,dz);
     let moving=false;
     for(const off of [0,.56,-.56,1.04,-1.04,1.58,-1.58]){
@@ -1230,6 +1415,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   function populationChanged(changedIds=[],maturedIds=[]){
     const changed=new Set(changedIds),matured=new Set(maturedIds);
     if(!changed.size&&!matured.size)return;
+    if(guideState&&changed.has(guideState.a.f.id))endGuide('时过境迁，带路的街坊已经离开。',false);
     recollections?.populationChanged(changedIds);
     const affected=new Set([...changed,...matured]);
     for(const a of all)if(affected.has(a.f.id))engage(a.f);
@@ -1323,6 +1509,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   function endContacts(){
     if(ended||!s.dead&&s.day<Sim.END)return;
     ended=true;inbox.length=0;
+    if(guideState)endGuide('这次行旅已经结束。',false);
     for(const a of all){
       if(!a.following&&!a.alert&&!a.report&&!a.invite&&a.panic<=time&&a.evade<=time)continue;
       if(a.following)recollections?.dismiss(a.f);a.following=false;a.invite=0;
@@ -1343,6 +1530,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     previous=t;camera=cam;hour=wrap(local);time+=dt;
     expireVisits();
     const next=s.day*24+hour;
+    updateGuide(cam,next);
     // Calendar acceleration can cross hours every frame. Coalesce such
     // changes without building a backlog of journeys or teleporting anyone.
     const jump=clock!==null&&abs(next-clock)>1.25&&time>=nextJump;
@@ -1405,7 +1593,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
       advance(a,dt);
       if(!f.walking&&a.drawNear>time&&a.arrived&&incident){f.rot=face(f,incident);a.look=incident;a.faceUntil=a.drawNear}
       const look=!a.pair&&a.faceUntil>time?a.look:null;
-      if(look&&!f.walking&&a.hold>time)f.rot=face(f,look);
+      if(look&&!f.walking&&a.hold>time&&!(guiding(a)&&time<guideState.depart))f.rot=face(f,look);
       const desired=look?clamp(angle(face(f,look)-f.rot),-.86,.86):0;
       f.gaze+=(desired-f.gaze)*min(1,dt*7.8);
       if(a.speech<=time&&a.hold<=time&&a.arrived&&a.task&&
@@ -1426,7 +1614,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     return packet
   }
   function restore(data){
-    if(!data)return data===undefined;
+    if(data===undefined){if(guideState)endGuide('读档后须重新请街坊带路。',false);return true}
     if(!validResidentSave(data,s.day,s.config.seed))return false;
     const ready=[];
     for(const row of data.people){
@@ -1439,6 +1627,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
         opinion:old?0:opinion,gift:old||gift<since?-1:gift,following:!old&&!!following,
         stride:old?0:stride/1000,alert:old?0:alert,fear:old?0:fear/10})
     }
+    if(guideState)endGuide('读档后须重新请街坊带路。',false);
     for(const pair of pairs)endPair(pair);
     buckets.clear();inbox.length=0;active=false;away=false;incident=null;ended=false;lastCalendarDay=s.day;
     const alarm=data.alarm;
@@ -1480,7 +1669,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   function stats(){
     const tally={};
     for(const a of all)tally[a.f.intent]=(tally[a.f.intent]||0)+1;
-    return {...info,total:all.length,pairs:pairs.size,moving:all.filter(a=>a.f.walking).length,arrived:all.filter(a=>a.arrived).length,
+    return {...info,guide:guideStateInfo(),guideEnd:guideEndAt>time?guideEnd:'',total:all.length,pairs:pairs.size,moving:all.filter(a=>a.f.walking).length,arrived:all.filter(a=>a.arrived).length,
       followers:all.filter(a=>a.following).length,alert:incident?.level||0,responding:incident?.guards.size||0,
       witnessesNow:incident?.known.size||0,investigation:details(),tally}
   }
@@ -1489,6 +1678,12 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
   function property(action,f,p){
     const a=find(f);
     if(!a||s.dead||a.pursuitTask)return false;
+    if(guiding(a)){
+      // Passers-by do not abandon an escort to help with an unrelated
+      // errand. The owner must still be able to receive the item in person.
+      if(action!=='called'&&action!=='thanks')return false;
+      endGuide('商贩要先认领货囊，这趟带路就到这里。',false)
+    }
     endPair(a.pair);
     const actor=a.f,available=!a.alert&&!a.following&&a.panic<=time&&a.evade<=time;
     const gesture=(line,pose,duration,priority=0)=>{
@@ -1584,6 +1779,7 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const a=find(f);
     if(!a)return false;
     const actor=a.f;
+    if(guideState&&['runner','owner','guard'].includes(role))endGuide('街坊正在追赶失物，这趟带路先停下。',false);
     if(role==='release'){
       if(!actor.pursuit&&!a.pursuitTask)return false;
       actor.pursuit='';a.pursuitTask=null;a.hold=0;a.poseUntil=0;a.speech=0;
@@ -1638,5 +1834,5 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     return true
   }
   return {tick,signal,describe,poll,save,restore,stats,perceive,property,traffic,pursuit,
-    populationChanged,engage,relation:f=>relation(find(f))}
+    populationChanged,engage,guide,guideOption,stopGuide,relation:f=>relation(find(f))}
 }

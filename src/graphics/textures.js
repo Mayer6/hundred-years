@@ -125,13 +125,17 @@ void main(){
     h=.15*thread+.023*fibres+.009*grain;rough=.69+.09*thread;cavity=.86+.14*thread;
     mask=top;
    }else{
-    float u=t.x+.012*sin(t.y*6.28+t.x*18.)+.0015*noise(t*17.);
-    float strand=noise(vec2(u*331.,t.y*6.));
-    float lock=noise(vec2(u*53.,t.y*3.9));
-    float sheen=sin(298.45*u+noise(t*12.));
-    alb+=.27*strand+.071*sheen+.137*lock+grain*.025;
-    rough=.35+strand*.16+.052*lock;
-    h=.053*strand+.024*lock+.009*sheen;mask=max(0.,.29-sheen*.45);
+    float u=t.x+.009*sin(t.y*6.28+t.x*15.8)+.0013*noise(t*17.)+
+      .0041*noise(t*vec2(9.,2.12));
+    float lock=noise(vec2(u*51.,t.y*2.32));
+    float drift=.00057*noise(vec2(111.*u,5.*t.y));
+    float strand=noise(vec2((u+drift)*367.,t.y*5.6));
+    float split=noise(vec2((u-drift)*116.,t.y*4.11));
+    float sheen=sin(261.*u+6.4*lock+2.31*split+noise(t*12.));
+    float shortFibres=noise(t*vec2(451.,47.));
+    alb+=.185*strand+.033*sheen+.102*lock+.105*split+.023*shortFibres+grain*.019;
+    rough=.456+strand*.076+.071*lock+.03*split;
+    h=.038*strand+.018*lock+.009*split+.006*sheen;mask=clamp(.48+.26*sheen+.51*split,0.,1.);
    }
   }else if(uv.x<.5){
    float rad=length(p)*2.,theta=atan(p.y,p.x);

@@ -3,7 +3,7 @@
 // No DOM, network, GPU or retained collection of full-size poses is needed.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const read=name=>fs.readFileSync(path.join(__dirname,'..','src','characters',name+'.js'),'utf8');
-const {buildPortrait,portraitTraits}=Function(['crowd','traits','portrait'].map(read).join('\n')+
+const {buildPortrait,portraitTraits}=Function(['crowd','traits','coiffure','armour','portrait'].map(read).join('\n')+
   '\nreturn {buildPortrait,portraitTraits}')();
 const targets=[['rest',{}],['talk',{speak:.90}],['blink',{blink:1}],
   ['left',{gazeX:-.6}],['right',{gazeX:.6}],['friendly',{smile:.62}],

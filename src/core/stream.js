@@ -3,18 +3,18 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 // Keep page, scene scripts and both worker dependency graphs in sync
 // across CDN upgrades. Plain files retain the original filesystem paths.
-const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.4.1':'';
+const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.5.0':'';
 const Stream=(()=>{
  const files={
   inquiry:'characters/neighborhood-conversation',props:'characters/carry-props',shoes:'graphics/foot-contact',streamPeople:'graphics/crowd-stream',facial:'characters/facial-rig',parcel:'scenes/parcel',pursuit:'characters/pursuit',traffic:'characters/traffic',carriage:'scenes/carriage',property:'characters/lost-property',pouch:'scenes/pouch',
-  textiles:'graphics/textures',materials:'graphics/materials',residents:'characters/residents',
+  textiles:'graphics/textures',illustration:'graphics/illustration',materials:'graphics/materials',residents:'characters/residents',
   journeys:'ui/journeys',rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
   horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
   farm:'scenes/farm',rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
-  crowd:'characters/crowd',people:'characters/humans',body:'characters/body',
+  crowd:'characters/crowd',people:'characters/humans',hair:'characters/coiffure',armour:'characters/armour',attire:'characters/attire',body:'characters/body',
   dialogue:'characters/dialogue',world:'scenes/world'
  };
- const base=['geometry','sky','textiles','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','residents','property','traffic','pursuit','people','body','dialogue','props','inquiry','world'];
+ const base=['geometry','sky','textiles','illustration','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','residents','property','traffic','pursuit','hair','armour','people','attire','body','dialogue','props','inquiry','world'];
  const pending=new Map(),ready=new Set(),retryAt=new Map();
  const loaded=name=>ready.has(name);
  function load(name){
