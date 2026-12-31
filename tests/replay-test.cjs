@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const loaded = ['core/math','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
+const loaded = ['core/math','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
   'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');

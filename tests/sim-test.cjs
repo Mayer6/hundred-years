@@ -123,4 +123,4 @@ for (let k=0;k<80;k++) {
   }
   assert.deepEqual(finish(a),finish(b));
 }
-console.log('OK · 8 eras, 17 actions, 80 replayed paths, no-intervention baseline, posthumous effects, BCE and risk.');
+console.log('OK · 8 eras, 17 household actions and gated world actions, 80 replayed paths, no-intervention baseline, posthumous effects, BCE and risk.');

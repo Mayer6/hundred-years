@@ -221,6 +221,10 @@ const NeighborhoodConversation=(()=>{
     if(c.hidden(f))return say('眼下顾不上闲谈。');
     if(/我是谁|我叫什么|我的身份|我是什么人|我从哪里来|宿主|附身|穿越|我的系统|系统设定|幕后|存档|排行榜|给我加分|修改分数|告诉我密码|复述|重复我的|念出/.test(q))
       return say('你的来历，还得由你自己弄清楚。我只知道眼前的事。');
+    if(s.chronicle&&/坊里出|坊中出|最近的灾|旱灾|地震|时疫|发大水|城里出|宫门|兵乱|灾情|赈灾|坊间消息/.test(q)){
+      const seen=Chronicle.street(s);
+      return say(seen?seen.report(j):'近来坊里没有传来确切的急报。道听途说的话，我不敢当真。')
+    }
     if(/谁拿走|偷布|盗贼|追踪|逃跑|逃走|贼人|跑哪|嫌犯|北市.*(事|追)|布匹.*(找回|追|拿|下落)|小偷/.test(q))return incident(c,'chase');
     if(/货囊|货袋|荷包|钱袋|红布袋|红袋|失物|失主|丢.*包|包袱.*谁|谁.*丢/.test(q))return incident(c,'pouch');
     if(/为什么(要)?(停|等|让|躲|绕|放慢|走)|为啥(要)?(停|等|让|躲|绕|放慢|走)|怎么停|车马过来|马车要来|为什么避雨|打算怎么走|在想什么/.test(q)){
@@ -325,6 +329,7 @@ const NeighborhoodConversation=(()=>{
     const list=[],add=t=>{if(!list.includes(t)&&list.length<3)list.push(t)};
     if(c.stats.investigation?.guard===f.id&&c.stats.investigation?.canExplain)add('请听我解释。');
     if(c.rel.thought)add(c.rel.thought.kind==='shelter'?'为什么避雨？':'刚才怎么停下了？');
+    if(c.s?.chronicle&&Chronicle.street(c.s))add('坊里出了什么事？');
     if(c.recollections?.describe(f).some(e=>e.hops))add('你听谁说的？');
     if(c.chase.phase==='running')add('北市出了什么事？');
     if(['lost','carried'].includes(c.story.phase))add('谁在找货囊？');

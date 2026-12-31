@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#e7e4e2">
+ <title>穿越者 · 角色造型｜百年行旅</title>
+ <link rel="stylesheet" href="src/ui/studio.css?v=0.8.0">
+</head>
+<body>
+ <main>
+  <header>
+   <a class="brand" href="./index.html" aria-label="返回百年行旅"><span class="stamp">行</span><span>百年行旅<small>HUNDRED YEARS</small></span></a>
+   <div class="identity"><strong>沈遥</strong><span>现代行装　/　01</span></div>
+   <nav aria-label="人物操作"><button id="keep">保存留影</button><a class="primary" href="./index.html#traveler">穿越长安<span>↗</span></a></nav>
+  </header>
+  <section id="stage" aria-label="3D 造型与光照">
+   <canvas id="model" tabindex="0" aria-label="沈遥的三维模型，左右拖动转身，滚轮拉近或拉远"></canvas>
+   <div id="loading" role="status"><span id="progress">正在裁制行装</span><progress id="meter" max="6" value="0"></progress></div>
+   <div id="stageNames"></div>
+   <div id="failure" role="alert" hidden><h2>三维展厅未能开启</h2><p id="reason"></p><a href="./index.html">回到游戏</a></div>
+  </section>
+  <footer>
+   <div id="angles" class="group" role="group" aria-label="视角"></div>
+   <div class="group" role="group" aria-label="景别" id="shots">
+    <button data-shot="full">全身</button><button data-shot="half">半身</button><button data-shot="face">面部</button>
+   </div>
+   <div class="group" role="group" aria-label="布光" id="lights">
+    <button data-light="neutral"><i></i>柔光</button><button data-light="gold"><i></i>夕照</button><button data-light="moon"><i></i>月夜</button>
+   </div>
+   <div class="group" role="group" aria-label="神态" id="expressions">
+    <button data-expression="soft">自然</button><button data-expression="smile">微笑</button><button data-expression="rest">沉静</button>
+   </div>
+   <div class="hint"><span id="degree">拖动转身　·　滚轮缩放</span><button id="reset">复位</button></div>
+  </footer>
+  <div id="status" aria-live="polite"></div>
+ </main>
+ <script src="src/core/math.js?v=0.8.0"></script>
+ <script src="src/graphics/geometry.js?v=0.8.0"></script>
+ <script src="src/graphics/traveler-materials.js?v=0.8.0"></script>
+ <script src="src/characters/traveler-body.js?v=0.8.0"></script>
+ <script src="src/characters/traveler-gear.js?v=0.8.0"></script>
+ <script src="src/characters/traveler-head.js?v=0.8.0"></script>
+ <script src="src/graphics/character-stage.js?v=0.8.0"></script>
+ <script src="src/ui/studio.js?v=0.8.0"></script>
+</body>
+</html>

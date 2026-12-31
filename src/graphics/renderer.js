@@ -22,12 +22,14 @@ function renderer(canvas){
  const local=`layout(location=0)in vec3 vertex;layout(location=1)in vec3 normal;layout(location=2)in vec3 color;layout(location=3)in float surfaceType;
  layout(location=5)in vec2 chartUV;
  ${humanMotionGLSL}
+ ${travelerExpressionGLSL}
 
  uniform vec3 faceCentre;uniform float closePass;
  ${ornamentGLSL}
  ${faceMotionGLSL}
  uniform vec4 pos; uniform float size;
  uniform float motion,clock,fold,wheelAngle;
+ ${travelerMotionGLSL}
  vec3 tilt(vec3 p){
   if(motion==1.||motion==8.){
    float a=motion==8.?wheelAngle:clock*.284;
@@ -39,6 +41,10 @@ function renderer(canvas){
  vec3 worldPos(out vec3 norm){
   vec3 v=vertex;norm=normal;
   if(motion==7.)skinHuman(v,norm);
+  if(motion==9.){
+   v=travelerExpression(v,boneId);
+   travelerPosition(v,norm,boneId,clock);
+  }
   if(motion==5.){
    // Bring both hands and the lamp back from nearby walls. The upper
    // sleeves interpolate to stationary shoulders. Feet stay in place.
@@ -244,13 +250,16 @@ function renderer(canvas){
       const surface=o.fur?3:o.timber?2:o.female?1:0;
       gl.uniform4f(shader.phenotype,o.identity||0,o.maturity||0,o.complexion||0,surface)
      }
-     gl.uniform1f(shader.category,o.mesh.key==='peaks'?-2:o.flat?-1:o.portrait?2:o.person?1:0)
+     gl.uniform1f(shader.category,o.mesh.key==='peaks'?-2:o.flat?-1:o.traveler?3:o.portrait?2:o.person?1:0)
     }
     const id=o.mesh.key;
-    const motion=o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait||o.poseWithSpeaker?3:id.startsWith('lod:town:boat')?4:0;
+    const motion=o.traveler?9:o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait||o.poseWithSpeaker?3:id.startsWith('lod:town:boat')?4:0;
     if(o.joints){
      gl.uniform1f(shader.streetAffect,o.affect||0);
      gl.uniformMatrix4fv(shader['joints[0]'],false,o.joints)
+    }
+    if(motion===9){
+     gl.uniform4fv(shader.travelerPose,o.pose);gl.uniform4fv(shader.trExpression,o.expression)
     }
     if(motion===8)gl.uniform1f(shader.wheelAngle,o.angle);
     gl.uniform1f(shader.motion,motion);

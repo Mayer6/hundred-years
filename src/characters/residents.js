@@ -314,6 +314,14 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     return [at(53,-2,'东郊'),at(-34,0,'西林'),at(1,-32,'北道')][n]
   }
   const task=(key,activity,goal,pose='idle',options={})=>({key,activity,goal,pose,...options});
+  let bulletin=null,bulletinDay=-1,bulletinCount=-1;
+  function wardNotice(){
+    if(!s.chronicle)return null;
+    if(bulletinDay!==s.day||bulletinCount!==s.chronicle.branches.length){
+      bulletinDay=s.day;bulletinCount=s.chronicle.branches.length;bulletin=Chronicle.street(s)
+    }
+    return bulletin
+  }
   function routine(a){
     const f=a.f,j=f.job,delta=a.start,local=wrap(hour-delta),day=s.day;
     const early=j===1||j===7||j===8,night=local<(early?4.65:5.68)||local>=(j===6?19.75:21.18);
@@ -350,6 +358,13 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
         a.cover=b?place(b,[-.55,.68,.56,-.62,.11][slot],enter?[-.7,-.34,.86,.55,1.56][slot]:3.54,'屋檐下'):home(a,'避雨处')
       }
       return task('shelter','避雨',a.cover,'rest')
+    }
+    const notice=wardNotice();
+    if(notice&&local>6.6&&local<18.75&&j!==6&&a.id!==0&&(j===3||j===5||a.id%3!==1)){
+      const spot=notice.mode==='security'&&j===3?at(a.id%2?2.1:-2.1,a.id%2?-25:25,'坊门'):
+       notice.mode==='drought'&&j===1?at(-8+a.u*3,36+a.w*5,'水渠'):
+       notice.mode==='supply'&&j===0?at(2.8+a.u,-6+a.w*12,'分粮处'):work(a,a.cycle);
+      return task(j===3?'patrol':'work',notice.plans[j],spot,j===3?'guard':j===5?'help':'work',{fixed:true})
     }
     if(morning&&anchor){
       const spot=at(a.origin.x,a.origin.z,(['市集','田垄','讲堂前','坊门','街口','药摊','街巷','渡口','东郊'])[j]);

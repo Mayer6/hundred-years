@@ -4,6 +4,8 @@ const jobs=['merchant','farmer','scholar','guard','weaver','healer','child','sai
 const titles=['商贩','农人','先生','卫士','织工','医者','孩童','船家','行者'];
 function world(R,s,events=[]){
  const {era,environment,lat,lon}=s.config,seed=hash(s.config.seed,hash(Math.round(lat*1e5),Math.round(lon*1e5))), buildings=[],lamps=[],items=[],walls=[],folks=[],sites=[],cells=new Map();
+ const city=s.chronicle&&era==='tang'&&environment==='都城'&&Chronicle.central(s.config)&&s.config.year>=618&&s.config.year<=717?
+  makeChangAn(s,R):null;
  const sparse=environment==='山林',r=rng(seed),str=(t,k=0)=>R.mesh(t+k,g=>buildStructure(g,t,era,k+seed));
  function obj(mesh,x,z,rot=0,y=0,scale=1,radius=9){return {mesh,x,z,rot,scale,y,radius}}
  function solid(x,z,w,d,h=3){walls.push({x,z,w:w/2,d:d/2,h})}
@@ -174,10 +176,11 @@ function world(R,s,events=[]){
   stops.push([-8.24,7,'织坊内室']);
   site(-10.2,7,'织坊',['craft','trade','work'])
  }
- const around=(x,z)=>getCell(Math.round(x/256),Math.round(z/256)).landmarks;
+ const around=(x,z)=>city?.remote(x,z)?{sites:city.points(x,z),walls:[],objects:[]}:
+  getCell(Math.round(x/256),Math.round(z/256)).landmarks;
  const upgrades=[];
  function update(){
-  advanceResidents();
+  city?.update();advanceResidents();
   if(events.length&&s.counts.farm){
    for(let n=events.length-1;n>=0;n--){
     if(events[n][0]==='farm'){lastPlanting=events[n][2]+Sim.actions.farm.days;break}
@@ -197,6 +200,7 @@ function world(R,s,events=[]){
  function roomsAt(x,z){
   const X=Math.round(x/256),Z=Math.round(z/256);
   if(!X&&!Z)return buildings;
+  if(city)return [];
   const result=[];
   for(let i of [-1,1])for(let j of [-1,1])result.push({type:'house',x:X*256+i*12,z:Z*256+j*10,rot:j===1?PI:0,k:j+1});
   return result
@@ -208,6 +212,7 @@ function world(R,s,events=[]){
   }
  }
  function needs(x,z){
+  if(city?.remote(x,z))return [];
   const names=Stream.nearby(x,z);
   if(hypot(x+16,z-42)<27&&!names.includes('farm'))names.push('farm');
   if(roomsAt(x,z).some(b=>hypot(b.x-x,b.z-z)<9.65))names.push('rooms');
@@ -328,9 +333,10 @@ function world(R,s,events=[]){
  }
  function visible(camera,t,hour,photo=null,expression=[0,0,0,0],rain=0,quality=1){
   const {x,z}=camera,required=needs(x,z);
+  const outer=city?.remote(x,z);
   for(const key of required)Stream.request(key);
   const room=roomAt(x,z),lights=lamps.filter(p=>hypot(x-p[0],z-p[2])<23);
-  let out=[...upgrades,obj(mountains,x,z,0,0,1,265)],cx=Math.round(x/256),cz=Math.round(z/256);
+  let out=[...(outer?[]:upgrades),obj(mountains,x,z,0,0,1,265)],cx=Math.round(x/256),cz=Math.round(z/256);
   for(let o of items){
    const {type,k}=o.mesh,d=hypot(o.x-x,o.z-z);
    if(d>120+o.radius)continue;
@@ -362,6 +368,7 @@ function world(R,s,events=[]){
   if(Stream.loaded('forest'))makeWild??=wildFactory(era);
   for(let [id] of cells){let [a,b]=id.split('/').map(Number);if(abs(a-cx)>1||abs(b-cz)>1)cells.delete(id)}
   for(let j=cx-1;j<=cx+1;j++)for(let k=cz-1;k<=cz+1;k++){
+   if(city&&(j||k))continue;
    if(abs(x-j*256)>281||abs(z-k*256)>281)continue;
    if(makeWild)for(const o of getCell(j,k).landmarks.objects){
     if(hypot(o.x-x,o.z-z)>100)continue;
@@ -405,6 +412,17 @@ function world(R,s,events=[]){
    out.push({...actor,mesh,portrait:false,attire:true,poseWithSpeaker:actor.portrait,expression:null})
   }
   R.crowd?.begin();
+  if(city){
+   const visitors=city.render(camera,t,hour,lights,out,quality,str);
+   for(const f of visitors){
+    const d=hypot(f.x-x,f.z-z);
+    addResident(drawResident(f,t,d,photo,expression,quality,camera),f,d)
+   }
+   if(poseBuffers.size>225){
+    const current=new Set(visitors.map(a=>a.id));
+    for(const id of poseBuffers.keys())if(id.startsWith('n')&&!current.has(id)){poseBuffers.delete(id);faceState.delete(id)}
+   }
+  }
   if(photo?.preview){
    const d=hypot(x-photo.x,z-photo.z);
    addResident(drawResident(photo,t,d,photo,expression,quality,camera),photo,d)
@@ -468,7 +486,7 @@ function world(R,s,events=[]){
   out.sheltered=!!room||!sparse&&environment!=='乡村'&&abs(x)<8.1&&abs(abs(z)-27)<3.1||
    around(x,z).sites.some(f=>f.name==='山道驿亭'&&abs(f.x-x)<3.16&&abs(f.z-z)<3.1);
   out.wood=out.inside||x>35.4&&x<49.7&&abs(z)<3.42||Stream.loaded('harbor')&&harborDeck(x,z);
-  out.zone=out.inside?'home':abs(x-42.5)<13?'river':abs(x+16)<14&&abs(z-42)<16?'field':
+  out.zone=outer?(city.lake(x,z)?'river':'market'):out.inside?'home':abs(x-42.5)<13?'river':abs(x+16)<14&&abs(z-42)<16?'field':
    !sparse&&abs(x)<34&&abs(z)<31?'market':'woods';
   return out
  }
@@ -490,7 +508,8 @@ function world(R,s,events=[]){
   }
   return (x,z)=>bins.get(floor(x/4)*128+floor(z/4))||empty
  }
- function collides(x,z,y){
+ function collides(x,z,y,from){
+  if(city?.remote(x,z))return city.collides(x,z,y,from);
   // Spawn validation calls this before world() has returned. Keep the lazy
   // cache local to this world's function, and never pin evicted valleys.
   const index=collides.index??={houses:collisionGrid(buildings,6),walls:collisionGrid(walls),cells:new WeakMap()};
@@ -531,6 +550,7 @@ function world(R,s,events=[]){
  // Ground support for jumpable objects. High obstacles stay solid even
  // when the player stands on a raised support.
  function floorAt(x,z,ceiling=1.28){
+  if(city?.remote(x,z))return 0;
   let support=0;
   const scan=(w,u,v)=>{
    if(w.h<=ceiling&&w.h>support&&abs(u-w.x)<w.w+.27&&abs(v-w.z)<w.d+.27)support=w.h
@@ -548,6 +568,14 @@ function world(R,s,events=[]){
  // Segment versus a rectangular wall. Ignore the target's own footprint
  // for sites such as a well whose interaction point is inside its stone rim.
  function canSee(a,b){
+  if(city?.remote(a.x,a.z)){
+   const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.24);
+   for(let step=1;step<n;step++){
+    const t=step/n;
+    if(city.collides(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t,1.41))return false
+   }
+   return true
+  }
   const src=roomAt(a.x,a.z),dest=roomAt(b.x,b.z);
   if(src?.x!==dest?.x||src?.z!==dest?.z)return false;
   const dx=b.x-a.x,dz=b.z-a.z;
@@ -579,6 +607,6 @@ function world(R,s,events=[]){
   }
   return amount
  }
- function river(x,z){if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
- return {items,folks,residents,recollections,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,updateStreet,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
+ function river(x,z){if(city?.remote(x,z))return city.lake(x,z);if(Stream.loaded('harbor')&&harborDeck(x,z))return false;x-=256*Math.round(x/256);z-=256*Math.round(z/256);return x>36&&x<49&&abs(z)>3.4}
+ return {items,city,folks,residents,recollections,lost,traffic,pursuit,sites,cell:getCell,around,stops,walls,visible,updateStreet,collides,river,update,needs,roomAt,canSee,floorAt,armFold,crop}
 }

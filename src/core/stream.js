@@ -3,18 +3,21 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 // Keep page, scene scripts and both worker dependency graphs in sync
 // across CDN upgrades. Plain files retain the original filesystem paths.
-const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.6.0':'';
+const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.8.0':'';
 const Stream=(()=>{
  const files={
+  travelerMaterials:'graphics/traveler-materials',modernBody:'characters/traveler-body',modernHead:'characters/traveler-head',modernGear:'characters/traveler-gear',
+  avenue:'scenes/avenue-life',dressed:'scenes/capital-dressing',lanes:'scenes/market-lanes',
   inquiry:'characters/neighborhood-conversation',props:'characters/carry-props',shoes:'graphics/foot-contact',streamPeople:'graphics/crowd-stream',facial:'characters/facial-rig',parcel:'scenes/parcel',pursuit:'characters/pursuit',traffic:'characters/traffic',carriage:'scenes/carriage',property:'characters/lost-property',pouch:'scenes/pouch',
   textiles:'graphics/textures',illustration:'graphics/illustration',materials:'graphics/materials',beliefs:'characters/world-model',residents:'characters/residents',
   journeys:'ui/journeys',rain:'graphics/rain',ambience:'audio/breathe',portraits:'graphics/portraits',lens:'graphics/optics',market:'scenes/market',portrait:'characters/portrait',surface:'graphics/surfaces',geometry:'graphics/geometry',renderer:'graphics/renderer',sky:'graphics/atmosphere',
   horizon:'scenes/horizon',foliage:'scenes/foliage',architecture:'scenes/architecture',terrain:'scenes/landmarks',town:'scenes/town',
   farm:'scenes/farm',rooms:'scenes/rooms',forest:'scenes/wilderness',harbor:'scenes/harbor',
   crowd:'characters/crowd',people:'characters/humans',hair:'characters/coiffure',armour:'characters/armour',attire:'characters/attire',body:'characters/body',
+  wards:'scenes/wards',monuments:'scenes/monuments',quarter:'scenes/quarter',capital:'scenes/changan',townMap:'ui/city',
   dialogue:'characters/dialogue',world:'scenes/world'
  };
- const base=['geometry','sky','textiles','illustration','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','beliefs','residents','property','traffic','pursuit','hair','armour','people','attire','body','dialogue','props','inquiry','world'];
+ const base=['geometry','travelerMaterials','sky','textiles','illustration','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','beliefs','residents','property','traffic','pursuit','hair','armour','people','attire','body','dialogue','props','inquiry','world'];
  const pending=new Map(),ready=new Set(),retryAt=new Map();
  const loaded=name=>ready.has(name);
  function load(name){
@@ -50,7 +53,10 @@ const Stream=(()=>{
   await Promise.all(tasks.map(name=>load(name).then(()=>progress?.(++count/tasks.length,name))));
  }
  function initial(config,at){
-  return [...base,...(config.environment==='山林'?[]:['town','market','pouch','carriage','parcel']),...nearby(at.x,at.z)]
+  const urban=config.worldVersion===1&&config.era==='tang'&&config.environment==='都城'?
+   ['wards','monuments','quarter','dressed','lanes','avenue','capital','townMap']:[];
+  if(config.mode==='body'&&config.avatar==='yao')urban.push('modernBody','modernGear','modernHead');
+  return [...base,...urban,...(config.environment==='山林'?[]:['town','market','pouch','carriage','parcel']),...nearby(at.x,at.z)]
  }
  return {loaded,load,initial,request,ensure,nearby}
 })();

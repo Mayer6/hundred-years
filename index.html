@@ -7,15 +7,15 @@
 <meta name="description" content="百年行旅，纯代码 3D 离线第一人称历史穿越沙盒。由一人入世，观百年余波。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect fill='%23aa3623' width='36' height='36' rx='5'/%3E%3Ctext x='5' y='28' font-size='26' fill='white'%3E百%3C/text%3E%3C/svg%3E">
 <title>百年行旅 · 历史穿越沙盒</title>
-<link rel="stylesheet" href="src/ui/theme.css?v=0.6.0">
+<link rel="stylesheet" href="src/ui/theme.css?v=0.8.0">
 </head>
 <body>
 <canvas id="view" class="full" hidden aria-label="第一人称行旅"></canvas>
 <section id="front" class="full">
  <canvas class="full" id="art" aria-hidden="true"></canvas>
  <div id="mast" class="flex">
-  <div id="brand"><svg viewBox="0 0 58 39"><circle cx="30" cy="16" r="12" fill="#bc4529" stroke="none"/><path d="M2 29l12-11 6 4 11-10 10 11 4-3 11 9M5 32h48M13 36h32M7 13h14M2 10h11M39 8h11"/></svg><div>时空纪行<small>HUNDRED YEARS　·　0.6.0</small></div></div>
-  <div class="row"><button id="portraitsLink" class="txt" data-do="portraitTour"><span data-icon="people"></span>人物特写</button><button class="round sound" aria-label="声音" title="声音"></button><button class="round" data-do="guide" data-icon="help" aria-label="游玩指南" title="游玩指南"></button></div>
+  <div id="brand"><svg viewBox="0 0 58 39"><circle cx="30" cy="16" r="12" fill="#bc4529" stroke="none"/><path d="M2 29l12-11 6 4 11-10 10 11 4-3 11 9M5 32h48M13 36h32M7 13h14M2 10h11M39 8h11"/></svg><div>时空纪行<small>HUNDRED YEARS　·　0.8.0</small></div></div>
+  <div class="row"><a class="txt atelierLink" href="studio.html" aria-label="沈遥 · 3D 造型">穿越者造型</a><button id="portraitsLink" class="txt" data-do="portraitTour"><span data-icon="people"></span>人物特写</button><button class="round sound" aria-label="声音" title="声音"></button><button class="round" data-do="guide" data-icon="help" aria-label="游玩指南" title="游玩指南"></button></div>
  </div>
  <div id="intro">
   <div class="eyebrow">第一人称 · 3D 开放世界沙盒</div>
@@ -54,7 +54,10 @@
    <button class="control" data-do="neighbors" title="街坊往来 · Q"><span data-icon="people"></span>街坊<kbd>Q</kbd></button>
    <button id="callOut" class="control" data-do="signal:shout" title="高声呼喊 · R">呼喊<kbd>R</kbd></button>
   </div>
+  <button id="worldKey" class="control" data-do="world" title="天下 · I">天下<kbd>I</kbd></button>
   <button id="pace" class="control" data-do="pace" aria-pressed="false" title="慢走 · K">慢走<kbd>K</kbd></button>
+  <button id="travelShot" class="control" data-do="travelShot" hidden title="无界面留影 · O">留影<kbd>O</kbd></button>
+  <button id="perspective" class="control" data-do="perspective" title="切换视角 · N" hidden>第一人称<kbd>N</kbd></button>
   <button id="glance" class="control" data-do="glance" aria-pressed="false" title="低头看手 · V">低头<kbd>V</kbd></button>
   <button id="lantern" class="control" data-do="lantern" aria-pressed="false" title="随身灯光 · L">点灯<kbd>L</kbd></button>
  </div>
@@ -117,19 +120,29 @@
 
 <div id="loading" class="full" hidden role="status"><div class="loader"><div class="eyebrow">百年行旅</div><h2 id="sceneTitle">入世</h2><progress id="loadBar" max="100" value="1"></progress><p id="loadText"></p></div></div>
 <noscript>请在浏览器中启用 JavaScript，以运行 3D 游戏。</noscript>
-<script src="src/core/math.js?v=0.6.0"></script>
-<script src="src/core/simulation.js?v=0.6.0"></script>
-<script src="src/core/resident-data.js?v=0.6.0"></script>
-<script src="src/characters/traits.js?v=0.6.0"></script>
-<script src="src/characters/generations.js?v=0.6.0"></script>
-<script src="src/characters/recollections.js?v=0.6.0"></script>
-<script src="src/core/branch-state.js?v=0.6.0"></script>
-<script src="src/core/stream.js?v=0.6.0"></script>
-<script src="src/audio/resident-voice.js?v=0.6.0"></script>
-<script src="src/ui/cover.js?v=0.6.0"></script>
-<script src="src/ui/neighbors.js?v=0.6.0"></script>
-<script src="src/ui/inquiry.js?v=0.6.0"></script>
-<script src="src/ui/portrait-view.js?v=0.6.0"></script>
-<script src="src/game.js?v=0.6.0"></script>
+<script src="src/core/math.js?v=0.8.0"></script>
+<script src="src/core/history.js?v=0.8.0"></script>
+<script src="src/core/counsel.js?v=0.8.0"></script>
+<script src="src/core/chronicle.js?v=0.8.0"></script>
+<script src="src/core/court.js?v=0.8.0"></script>
+<script src="src/core/population.js?v=0.8.0"></script>
+<script src="src/core/society.js?v=0.8.0"></script>
+<script src="src/ui/geography.js?v=0.8.0"></script>
+<script src="src/ui/population.js?v=0.8.0"></script>
+<script src="src/ui/world-panel.js?v=0.8.0"></script>
+<script src="src/core/simulation.js?v=0.8.0"></script>
+<script src="src/core/resident-data.js?v=0.8.0"></script>
+<script src="src/characters/traits.js?v=0.8.0"></script>
+<script src="src/characters/generations.js?v=0.8.0"></script>
+<script src="src/characters/recollections.js?v=0.8.0"></script>
+<script src="src/core/branch-state.js?v=0.8.0"></script>
+<script src="src/core/stream.js?v=0.8.0"></script>
+<script src="src/audio/resident-voice.js?v=0.8.0"></script>
+<script src="src/ui/cover.js?v=0.8.0"></script>
+<script src="src/ui/neighbors.js?v=0.8.0"></script>
+<script src="src/ui/inquiry.js?v=0.8.0"></script>
+<script src="src/ui/portrait-view.js?v=0.8.0"></script>
+<script src="src/ui/traveler-view.js?v=0.8.0"></script>
+<script src="src/game.js?v=0.8.0"></script>
 </body>
 </html>

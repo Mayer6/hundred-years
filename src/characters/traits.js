@@ -95,7 +95,7 @@ function portraitTraits(job,seed,era='tang',presentAge,style='natural') {
    chinWidth:chinWidth*(child?.962:female?.892:.943),
    eyeW:eyeW*eyeGain,eyeH:eyeH*lidGain,
    tilt:tilt*(child?.83:female?1.12:1.01),
-   mouthW:mouthW*(child?.916:female?.892:.93),
+   mouthW:mouthW*(child?.916:female?.966:.93),
    nose:nose*(child?.755:female?.774:.847),
    cheek:cheek*(child?1.06:.89),browWidth:browWidth*(female?.85:.94)
   };
@@ -135,4 +135,29 @@ function illustratedScale(female,child){return child?1:female?.972:.988}
 function renderedEyeHeight(traits,style,child){
  const factor=style==='anime'?illustratedScale(traits.female,child):1;
  return (traits.chin+traits.eyeY*traits.faceLength*factor)*traits.tall
+}
+
+// Shared, appearance-only landmarks. Street meshes and portrait morphs
+// keep the same identity, eye centres, iris diameter and neutral UV charts.
+function illustratedLid(x,q,y0,cant,open,smile,closure){
+ const arc=Math.pow(Math.max(.00004,1-q*q),.693);
+ const vertical=1-q*q;
+ const tip=Math.exp(-((q+.805)**2)/.0529);
+ const y=y0+(.00046+.54*cant)*q-.00023*vertical+.00041*smile*(q+.58)
+   -.00014*tip+.00016*Math.exp(-((q-.836)**2)/.0529);
+ const top=y+(open*(1.065-.151*q-.071*q*q)-.00063*tip)*arc
+   +.00046*Math.exp(-((q+.194)**2)/.201)*arc;
+ const bot=y-(open*(.802+.108*q-.034*q*q)+.00031*Math.exp(-((q-.211)**2)/.18))*arc
+   +.00058*smile*arc;
+ const seam=y-.00187*arc*(1+.068*q);
+ return {x,y,top,bot,upper:top,lower:bot,arc,
+   hi:top+(seam-top)*closure,lo:bot+(seam-bot)*closure}
+}
+function illustratedJaw(width,h,maturity){
+ // Retain each subject's jaw/cheek ratio. Narrow the angle more than the
+ // chin, then blend back into the unmodified skull below the cheekbone.
+ const k=Math.min(1,Math.max(0,(h-.068)/.031));
+ const angle=Math.exp(-(((h-.032)/.030)**2));
+ const chin=Math.exp(-(((h-.011)/.015)**2));
+ return width*(1+(1-k*k*(3-2*k))*(.014*chin-(.077-.025*maturity)*angle))
 }

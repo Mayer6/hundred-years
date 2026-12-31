@@ -10,11 +10,12 @@ function humanFaceFit(job,seed,traits,anime=false){
   const lipSlope=(faceRand()-.48)*(weaver?.0021:.00363)+(job==='guard'?-.0009:job==='monk'?.00081:weaver?.00061:0);
   const cheek=traits.cheek+(child?.0038:female?.0024:.0014)+.00084*next();
   const gaze=.00024*next(),sideBias=next(),browArch=next(),browWidth=traits.browWidth+.74*next(),lidFold=next();
-  const eyeBias=.00084*next(),smirk=.00088*next(),philtrum=.0014*next();
+  const soft=anime&&female&&!child;
+  const eyeBias=(soft?.00043:.00084)*next(),smirk=(soft?.00047:.00088)*next(),philtrum=(soft?.00091:.0014)*next();
   const alar=((child?.0103:female?.01125:.01245)+.00119*next()+.00072*maturity)*(anime?(child?.812:female?.769:.865):1);
   const deviation=.00152*next(),ridge=(child?.0115:female?.0106:.0121)+.00174*next();
   const nostril=(child?.0675:female?.0683:.0663)+.00198*next()-.0015*maturity+
-    (anime?(child?.0008:female?.0017:.001):0);
+    (anime?(child?.0008:female?.00523:.001):0);
   const noseTip=nostril+.0092+.00163*next(),tipRadius=.0102+.0017*next()+(child?.0011:0);
   const faceFlat=(child?.71:female?.735:.774)+.061*next()-(anime?.047:0);
   const hollow=(female?.0012:.00165)+.00077*next()+.00073*maturity;
@@ -28,13 +29,13 @@ function humanFaceFit(job,seed,traits,anime=false){
   const noseBridge=(child?.42:female?.487:.557)+.047*next();
   const nasalDip=(child?.00052:female?.00075:.00126)+.00048*next();
   const mouthHeight=(child?.0414:female?.043:.0424)+.00137*next()+.0012*smile+philtrum+
-    (anime?(child?.0017:female?.0044:.0028):0);
+    (anime?(child?.0017:female?.00925:.0028):0);
   const chinDepth=(child?.00086:female?.0017:.0029)+.0014*next();
   const foldSet=.00137*next(),browTail=.00122*next(),lipArc=.00088*next(),part=.019*next(),arch=.005*next();
   return {cheek,gaze,sideBias,browArch,browWidth,lidFold,eyeBias,smirk,alar,deviation,ridge,nostril,
     noseTip,tipRadius,faceFlat,hollow,cheekX,chinZ,forehead,eyeDepth,lipVolume,malar,broad,angular,fat,
     glabella,noseBridge,nasalDip,chinDepth,foldSet,browTail,part,arch,smile,
-    mouthHeight:mouthHeight+.66*lipArc,lipSlope:lipSlope+.00368*smile-.66*lipArc};
+    mouthHeight:mouthHeight+.66*lipArc,lipSlope:lipSlope+.00368*smile-.66*lipArc+(soft?.00049:0)};
 }
 // Bind meshes for articulated street residents. All dimensions are local metres.
 // The same seed selects proportions and wardrobe at both distances.
@@ -47,6 +48,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
   const details=portraitTraits(job,seed,era,pose?.age,anime?'anime':undefined);
   const {tall,breadth,female,age,chin,faceLength,wide,jawRatio,eyeX,eyeY,eyeW,eyeH,tilt,
     beard,nose,maturity,chinWidth,wardrobe:{cloth,band,skirt,trouser,accent}}=details;
+  const soft=anime&&female&&!child;
   const fit=humanFaceFit(job,seed,details,anime);
   const grooming=anime?illustratedHairPlan(job,era,details):null;
   const dark='#28252a',linen='#e7d8b4',leather='#654032',gold='#d7a451';
@@ -556,6 +558,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
       const slim=(child?.003:female?.011:.004)*(1-.47*maturity);
       width*=1-slim*bell(h-.057,.027)+.011*fat*bell(h-.076,.031);
       depth-=.00103*bell(h-.046,.042);
+      if(soft)width=illustratedJaw(width,h,maturity);
     }
     if(monk){
       // Bring the crown to a tangent ellipsoid with no angular rim.
@@ -597,7 +600,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
         -.0007*bell(ax-.063,.013)*bell(h-.127,.023);
       const ridgeWidth=(child?.0098:female?.0093:.0109)+.00071*faceFlow;
       const tipH=noseTip+.00017*tipSkew*side;
-      const bridge=nose*((female?.424:.469)*bell(central,ridgeWidth)*bell(h-tipH-.0181,.0344)
+      const bridge=nose*((soft?.382:female?.424:.469)*bell(central,ridgeWidth)*bell(h-tipH-(soft?.0146:.0181),soft?.0264:.0344)
         +.571*bell(central,.00971+tipSkew*.00037)*bell(h-tipH,.00971)
         +.217*bell(r,.00573)*bell(h-nostril-.0044,.00604))
         +.00237*bell(central,.00457)*bell(h-nostril-.00071,.00588)
@@ -609,7 +612,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
         +.00059*bell(ax-.053,.022)*bell(h-.089,.0213)
         +.00106*smile*bell(ax-.035,.022)*bell(h-.078,.018)
         -.00107*maturity*(1-fat)*bell(ax-.05,.0235)*bell(h-.055,.029);
-      const lips=.00354*bell(x,.027)*bell(h-mouthHeight-.003,.021)
+      const lips=(soft?.00313:.00354)*bell(x,.027)*bell(h-mouthHeight-.003,.021)
         -.00029*bell(x,.0035)*bell(h-mouthHeight-.012,.007)
         -.00068*bell(ax-mouthW,.0042)*bell(h-mouthHeight-.0034*smile,.006)
         -.00086*bell(x,.0163)*bell(h-mouthHeight+.0102,.0051)
@@ -780,7 +783,8 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
   const crease=blend(skin,'#99473e',.254);
   for(const side of [-1,1]){
     const y0=eyeY+side*eyeBias;
-    const height=anime?eyeH*(((female?1.133:1.103)+.031*side*sideBias+.027*side*palpebral)*
+    const height=soft?eyeH*(1.146+side*(.011*sideBias+.009*palpebral)-.141*smile)+.00011:
+      anime?eyeH*(((female?1.133:1.103)+.031*side*sideBias+.027*side*palpebral)*
       (child?.992:female?.964:.975)-.141*smile):
       eyeH*((female?1.157:1.116)+.041*side*sideBias-.141*smile);
     const targetX=side*(eyeX-eyeX*.0116/.86)+gaze;
@@ -789,6 +793,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
       const x=side*(eyeX+eyeW*q),t=max(.00004,1-q*q),arc=t**.727;
       if(anime){
         const cant=.00031+.637*tilt+.00015*side*sideBias+(child?.00016:female?.00082:guard?.00117:.00058)+.00065*eyeCut;
+        if(soft)return illustratedLid(x,q,y0,cant,height,smile,closure);
         const y=y0+cant*q-.00036*t+.00062*smile*(q+.72);
         const a=t**.771,tip=bell(q+.816,.224);
         const top=y+(height*(1.025-.164*q-.052*q*q)-.00121*tip)*t**(child?.669:.763)+.00047*bell(q+.133,.39)*a;
@@ -804,6 +809,8 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
     }
     const lensOffset=(x,h)=>{
       const q=(side*x-eyeX)/eyeW;
+      if(soft)return .00068+.00313*(1-q*q)-.00086*sq((h-y0)/.0087)
+        +.00049*bell(x-targetX,.0094)*bell(h-targetY,.0091);
       if(anime)return .00072+.00367*(1-q*q)-.00092*sq((h-y0)/.00845)
         +.00061*bell(x-targetX,.0092)*bell(h-targetY,.0089);
       return .00047+.00308*(1-q*q)-.00074*sq((h-y0)/.0052)
@@ -833,8 +840,8 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
           if(anime){
             const angle=Math.atan2(h-targetY,x-targetX);
             const glimmer=bell(r-.72,.183)*max(0,-sin(angle));
-            const stone=blend(irisHue,details.irisLight,.476*glimmer);
-            const shadow=.42*smooth(-.24,.786,(h-targetY)/radius);
+            const stone=blend(irisHue,details.irisLight,(soft?.568:.476)*glimmer);
+            const shadow=(soft?.344:.42)*smooth(-.24,.786,(h-targetY)/radius);
             col=pupil?blend('#201823','#3a2532',.19*glimmer):
               blend(shade(stone,.13*glimmer-shadow),'#241b28',max(.872*smooth(.778,.997,r),.811*smooth(.61,.39,r)));
           }else col=pupil?'#171719':blend(shade('#58372a',.112*(1-v)-.174*v),'#251d1b',smooth(.73,.988,r));
@@ -875,7 +882,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
         g.material=7;
         const margin=(q,v)=>{
           const r=lid(q,0),arc=pow(max(.001,1-q*q),.47);
-          const w=(upper?(female?.00192:child?.00161:.00152):.00054)*
+          const w=(upper?(soft?.00179:female?.00192:child?.00161:.00152):soft?.00036:.00054)*
             (.187+.813*arc)*(upper?1+.34*q:.69+.35*q);
           const delta=(upper?1:-1)*((v-.092)*w);
           const col=upper?blend(ink,hair,.1+.33*v*v):
@@ -917,10 +924,10 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
     const browShape=t=>{
       if(anime){
         const male=!female&&!child;
-        const rise=(guard?.00312:male?.00204:female?.00137:.00061)+browFlow*.00081;
+        const rise=(guard?.00312:male?.00204:female?.00058:.00061)+browFlow*.00081;
         const peak=(male?.00185:.00321)+.00077*browArch+[0,.00074,-.00045,.00026][(seed>>>3)%4];
         const x=side*(eyeX+(male?.02372:.02311)*wide*t+.00014);
-        const h=y0+(child?.0203:female?.0194:.0171)+.00073*side*sideBias+browLift+rise*t+
+        const h=y0+(child?.0203:female?.01871:.0171)+(soft?.00041:.00073)*side*sideBias+browLift+rise*t+
           peak*(1-sq(t-.188))+.00091*bell(t-.508,.294)-(.0057+.00071*browFlow)*max(0,t-.286)**1.77+.00119*smile*(t-.251);
         const w=(child?.00306:female?.00332:.00496)*(1+.149*browWidth)*
           (.086+.923*pow(max(.00001,1-t*t),.697))*(1-.396*t);
@@ -950,7 +957,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
       paint(17,2,(u,v)=>{
         const t=(2*u-1)*.993,[x,h,w]=browShape(t);
         const rise=h+(v-.51)*w+.00013*sin(u*12.08);
-        const tint=blend(ink,skin,child?.271:female?.226:.147);
+        const tint=blend(ink,skin,child?.271:female?.298:.147);
         const color=blend(tint,skin,.181*sq(2*v-1)+.222*smooth(.61,.989,-t)+.046*t*t);
         return [x,chin+rise,faceZ(x,rise)+.00099+.00028*sin(PI*v),color];
       },false,side<0);
@@ -969,7 +976,7 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
   const lip=anime?blend(skin,child?'#cd756d':female?'#b63949':'#924e48',child?.404:female?.663-.17*maturity:.421):
     blend(skin,female?'#b6554d':'#a45249',(female?.593:.441)-maturity*.068);
   const mouth=(u,upper)=>{
-    const t=(2*u-1)*.986,x=t*mouthW,arc=pow(1-t*t,.82);
+    const t=(2*u-1)*.986,x=t*mouthW,arc=pow(1-t*t,soft?.746:.82);
     const h=mouthHeight+smirk*t+lipSlope*t*t+arc*speak*(upper?.0016:-.0088);
     return [x,h,arc];
   };
@@ -977,12 +984,12 @@ function buildHuman(g,job,era,seed,phase=null,pose={}) {
     const [x,low,arc]=mouth(u,false),high=mouth(u,true)[1];
     const h=mix(low,high,v)+.00045*(v*2-1)*arc;
     return [x,chin+h,faceZ(x,h)+.0007+.001*arc];
-  },(u,v,j)=>speak>.47&&j===3&&u>.17&&u<.83?'#d2b99b':j===0?'#883f3c':'#50272a');
+  },(u,v,j)=>speak>.47&&j===3&&u>.17&&u<.83?'#d2b99b':j===0?'#883f3c':soft?'#7b383f':'#50272a');
   for(const upper of [true,false]){
     paint(20,4,(u,v)=>{
       const [x,seam,arc]=mouth(u,upper);
       const w=upper?.00481+.00112*bell(abs(x/mouthW)-.267,.211):-.00651-.00057*bell(x/mouthW,.49);
-      const h=seam+(upper?.00043:-.00043)*arc+w*lipVolume*arc*v*(anime?.842:1);
+      const h=seam+(upper?.00043:-.00043)*arc+w*lipVolume*arc*v*(soft?(upper?.977:.922):anime?.842:1);
       const c=shade(lip,(upper?-.072:.069)-.134*bell(v,.147)-.039*abs(x/mouthW));
       return [x,chin+h,faceZ(x,h)+.00051+(.0027+.001*sin(PI*v))*arc*(1-v*v),
         blend(c,skin,.55*v**3),u,upper?.5+.5*v:.5-.5*v];

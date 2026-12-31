@@ -33,6 +33,9 @@ const Sim = (() => {
     return rules.filter(([name, pattern]) => parts.some(t => t.includes(name) || pattern.test(t))).map(r => r[0]);
   }
   const actions = Object.fromEntries([
+    ['deliver','托付乡人','按人号送去口粮或书册，惠及一户人家',2],
+    ['dispatch','托人进言','2 钱、1 份口粮，递交一份有时限的建议',2],
+    ['palace','玄武门密信','查证、结交与劝谏，按所选计划消耗钱粮和时间',0],
     ['observe','观察自身','辨认衣着与随身物件，确认身份',0],
     ['talk','攀谈','听取街坊消息，增进交情',1],
     ['learn','学习礼俗','跟随乡人熟悉口音和礼节',2],
@@ -63,8 +66,8 @@ const Sim = (() => {
     h = Math.imul(h ^ (h >>> 15),0x846ca68b);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
-  function record(s,text) {
-    s.log.push({day:s.day,text});
+  function record(s,text,day=s.day) {
+    s.log.push({day,text});
     if (s.log.length>400) s.log.shift();
     return text;
   }
@@ -110,6 +113,7 @@ const Sim = (() => {
       baseTech:tech,initialPower:roles[role][2],initialTrust:known?12:0,peakPower:0,shock:null
     };
     s.history.push(frame(s));
+    if(config.worldVersion===1)Chronicle.init(s);
     record(s,known?'你带着记忆醒来。'+host:'意识落入一具陌生的身体。先看看衣着和双手，或向旁人打听。');
     if (role==='wild' && known) record(s,'孤身求生。开试田，或学会乡音并结交街坊，才能稳定获得口粮。');
     return s;
@@ -146,10 +150,22 @@ const Sim = (() => {
     return t;
   }
   const seaRisk = s => Math.round(10000*0.32/(1+s.tech/36+s.resilience/40+talent(s,'舟舆')*0.7))/10000;
-  function cost(s,id) {
+  function cost(s,id,arg) {
     if (!has(actions,id)) return '没有这种行动。';
     if (s.day>=END) return '百年已满，本条时间线已结算。';
     if (s.dead) return '此生已尽。仍可推进时间，观察后世。';
+    if(id==='deliver'){
+      if(!s.chronicle||typeof arg!=='string'||!/^(relief|school)\/(?:0|[1-9][0-9]{0,5})$/.test(arg))return '人号或托付事项无效。';
+      const [kind,slot]=arg.split('/');
+      if(+slot<({'都城':89,'乡村':48,'山林':4})[s.config.environment])return '请当面与本地街坊交流。';
+      if(s.day+2>END)return '余下时间不足。';
+      if(kind==='relief'&&s.food<2||kind==='school'&&s.coins<3)return '随身钱粮不足。';
+      return ''
+    }
+    if (id==='dispatch'||id==='palace') {
+      if (!s.chronicle) return '旧旅程保留原有推演规则。';
+      return id==='dispatch'?Chronicle.cost(s,arg):PalaceChronicle.cost(s,arg)
+    }
     if (s.day+actions[id].days>END) return '余下时间不足，请推进至百年结算。';
     const [cash,grain]=costs[id]||[0,0];
     if (s.coins<cash) return '需要 '+cash+' 钱，可做工或售粮。';
@@ -174,13 +190,14 @@ const Sim = (() => {
       s.age++;
       if (s.age>=s.lifespan) die(s,'寿终');
     }
-    const climate = 960+Math.floor(roll(seed,n,10)*81);
-    const hit = roll(seed,n,11)<eras[s.config.era][4];
-    const hazard = ['大旱','洪涝','时疫','兵乱','地动'][Math.floor(roll(seed,n,12)*5)];
-    const damage = hit?100+Math.floor(roll(seed,n,13)*230):0; // per thousand
+    const historic=s.chronicle?Chronicle.annual(s,n):null;
+    const climate = historic?historic.climate:960+Math.floor(roll(seed,n,10)*81);
+    const hit = historic?historic.damage>0:roll(seed,n,11)<eras[s.config.era][4];
+    const hazard = historic?historic.hazard:['大旱','洪涝','时疫','兵乱','地动'][Math.floor(roll(seed,n,12)*5)];
+    const damage = historic?historic.damage:hit?100+Math.floor(roll(seed,n,13)*230):0; // per thousand
     const protection = clamp(s.resilience-10 + (s.tech-s.baseTech)*0.3 +
       (hazard==='大旱'?s.irrigation*0.4:hazard==='时疫'?(s.welfare-55)*0.5:0),0,90);
-    const loss = Math.round(damage*(1-protection/100));
+    const loss = historic?historic.loss:Math.round(damage*(1-protection/100));
     if (s.adoption>0) {
       const spread = 0.032 + s.network/1200 + s.reach/2300 + (s.tech-s.baseTech)/2500;
       s.adoption = round(clamp(s.adoption+spread*s.adoption*(1-s.adoption/100)));
@@ -201,8 +218,9 @@ const Sim = (() => {
     s.mortalityAverted+=Math.round(s.population*(damage-loss)/16500);
     s.population=next(s.population,loss,clamp(gain*0.022+(s.welfare-55)*0.00008,-0.01,0.035));
     s.baselinePopulation=next(s.baselinePopulation,damage,0);
-    s.shock=hit?{year:s.year,type:hazard,damage,loss}:null;
-    if (hit) record(s,'本地遭遇'+hazard+'，减产 '+(loss/10)+'%'+(damage>loss?'，防备挽回 '+round((damage-loss)/10)+' 个百分点。':'。'));
+    s.shock=hit?{year:historic?historic.year:s.year,type:hazard,damage,loss}:null;
+    if (historic&&s.shock) s.shock.records=historic.records;
+    if (hit) record(s,(historic?'本局年结 · '+historic.year+' 年 · ':'本地遭遇')+hazard+'，减产 '+(loss/10)+'%'+(damage>loss?'，防备挽回 '+round((damage-loss)/10)+' 个百分点。':'。'));
     s.history.push(frame(s));
     if (s.adoption>=50) unlock(s,'半城皆用');
     if (s.mortalityAverted>=100) unlock(s,'救百人于危难');
@@ -217,7 +235,8 @@ const Sim = (() => {
     const until=Math.min(END,s.day+days);
     while (s.day<until) {
       const step=s.dead?360:10;
-      s.day=Math.min(until,(Math.floor(s.day/step)+1)*step);
+      const target=Math.min(until,(Math.floor(s.day/step)+1)*step);
+      s.day=s.chronicle?Chronicle.next(s,target):target;
       // A settled household supplies monthly meals. A wanderer must provision.
       if (!s.dead && s.day%10===0) {
         if (settled(s) && s.day%30===0) {
@@ -232,7 +251,9 @@ const Sim = (() => {
           else if (s.day%30===0) record(s,s.role==='wild'?'缺粮伤身。先踏勘取食，再开试田，或学会礼俗并结交乡人。':'缺粮伤身，观察身份、结交街坊或做工可安顿下来。');
         }
       }
+      // Close the old harvest before processing an event in the new year.
       if (s.day%360===0) annual(s);
+      if(s.chronicle)Chronicle.advance(s,(text,day)=>record(s,text,day));
     }
   }
   function advance(s,days) {
@@ -248,8 +269,36 @@ const Sim = (() => {
   function act(s,id,npcId='') {
     const why=cost(s,id,npcId);
     if (why) return why;
+    if(id==='dispatch'||id==='palace'){
+      const a=id==='palace'?PalaceChronicle.steps[npcId]:{coins:2,food:1,days:2};
+      s.coins-=a.coins;s.food-=a.food;
+      s.counts[id]=(s.counts[id]||0)+1;
+      tick(s,a.days);
+      if(s.dead)return record(s,'此生已尽，未能送达。');
+      let text;
+      if(id==='dispatch'){
+        const result=Chronicle.submit(s,npcId);
+        text=result.lead+' · '+result.outcome+'。'+result.line;
+        if(result.accepted)unlock(s,s.chronicle.titles.at(-1))
+      }else text=PalaceChronicle.commit(s,npcId);
+      s.peakPower=Math.max(s.peakPower,s.power-s.initialPower);
+      return record(s,text)
+    }
+    if(id==='deliver'){
+      const [kind,slot]=npcId.split('/');
+      if(kind==='relief')s.food-=2;else s.coins-=3;
+      s.counts.deliver=(s.counts.deliver||0)+1;
+      tick(s,2);
+      return record(s,'已将'+(kind==='relief'?'两份口粮':'一卷书册')+'送至第 '+(Number(slot)+1)+' 号住户。')
+    }
     const [cash,grain]=costs[id]||[0,0];
     s.coins-=cash; s.food-=grain;
+    // Old packets retain their exact original ordering. A project in a
+    // new world helps only after its completion, never during construction.
+    if(s.chronicle&&actions[id].days){
+      tick(s,actions[id].days);
+      if(s.dead)return record(s,'此生已尽，这次行动没有完成。')
+    }
     const count=s.counts[id]=(s.counts[id]||0)+1;
     let text='';
     function inc(k,n){s[k]=round(clamp(s[k]+n));}
@@ -341,7 +390,7 @@ const Sim = (() => {
     }
     s.peakPower=Math.max(s.peakPower,s.power-s.initialPower);
     if (s.health===0) die(s,'遭遇意外');
-    tick(s,actions[id].days);
+    if(!s.chronicle)tick(s,actions[id].days);
     if (s.dead) text+=' 此生已尽，可继续推演后世。';
     return record(s,text);
   }

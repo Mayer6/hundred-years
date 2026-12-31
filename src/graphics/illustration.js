@@ -41,9 +41,9 @@ vec3 jewelEye(vec3 pigment,vec3 n,float daylight,float warmth){
  float collar=gauss(r-.51,.046)*(.5+.5*sin(angle*23.+.84));
  vec3 jewel=normalize(max(vec3(.034),pigment*vec3(1.,1.12,1.06)));
  jewel=mix(jewel,jewel*vec3(.78,1.07,1.12),smoothstep(-.03,.09,pigment.g-pigment.r));
- vec3 inner=vec3(.079,.047,.097)+vec3(.074,.038,.063)*lower;
+ vec3 inner=vec3(.081,.065,.102)+vec3(.081,.049,.063)*lower;
  vec3 tint=pigment*vec3(1.04,1.055,1.146);
- tint*=.78+.33*lower+.50*(rays.r-.37);
+ tint*=.81+.27*lower+.37*(rays.r-.37);
  tint+=jewel*((.098+.154*petals)*arc+.091*collar);
  tint+=vec3(.023,.027,.036)*gauss(r-.855,.084)*lower;
  tint*=1.-.09*phenotype.y;
@@ -53,7 +53,7 @@ vec3 jewelEye(vec3 pigment,vec3 n,float daylight,float warmth){
  vec2 key=vec2(dot(sun,rightV),dot(sun,upV));
  vec2 tilt=vec2(dot(n,rightV),dot(n,upV));
  vec2 h=p-vec2(-.321,.255)-key*.079+tilt*.224;
- float crisp=1.-smoothstep(.105-width,.136+width,length(h*vec2(.86,1.12)));
+ float crisp=1.-smoothstep(.087-width,.144+width,length(h*vec2(.86,1.12)));
  float shine=gauss2(h,vec2(.213,.168));
  float dot2=gauss2(h-vec2(.211,.093),vec2(.043,.049)+width*.24);
  float dot3=gauss2(h-vec2(.605,-.595),vec2(.079,.068)+width*.19);
@@ -116,7 +116,8 @@ vec3 shadeIllustrated(vec3 albedo,vec3 n,vec3 e,float d,float farShadow){
   return mix(albedo,vec3(.091,.057,.105),.21)*(sky*(.85+.19*keyLight)+.54*flame);
  }else if(iris){
   // Warm corners are built into the sclera. The top rim stays in shade.
-  return albedo*(sky*vec3(.961,.969,1.)*(.88+.113*keyLight)+flame*.64);
+  vec3 ivory=mix(albedo,vec3(.821,.772,.736),.18);
+  return ivory*(sky*vec3(.952,.957,.966)*(.856+.123*keyLight)+flame*.61);
  }else if(face||lips){
   vec3 shade=vec3(.786,.633,.682)+vec3(.067,.078,.076)*halfLight;
   shade+=vec3(.056,.068,.071)*hardLight+vec3(.11,.176,.164)*keyLight;
@@ -144,7 +145,7 @@ vec3 shadeIllustrated(vec3 albedo,vec3 n,vec3 e,float d,float farShadow){
     albedo=mix(albedo,facePaint(albedo,q,brush,keyLight),1.-smoothstep(.52,2.05,brush));
    float cheekColour=(.54+.46*phenotype.w)*(.76+.24*(1.-maturity));
    vec4 skinMap=texture(faceTint,surfaceUV);
-   albedo*=1.+.36*(skinMap.rgb-.5);
+   albedo*=1.+.27*(skinMap.rgb-.5);
    // Cooler shade below the fringe, and a fine warm glaze at the outer eye.
    shade-=vec3(.085,.121,.114)*fringe*(.62+.38*softShadow);
    albedo+=vec3(.024,-.067,-.039)*upperLid*(.37+.63*phenotype.w);
@@ -154,9 +155,12 @@ vec3 shadeIllustrated(vec3 albedo,vec3 n,vec3 e,float d,float farShadow){
    hot+=.049*lustre*(.2+.8*phenotype.w);
    albedo+=vec3(.048,-.032,-.014)*(cheek*cheekColour+.64*tip);
    albedo-=vec3(.133,.193,.162)*skinMap.a*(.04+.57*maturity*maturity);
-   shade-=vec3(.098,.135,.151)*(lid*.57+brow*.38+chin*.36+sidePlane*.47);
-   shade-=vec3(.081,.156,.159)*shadow;
-   hot+=.132*gauss2(q-vec2(-1.12,76.),vec2(3.65,2.23));
+   shade-=vec3(.098,.135,.151)*(lid*.44+brow*.28+chin*.34+sidePlane*.48);
+   float cheekBone=gauss2(vec2(x-39.,q.y-91.),vec2(23.,14.));
+   vec3 fillTone=vec3(.028,.011,.009)*cheekBone+vec3(.012,.009,.008)*lid;
+   shade+=fillTone*(.4+.6*phenotype.w);
+   shade-=vec3(.061,.116,.115)*shadow;
+   hot+=.089*gauss2(q-vec2(-1.12,77.8),vec2(3.65,2.23));
    hot+=.045*gauss2(q-vec2(-1.42,89.),vec2(2.8,9.));
    hot+=.056*cheek*max(.0,soft);
    hot+=.025*gauss2(q-vec2(-7.,145.),vec2(27.,19.));
@@ -166,9 +170,9 @@ vec3 shadeIllustrated(vec3 albedo,vec3 n,vec3 e,float d,float farShadow){
    float pearl=gauss2(surfaceUV-vec2(.423,.284),vec2(.104,.053));
    float fine=gauss2(surfaceUV-vec2(.587,.265),vec2(.043,.039));
    albedo*=1.+.353*(texture(detailTint,tileCoord(surfaceUV,vec2(1.))).rgb-.5);
-   albedo=mix(albedo,albedo*vec3(1.124,.783,.914),.38+.38*phenotype.w);
-   shade*=1.-seam*.172;
-   hot+=.232*pearl+.138*fine;
+   albedo=mix(albedo,albedo*vec3(1.085,.86,.948),.38+.38*phenotype.w);
+   shade*=1.-seam*.126;
+   hot+=.158*pearl+.112*fine;
   }
   vec3 illumination=shade*sky+.096*tint*sunlight+flame;
   c=albedo*illumination;

@@ -9,6 +9,7 @@ uniform float category,texel;
 uniform int lightCount;
 out vec4 frag;
 ${materialLibrary}
+${travelerSurfaceGLSL}
 float visibility(float lit){
  vec2 edge=abs(L.xy-.5);
  float outside=max(edge.x,edge.y);
@@ -24,6 +25,23 @@ void main(){
  vec3 n=normalize(N);if(dot(n,e)<0.)n=-n;
  bool person=category>.5;
  vec3 base=C;
+ if(category>2.5){
+  vec3 key=normalize(sun);
+  vec3 edge=normalize(vec3(-key.x,.57,-key.z));
+  vec3 fill=mix(vec3(.14,.18,.275),vec3(.436,.462,.486),weather.x);
+  vec3 keyColor=mix(vec3(.17,.217,.355),mix(vec3(.991,.931,.856),vec3(1.27,.667,.35),weather.y),weather.x);
+  float lit=visibility(max(0.,dot(n,key)));
+  float vis=(.23+.77*lit)*(1.-.58*moisture.x);
+  vec3 rim=mix(vec3(.356,.458,.65),vec3(.715,.763,.84),weather.x);
+  vec3 skin=trShade(C,localPoint,P,n,e,material,surfaceUV,key,keyColor,fill,edge,rim,vis,.97,.58+.42*weather.x,1.);
+  for(int i=0;i<7;i++){
+   if(i>=lightCount)break;
+   vec3 r=lamps[i].xyz-P;
+   float k=clamp(lamps[i].w*max(.0,dot(n,normalize(r)))/(.36+dot(r,r)),.0,1.);
+   skin+=(C+.12)*vec3(1.,.61,.321)*.62*k;
+  }
+  frag=vec4(skin,1.);return;
+ }
  if(person){
   float coarse=visibility(max(0.,dot(n,sun)));
   vec3 personColor=renderActor(C,n,e,d,coarse);

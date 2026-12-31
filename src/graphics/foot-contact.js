@@ -143,6 +143,15 @@ function makeFootContact(gl,program){
  function avatar(o,key,camera){
   // The body builder's local forward is -Z. Skip submerged or airborne
   // first-person feet and poses that lie entirely below the viewport.
+  if(o.travelerBody){
+   if((o.y||0)<-.15||(o.y||0)>.22)return;
+   for(let side of [-1,1]){
+    const a=o.pose[0]+(side<0?PI:0);
+    mark(side*.147,.044+sin(a)*o.pose[1]*.36,max(.0,cos(a))*.105*o.pose[1]+max(0,o.y||0),
+     .116,.23,.47,side*.09)
+   }
+   return
+  }
   if((camera.pitch||0)>-.52||(o.y||0)<-.16||(camera.feet||0)>.13)return;
   const run=key.startsWith('avatar:run'),jump=key.startsWith('avatar:jump');
   const motion=run||key.startsWith('avatar:walk')||key.startsWith('avatar:lantern');
