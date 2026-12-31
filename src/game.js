@@ -196,6 +196,7 @@ function setup(){
  <label>纬度（北为正）<input id="lat" type="number" step="any" value="${c.lat}"></label>
  <label>经度（东为正）<input id="lon" type="number" step="any" value="${c.lon}"></label>
  </div><p class="note" style="margin-top:7px">经纬度与种子共同决定地貌细节。采用架空聚落，无卫星数据。</p>
+ <div id="eraPreview" class="block" aria-live="polite"></div>
  <h3>穿越者</h3><div class="formgrid">
  <label>穿越方式<select id="mode">${opt({soul:'魂穿 · 附身本地人',body:'身穿 · 本体入世'},c.mode)}</select></label>
  <label>身份<select id="role">${opt(roles,c.role)}</select></label>
@@ -211,7 +212,14 @@ function setup(){
  <div id="weights">${Object.keys(Sim.weights).map((t,i)=>'<label>'+t+' %<input type="number" value="'+c.weights[i]+'"></label>').join('')}</div>${chip('resetW','恢复默认')}</details>
  `,btn('close','取消')+btn('accept','确认设定','primary')+btn('begin','确认并入世','primary'));
  let mode=()=>{const body=$('mode').value==='body';$('memory').disabled=body;$('appearanceBox').hidden=!body};mode();$('mode').onchange=mode;
- $('era').onchange=()=>{const [,y,place,,env]=eras[$('era').value];$('year').value=y;$('place').value=place;$('env').value=env};
+ const eraPreview=()=>{
+  const el=$('eraPreview');if(!el||typeof EraWorld==='undefined')return;
+  const y=Number($('year').value);if(!Number.isInteger(y)||!y){el.textContent='请输入有效年份。';return;}
+  const t=EraWorld.describe({era:$('era').value,year:y,lat:Number($('lat').value),lon:Number($('lon').value)});
+  el.innerHTML='<b>'+esc(t.phase?.name||(t.fiction?'架空时空':'此年份尚无完整考据'))+'</b>'+note(esc(t.phase?.history||'不套用其他时代历史'))+note(esc(t.land.name+' · '+t.land.pattern));
+ };
+ $('era').onchange=()=>{const [,y,place,,env]=eras[$('era').value];$('year').value=y;$('place').value=place;$('env').value=env;eraPreview()};
+ for(const k of ['year','lat','lon'])$(k).oninput=eraPreview;eraPreview();
  $('system').oninput=preview;preview()
 }
 function preview(){
@@ -231,6 +239,7 @@ function checkConfig(c){
  if(!c||!inList(eras,c.era)||!inList(roles,c.role)||!['body','soul'].includes(c.mode)||typeof c.memory!=='boolean'||!['都城','乡村','山林'].includes(c.environment))return '开局设定无效';
  if(c.avatar!==undefined&&(c.avatar!=='yao'||c.mode!=='body'))return '穿越者外观与开局不符';
  if(c.worldVersion!==undefined&&c.worldVersion!==1)return '世界模型版本不受支持';
+ if(c.contextVersion!==undefined&&c.contextVersion!==1)return '时代背景版本不受支持';
  if(!Number.isInteger(c.year)||!c.year||abs(c.year)>9999999)return '请输入非零整数年份，绝对值不超过 9999999';
  if(typeof c.place!=='string'||!c.place.trim()||c.place.length>20||typeof c.system!=='string'||c.system.length>180)return '请检查地点和系统描述长度';
  if(!Number.isFinite(c.lat)||abs(c.lat)>90||!Number.isFinite(c.lon)||abs(c.lon)>180)return '纬度范围 ±90，经度范围 ±180';
@@ -369,7 +378,7 @@ async function openDemo(entry){
 }
 function start(){
  if(read('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
- enterGame(Sim.create({...custom,worldVersion:1}))
+ enterGame(Sim.create({...custom,worldVersion:1,contextVersion:1}))
 }
 const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
 function nearest(){
@@ -1116,7 +1125,7 @@ function command(op){
  case 'immersive':hiddenUI=!hiddenUI;framing();$('toast').hidden=true;break;
  case 'sky':if(Object.hasOwn(skies,id)){skyMode=id;write('skyMode',id);closePanel();toast('天色 · '+skies[localWeather(state)])}break;
  case 'quality':detail=+id;write('quality',detail);closePanel();break;
- case 'fresh':enterGame(Sim.create({...custom,worldVersion:1}));break;
+ case 'fresh':enterGame(Sim.create({...custom,worldVersion:1,contextVersion:1}));break;
  case 'era':choose(id);break;
  case 'setup':setup();break;
  case 'accept':case 'begin':if(confirmConfig()&&k==='begin')start();break;

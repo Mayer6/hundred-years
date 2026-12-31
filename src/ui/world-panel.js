@@ -2,7 +2,7 @@
 // Inspecting the world is free. Every change is routed back through the
 // simulation's normal validation and replay path.
 const worldPanel=(()=>{
- const tags={overview:'天下',city:'长安',geo:'地理',annals:'史事',lives:'人物',people:'众生'};
+ const tags={overview:'天下',context:'时代',city:'长安',geo:'地理',annals:'史事',lives:'人物',people:'众生'};
  const classes={drought:'旱情',relief:'赈济',quake:'震动',migration:'迁徙',war:'兵乱',school:'兴学',irrigation:'开渠',
   trade:'商运',harvest:'年成',tax:'徭役',cold:'寒潮',epidemic:'时疫',flood:'水患'};
  const link=(doit,text,cls='wpLink')=>btn(doit,esc(text),cls);
@@ -66,13 +66,43 @@ const worldPanel=(()=>{
   else if(s.day<Sim.END&&w&&Chronicle.catalog(s.config).length)html+=desc('若你记得后来发生的事','打开先知年表，挑一个史事提前准备。',link('world:future','选择契机 ›'));
   if(last)html+=desc('已改写 · '+last.title,last.result,marker(last.id,'看对照'));
   if(w?.titles.length)html+='<div class="wpHonors">'+badges(s)+'</div>';
-  html+='<div class="wpLinks">'+link(city?'world:city':'world:geo',panel)+link('world:lives',life+' 人有传记')+link('world:people','百万居民 ›')+'</div>';
+  html+='<div class="wpLinks">'+link('world:context','时代背景 ›')+link(city?'world:city':'world:geo',panel)+link('world:lives',life+' 人有传记')+link('world:people','百万居民 ›')+'</div>';
   if(colony)html+='<div class="wpLocal"><b>'+esc(colony.name)+' · 地区指数</b><div class="wpMeters">'+
     bar('余粮',colony.food)+bar('水源',colony.water)+bar('安定',colony.security)+bar('民生',colony.health)+'</div></div>';
   if(slice.length)html+='<h3>近日与旧闻</h3>'+slice.map(row).join('');
   if(!slice.length)html+=note(Chronicle.catalog(s.config).length?'尚未走到首条史事。城中居民只知道当下的消息。':'这个开局没有配套史事，天气和居民仍然推演。');
   return html+note('气温、风力和降水为本局模拟。天灾史料记录地理范围与纪年，街坊的实际损益取决于本局选择。')
  }
+
+ function context(){
+  const s=state,e=EraWorld.describe(s.config,s.day),w=s.chronicle;
+  const p=e.phase;
+  const season=['冬','冬','春','春','春','夏','夏','夏','秋','秋','秋','冬'][Math.floor(s.day/30)%12];
+  const baseline=EraWorld.seasonal(s.config,Math.floor(s.day/30));
+  const stamp=p?(dateY(p.from)+' 至 '+dateY(p.to)):'未覆盖的历史时间窗';
+  let html='<div class="wpFact"><span>原史背景 · '+esc(dateY(e.year))+'</span><h3>'+esc(p?.name||(e.fiction?'架空时空':'年代待考据'))+'</h3>'+
+   '<p>'+esc(p?.transition||p?.polity||'不推定历史政权')+'</p>'+note(esc(stamp+' · 年级阶段，不表示具体日期'))+'</div>';
+  if(p)html+=desc('历史与社会',p.history+(p.transition?' 此年存在先后变化，此处仅列原史全年背景；具体时点见史事。':''))+desc('人物生活',p.society);
+  if(w?.branches.length)html+=note('此处为原史参照，本局人物及已改写事件以纪事为准。');
+  html+='<h3>地理与季节</h3>'+desc(e.land.name,e.land.terrain)+desc(season+'季 · '+e.land.pattern,e.land.farm);
+  if(baseline&&s.config.contextVersion===1)html+=note('本月模拟基准 '+baseline.mean+'℃ · 降水权重 '+baseline.rain+'%。'+e.climateCaution);
+  else html+=note('当前旅程保留原天气模型。'+e.climateCaution);
+  if(e.geography)html+=desc(e.geography.region,e.geography.terrain,link('world:geo','看地图 ›'))+desc('交通与地望',e.geography.roads);
+  if(e.material)html+='<h3>时代生活与资产约束</h3>'+[
+   ['衣着',e.material.dress],['饮食',e.material.food],['建筑',e.material.building],['交通与交易',e.material.trade],['年代禁止混用',e.material.avoid]
+  ].map(([title,body])=>desc(title,body)).join('');
+  const cast=ChronicleLives.filter(x=>x.era===s.config.era).map(x=>Chronicle.profile(s,x.name)).filter(x=>x&&!x.died);
+  if(p&&cast.length)html+='<h3>原史已见载的人物</h3>'+cast.map(x=>desc(x.name,x.role,link('bio:'+x.name,'查传记 ›'))).join('')+
+   note('可查传记不代表本人就在玩家身边。人物出现依据史事与地点，未知行踪不生成常驻角色。');
+  // Keep the playable runtime entirely offline. Full source links live in
+  // docs/ERA-WORLD.md instead of network-dependent game content.
+  html+='<details class="wpSource"><summary>考据来源与边界</summary><p>'+esc(EraWorld.source.museum)+'</p>'+
+   (p?'<p>'+esc(p.source)+'</p>':'')+
+   '<p>'+esc(EraWorld.source.geo)+'　'+esc(EraWorld.source.climate)+'　'+esc(EraWorld.source.paleo)+'</p>'+
+   note('时代、衣食住行与自然区为有证据约束的概况，非逐人逐日还原。建筑、美术和物价仍需独立完成与验收。项目 docs/ERA-WORLD.md 保留完整来源链接。')+'</details>';
+  return html;
+ }
+
  function courtBanner(s,w){
   const result=s.chronicle?.court?.result;
   return '<section class="wpCall"><div><small>武德九年 · 玄武门</small><h3>'+
@@ -315,10 +345,10 @@ const worldPanel=(()=>{
   const tag=({future:'annals',bio:'lives',event:'annals',court:'annals'})[tab]||tab;
   const item=tab==='event'?event(entryId):null;
   const content=tab==='city'?cityAtlas.view(s,level.city,cam,hour,entryId||selectedCity):
-   tab==='geo'?eraAtlas.view(s,params.index||0):tab==='people'?atlas(params):tab==='court'?court():
+   tab==='context'?context():tab==='geo'?eraAtlas.view(s,params.index||0):tab==='people'?atlas(params):tab==='court'?court():
    tab==='lives'?lives():tab==='bio'?biography(params.name):tab==='future'?annals(true):
    tab==='annals'?annals(false):item?entry(item):overview();
-  const title=tab==='city'?'长安城坊图':tab==='overview'?'天下风物':tab==='geo'?'关中山河':tab==='court'?'玄武门前一月':
+  const title=tab==='city'?'长安城坊图':tab==='overview'?'天下风物':tab==='context'?'此时此地':tab==='geo'?'关中山河':tab==='court'?'玄武门前一月':
    tab==='event'?'史事与抉择':tab==='lives'?'一代人物':tab==='bio'?String(params.name||'人物'):
    tab==='people'?'众生名册':tab==='future'?'先知年表':'百年史事';
   const nav=tab==='event'?btn(item?.day>s.day?'world:future':'world:annals','回到年表'):
