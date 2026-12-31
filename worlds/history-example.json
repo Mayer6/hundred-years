@@ -1,0 +1,16 @@
+{
+  "schema": "hy-world-pack/1",
+  "id": "core/tang-history",
+  "version": "0.1.0",
+  "dimension": "history",
+  "title": "唐初历史基线",
+  "epoch": 618,
+  "era": "tang",
+  "population": {"mode": "historical"},
+  "sources": [
+    {"kind": "historical", "citation": "《旧唐书》《资治通鉴》与 HYDE 3.2 世界人口估计；资料精度及许可见项目历史和人口来源文档。"}
+  ],
+  "storyPatterns": ["river-supply", "paper-orders", "fair-grain", "source-check"],
+  "contributors": ["百年行旅贡献者"],
+  "license": "MIT"
+}

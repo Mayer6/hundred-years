@@ -1,8 +1,10 @@
-# 百年行旅 · Hundred Years
+# 百年行旅 · 五维多元宇宙 / Hundred Years
 
 在唐初的坊市醒来，你可以先问织工怎样去渡口，也可以接下她递来的活。街坊会记下你的举动。一百年后，再看看自己的选择给这座城留下了什么。
 
 **[在线试玩](https://mayer6.github.io/hundred-years/)**　·　[完整离线包](https://github.com/Mayer6/hundred-years/archive/refs/heads/main.zip)　·　[版本记录](https://github.com/Mayer6/hundred-years/releases)　·　[MIT 许可](./LICENSE)
+
+**发展方向：** [五维多元宇宙](docs/WORLD-MULTIVERSE.md) · [贡献世界与故事](CONTRIBUTING.md) · [世界模型训练语料](training/README.md)。以下在线正式版仍为 v0.8.0。
 
 ## 直接体验 v0.8.0
 
@@ -188,3 +190,6 @@ node tests/run-all.cjs
 [MIT](./LICENSE)。代码与程序化模型一同开放。
 
 An offline, first-person historical sandbox with a 100-year counterfactual simulation. Extract the complete archive and open `index.html` in a WebGL 2 browser. Keep the `src/` directory alongside it. The interface is in Simplified Chinese.
+
+## 独立世界服务实验
+开发分支另有 [世界模型服务](docs/SERVER-WORLD.md)：同一确定性历史与经济规则、SQLite 事务人口身份/家庭消息、服务端天气和测试场坐标、幂等命令与版本冲突保护。只可本机试验，不替换正式离线客户端。

@@ -1,0 +1,13 @@
+{
+  "schema": "hy-world-pack/1",
+  "id": "core/cloud-rivers",
+  "version": "0.1.0",
+  "dimension": "myth",
+  "title": "云渊传说（原创神话实验世界）",
+  "epoch": 1,
+  "population": {"mode": "authored", "total": 8000000},
+  "sources": [{"kind": "original", "citation": "项目原创神话世界。神话现象是该世界的虚构规则，人口为作者设定。"}],
+  "storyPatterns": ["night-sky", "nature-walk", "lost-ledger", "two-promises", "fair-grain"],
+  "contributors": ["百年行旅贡献者"],
+  "license": "MIT"
+}

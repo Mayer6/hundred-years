@@ -55,11 +55,11 @@ const ContactWorld=(()=>{
    if(!validRow(r,day))return false;
    rows.set(id,r);return true;
   }
-  function read(id,day,personLookup,regionLookup){
+  function read(id,day,personLookup,regionLookup,withAppearance=true){
    const r=rows.get(id);if(!r||day<r[8])return null;
    const [identity,name,origin,female,birth,joined,region,occupation,first,seconds,action]=r;
    const age=Math.floor((day-birth)/360);
-   const param=genome(origin,identity,female);
+   const param=withAppearance?genome(origin,identity,female):null;
    // Preserve old cohort identities after the household slot is reused.
    // Handover does not prove death. Model late-life continuity separately.
    const lifetime=Math.max(Math.floor((first-birth)/360)+1,65+hash(origin,identity+'/life')%24);
@@ -74,7 +74,7 @@ const ContactWorld=(()=>{
     firstSeenDay:first,firstSeenSeconds:seconds,firstAction:action,age,alive,archived:!alive,
     current:!!current,health:alive?health:null,assets:current?.assets??null,education:current?.education??null,
     activity:alive?(current?.activity||(health<28?'休养':'离开视野后继续生活')):'生命记录保留',
-    elapsedDays:Math.max(0,day-first),appearance:shape(param,age),genome:param,conditions};
+    elapsedDays:Math.max(0,day-first),...(param?{appearance:shape(param,age),genome:param}:{}),conditions};
   }
   function save(){return {v:1,seed,rows:[...rows.values()].map(r=>r.slice())}}
   function prefix(day,seconds,op){
