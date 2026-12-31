@@ -2,6 +2,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {openStore}=require('./store.cjs');
 const {checkInput}=require('./model.cjs');
+const People=require('./people.cjs');
 const lab=fs.readFileSync(path.join(__dirname,'lab.html'),'utf8');
 function createServer(file){
  const store=openStore(file);
@@ -25,6 +26,8 @@ function createServer(file){
    if(req.method==='GET'&&u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(lab)}
    if(req.method==='GET'&&u.pathname==='/v1/world-packs')return json(200,[require('../worlds/history-example.json'),require('../worlds/fiction-example.json'),require('../worlds/myth-example.json')]);
    if(req.method==='GET'&&u.pathname==='/v1/historical-figures')return json(200,store.figures());
+   if(req.method==='GET'&&u.pathname==='/v1/historical-candidates')return json(200,People.search({year:num('year',undefined),occupation:u.searchParams.get('occupation')??undefined,q:u.searchParams.get('q')??'',offset:num('offset',0),limit:num('limit',50)}));
+   if(req.method==='GET'&&parts.length===3&&parts[0]==='v1'&&parts[1]==='historical-candidates'){const p=People.person(parts[2]);return p?json(200,p):json(404,{error:'人物不存在'})}
    if(req.method==='GET'&&u.pathname==='/health')return json(200,{ok:true,mode:'local-world-lab',storage:'SQLite WAL',sqliteVersion:store.sqlite.version});
    if(parts[0]!=='v1'||parts[1]!=='worlds')return json(404,{error:'路径不存在'});
    if(parts.length===2&&req.method==='POST')return json(201,store.create(await body()));

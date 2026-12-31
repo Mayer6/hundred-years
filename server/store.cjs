@@ -1,6 +1,7 @@
 'use strict';
 const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('node:crypto');
 const G=require('./global.cjs');
+const People=require('./people.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
@@ -106,7 +107,7 @@ function openStore(file){
   const partition=fiction?{year,total:pack.population.total,background:pack.population.total-current,distinctPersonModel:current,activatedOrdinary:current,reservedHistorical:0,unactivatedLocal:totalSlots-current,distantBackground:pack.population.total-totalSlots,
     regional:[{region:'author-world',total:pack.population.total,activatedOrdinary:current,unactivatedLocal:totalSlots-current,outerCohort:pack.population.total-totalSlots,reservedHistorical:0}],source:'作者设定 · 虚构世界，不是地球人口'}:G.partition(year,totalSlots,current,named);
   const modeled=all('SELECT model FROM influence WHERE world=? AND day<=? ORDER BY day DESC,event_id DESC LIMIT 100',id,r.s.day).map(x=>JSON.parse(x.model));
-  return {population:partition,namedDocumented:named.map(p=>({id:p.id,name:p.name,scopes:p.documentedScopes})),
+  return {population:partition,historicalCandidateCount:fiction?null:People.countAt(year),historicalCandidateStatus:'仅名录生卒时间候选，不参与人口重复计算或个人影响结算',namedDocumented:named.map(p=>({id:p.id,name:p.name,scopes:p.documentedScopes})),
    defaultDistantEdge:partition?G.edge('disconnected',partition.distantBackground,r.s.config.seed,'no-route',-1):null,
    pendingEdges:query('SELECT count(*) AS n FROM influence WHERE world=? AND day>?',id,r.s.day).n,recentEdges:modeled,
    note:'传播样本是各事件暴露量，重复接触不可相加为唯一人数。名人范围为实际史料记录，未设任意覆盖百分比。'}

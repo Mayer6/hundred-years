@@ -34,8 +34,9 @@ const cap=w=>assert.equal(w.population.activated_current+w.population.unactivate
 (async()=>{
  const start=Date.now();await boot();const health=await request('/health');assert(health.ok&&hasWalResetFix(health.sqliteVersion));assert(!hasWalResetFix('3.51.2'));assert(hasWalResetFix('3.50.7'));
  assert((await fetch(base+'/')).ok);
+ const candidates=await request('/v1/historical-candidates?year=618&limit=3');assert.equal(candidates.records.length,3);assert(candidates.total>=250);assert.equal((await request('/v1/historical-candidates/Q9701')).name,'Emperor Taizong of Tang');await request('/v1/historical-candidates?limit=999',undefined,400);
  const initial=await request('/v1/worlds',{era:'tang',seed:618729,role:'merchant'},201);
- worldId=initial.id;cap(initial);assert.equal(initial.population.activated,0);
+ worldId=initial.id;assert.equal(initial.global.historicalCandidateCount,candidates.total);cap(initial);assert.equal(initial.population.activated,0);
  assert(initial.global.population.total>270000000);assert.equal(initial.global.population.regional.length,6);assert.equal(initial.global.population.total,initial.global.population.distinctPersonModel+initial.global.population.background);
  assert.equal(initial.population.reference.exact,null,'do not invent 618 census');
  const f=await request(route()+'/scene?region=3');assert.equal(f.actors.length,24);

@@ -15,7 +15,7 @@ const tang=G.partition(618,1000000,22,G.atYear(M.ChronicleLives,618));assert(tan
 assert.notEqual(tang.total,tang.comparison.total);assert.equal(G.edge('disconnected',tang.distantBackground,1,'a','unknown').modeledExposure,0);
 for(let n=0;n<50;n++){const e=G.edge('trade-asia',tang.regional[0].outerCohort,n,'trade','Asia');assert(Number.isInteger(e.modeledExposure));assert(e.modeledExposure>=0&&e.modeledExposure<=e.populationBase);assert.deepEqual(G.edge('trade-asia',tang.regional[0].outerCohort,n,'trade','Asia'),e)}
 assert(!G.tradeRoutes(-1000).length);assert(G.tradeRoutes(1410).some(x=>x.region==='Africa'));assert(!G.tradeRoutes(1390).some(x=>x.region==='Africa'));
-const figures=G.registry(M.ChronicleLives);assert.equal(figures.length,38);assert.equal(new Set(figures.map(x=>x.id)).size,figures.length);assert(figures.every(x=>x.windows.length&&x.windows.every(w=>w.geography&&w.channel&&w.evidence)));
+const figures=G.registry(M.ChronicleLives);assert(figures.length>=175);assert.equal(new Set(figures.map(x=>x.id)).size,figures.length);assert.equal(new Set(figures.map(x=>x.name)).size,figures.length);assert(figures.every(x=>x.windows.length&&x.windows.every(w=>w.geography&&w.channel&&w.evidence)));
 const corpus=build();assert.equal(corpus.train.length,480);assert.equal(corpus.validation.length,120);assert.equal(corpus.test.length,120);assert(corpus.evidence.length>=70);
 const groups=new Set(),seeds=new Set();for(const split of ['train','validation','test']){
  const here=new Set(corpus[split].map(row=>row.group)),localSeeds=new Set(corpus[split].map(row=>row.id.split('-').at(-2)));
