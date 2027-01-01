@@ -2,7 +2,7 @@
 const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('node:crypto');
 const G=require('./global.cjs');
 const People=require('./people.cjs');
-const Relax=require('./relax.cjs'),LiveRelax=require('./live-relax.cjs');
+const Relax=require('./relax.cjs'),LiveRelax=require('./live-relax.cjs'),LiveStory=require('./live-story.cjs');
 const Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs'),Commitments=require('./commitments.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -254,7 +254,7 @@ function openStore(file,{now=LiveClock.now}={}){
  function snapshot(id,r=get(id),region=0){
   checkInput(integer(region,0,999)&&(!isTown(r)||region===0),'地区无效');
   const metadata=row(id);
-  return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},...(live(r)?{playRulesVersion:1,liveAction:r.s.liveAction??null}:{}),
+  return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},...(live(r)?{playRulesVersion:1,liveAction:r.s.liveAction??null,liveStory:LiveStory.view(r.s,Math.round(r.hour*3600),Town().storyAccess(r,pose(id)))}:{}),
    authorStories:Events.list(r.s,Sim,region),relax:live(r)?LiveRelax.view(r.s,Chronicle,Math.round(r.hour*3600),Town().relaxAccess(r,pose(id))):Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
    messages:query("SELECT count(*) AS total,coalesce(sum(status='pending'),0) AS pending,coalesce(sum(status='delivered'),0) AS delivered,coalesce(sum(status='expired'),0) AS expired FROM messages WHERE world=?",id),
    edges:query('SELECT count(*) AS total FROM edges WHERE world=?',id).total,
@@ -270,6 +270,7 @@ function openStore(file,{now=LiveClock.now}={}){
   else if(kind==='live-cancel'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.cancelLive(r.s,arg.sec,arg.reason);checkInput(effect.ok,'不能取消该事务',409)}
   else if(kind==='live-complete'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.completeLive(r.s,arg.sec);checkInput(effect.ok,effect.reason,409);arg={sec:arg.sec,...Sim.liveResult(effect)}}
   else if(kind==='live-relax'){checkInput(live(r),'仅自然时间模式',409);effect=LiveRelax.apply(r.s,arg,M)}
+  else if(kind==='live-story'){checkInput(live(r),'仅自然时间模式',409);effect=LiveStory.apply(r.s,arg,Sim)}
   else if(kind==='live-handover'){checkInput(live(r)&&M.populationIdentityAt(r.s.config.seed,arg.slot,r.s.day)?.personId===arg.personId,'原交付对象已不在世',409);effect=Sim.liveHandover(r.s,arg.slot);checkInput(effect.ok,effect.reason,409)}
   else if(kind==='relax')effect=Relax.apply(r.s,arg,M);
   else if(kind==='story-choice')Events.mark(r.s,arg);
@@ -419,7 +420,7 @@ function openStore(file,{now=LiveClock.now}={}){
    if(live(r)){
     // Only the explicitly migrated commands are enabled in this development
     // mode. Legacy laboratory commands never cross the normal time boundary.
-    checkInput(['tick','sight','move','act','talk','commitment','courier','relax','aid','finish-after-death'].includes(command.kind),'正常时间不支持此操作或该事务尚未接入',409);
+    checkInput(['tick','sight','move','act','talk','commitment','courier','relax','aid','live-story','finish-after-death'].includes(command.kind),'正常时间不支持此操作或该事务尚未接入',409);
     strictNow=now();const elapsed=LiveClock.tick(clockRecord(id),strictNow);strictClock=elapsed.clock;completed=settleLive(id,r,elapsed.seconds);
    }
    if(command.kind==='tick'){
@@ -457,6 +458,11 @@ function openStore(file,{now=LiveClock.now}={}){
     appendOp(id,r,'story-choice',{eventId:command.eventId,choiceId:command.choiceId,action:chosen.action,day:r.s.day});
     if(r.s.day===Sim.END)r.hour=0;
     effect={kind:'story-choice',eventId:command.eventId,choiceId:command.choiceId,action:chosen.action,delta:{food:r.s.food-before.food,coins:r.s.coins-before.coins,day:r.s.day-before.day}};
+   }else if(command.kind==='live-story'){
+    checkInput(live(r)&&Object.keys(command).every(k=>['kind','action','answer'].includes(k)),'故事参数无效',409);
+    const at=Town().storyAccess(r,pose(id)),action=command.action;
+    checkInput(action==='decline'||((action==='start'||action==='read')?at.well:action==='answer'&&at.hall),'请实际到坊井或讲堂，不能远程解题',409);
+    const {kind,...args}=command;effect=appendOp(id,r,'live-story',{...args,sec:Math.round(r.hour*3600)});
    }else if(command.kind==='relax'){
     checkInput(Object.keys(command).every(k=>['kind','action','region','direction'].includes(k)),'日常操作字段无效');
     const {kind,...args}=command;
@@ -584,6 +590,7 @@ function openStore(file,{now=LiveClock.now}={}){
    return {needsTick:false,revision:r.revision,world,scene};
   }finally{r.hour=committedHour}
  }
+ function artTarget(id,personId){const r=get(id);checkInput(isTown(r)&&live(r)&&/^n\d{1,6}g\d{1,2}$/.test(personId??''),'仅正常城坊中的指定街坊可导出美术目标',409);return require('./art-target.cjs').target(r,sceneFor(id,r,0,0),personId)}
  function renderState(id){const r=get(id);checkInput(isTown(r),'此时间线不是城坊实验',409);return {...Town().renderState(r),stateHash:signature(r),revision:r.revision}}
  function stories(id,region=0,diagnostic=false){
   const r=get(id);checkInput(integer(region,0,999),'地区无效');
@@ -607,6 +614,6 @@ function openStore(file,{now=LiveClock.now}={}){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput([1,2,3].includes(version),'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,liveView,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput([1,2,3].includes(version),'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,liveView,artTarget,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

@@ -30,7 +30,7 @@ async function setupRender(){
 
 }
 function formatTime(hour){const sec=Math.round(hour*3600)%86400;return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':')}
-function hud(){const s=worldData.state;el('timeControl').hidden=![1,2].includes(sceneData?.terrain.scheduleVersion);el('wait').hidden=normalWorld();el('relax').hidden=!normalWorld();el('relax').disabled=!!s.dead;el('talk').disabled=normalWorld()&&worldData.state.dead;el('promises').disabled=normalWorld()&&worldData.state.dead;el('stats').textContent=worldData.calendarYear+'年 · 第'+worldData.day+'日 '+formatTime(worldData.hour)+'　口粮 '+s.food+'　钱 '+s.coins+'　已见 '+worldData.population.seen+'　'+(sceneData?.weather.label??'');el('worldId').value=worldData.id}
+function hud(){const s=worldData.state;el('timeControl').hidden=![1,2].includes(sceneData?.terrain.scheduleVersion);el('wait').hidden=normalWorld();el('relax').hidden=!normalWorld();el('story').hidden=!normalWorld();el('story').disabled=!!s.dead;el('relax').disabled=!!s.dead;el('talk').disabled=normalWorld()&&worldData.state.dead;el('promises').disabled=normalWorld()&&worldData.state.dead;el('stats').textContent=worldData.calendarYear+'年 · 第'+worldData.day+'日 '+formatTime(worldData.hour)+'　口粮 '+s.food+'　钱 '+s.coins+'　已见 '+worldData.population.seen+'　'+(sceneData?.weather.label??'');el('worldId').value=worldData.id}
 async function sync(force=false){sceneData=await api(base()+'/scene?region=0');if(force||renderHash!==worldData.stateHash)await setupRender();hud()}
 async function load(id){renderReady=false;worldData=await api('/v1/worlds/'+id);if(worldData.render.scene!=='authoritative-town'){worldData=null;throw Error('此编号不是城坊实验时间线')}
  selected=null;focus='';await sync(true);el('setup').hidden=true;el('controls').hidden=false;el('actions').hidden=false;el('controls').style.display='grid';el('actions').style.display='flex';
@@ -67,9 +67,9 @@ function draw(t){
 }
 requestAnimationFrame(draw);
 async function command(body){const old=worldData.stateHash;worldData=await api(base()+'/commands',{expectedRevision:worldData.revision,commandId:crypto.randomUUID(),...body});await sync(old!==worldData.stateHash);const e=worldData.effect;
- if(e.kind==='move')toast(e.blocked?'前面有障碍':'');else if(e.kind==='talk')toast('已和本人攀谈。');else if(e.kind==='sight')toast('见到 '+e.visible.length+' 位街坊。');else if(e.kind==='commitment')toast(({promised:'只记录约定，不扣口粮。',declined:'暂不答应。',explained:'已说明情况。',fulfilled:'已兑现两份口粮。'})[e.status]??'约定已更新。');else if(e.kind==='relax')toast(e.memo);else if(e.kind==='aid')toast('已当面交付两份口粮。');else if(e.kind!=='tick')toast('已由服务器更新世界。');
+ if(e.kind==='move')toast(e.blocked?'前面有障碍':'');else if(e.kind==='talk')toast('已和本人攀谈。');else if(e.kind==='sight')toast('见到 '+e.visible.length+' 位街坊。');else if(e.kind==='commitment')toast(({promised:'只记录约定，不扣口粮。',declined:'暂不答应。',explained:'已说明情况。',fulfilled:'已兑现两份口粮。'})[e.status]??'约定已更新。');else if(e.kind==='relax'||e.kind==='live-story')toast(e.memo);else if(e.kind==='aid')toast('已当面交付两份口粮。');else if(e.kind!=='tick')toast('已由服务器更新世界。');
 }
-function movement(k){return task(async()=>{if(!sceneData)return;const c=sceneData.player;let dx=0,dz=0,yaw=c.yaw;const step=.8;if(k==='turn-left')yaw-=.30;if(k==='turn-right')yaw+=.30;if(k==='forward'){dx=Math.sin(yaw)*step;dz=-Math.cos(yaw)*step}if(k==='back'){dx=-Math.sin(yaw)*step;dz=Math.cos(yaw)*step}if(k==='left'){dx=-Math.cos(yaw)*step;dz=-Math.sin(yaw)*step}if(k==='right'){dx=Math.cos(yaw)*step;dz=Math.sin(yaw)*step}yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));await command({kind:'move',dx,dz,yaw,pitch:c.pitch,aspect:Math.max(.3,Math.min(3,innerWidth/innerHeight))});if(focus==='people')showPeople();else if(focus==='relax')showRelax()})}
+function movement(k){return task(async()=>{if(!sceneData)return;const c=sceneData.player;let dx=0,dz=0,yaw=c.yaw;const step=.8;if(k==='turn-left')yaw-=.30;if(k==='turn-right')yaw+=.30;if(k==='forward'){dx=Math.sin(yaw)*step;dz=-Math.cos(yaw)*step}if(k==='back'){dx=-Math.sin(yaw)*step;dz=Math.cos(yaw)*step}if(k==='left'){dx=-Math.cos(yaw)*step;dz=-Math.sin(yaw)*step}if(k==='right'){dx=Math.cos(yaw)*step;dz=Math.sin(yaw)*step}yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));await command({kind:'move',dx,dz,yaw,pitch:c.pitch,aspect:Math.max(.3,Math.min(3,innerWidth/innerHeight))});if(focus==='people')showPeople();else if(focus==='relax')showRelax();else if(focus==='story')showStory()})}
 for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>movement(b.dataset.step);
 const control={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',ArrowLeft:'turn-left',ArrowRight:'turn-right'};
 document.addEventListener('keydown',e=>{if(!worldData||e.target.tagName==='INPUT'||!control[e.code])return;e.preventDefault();keys.add(e.code);if(!e.repeat)movement(control[e.code])});
@@ -131,13 +131,33 @@ function showRelax(){
  el('relax-fish-state').textContent=cast+(f.ready?' · 浮漂向 '+({left:'左',center:'中',right:'右'})[f.drift]:'');el('relax-crop-state').textContent=crop;
 }
 el('relax').onclick=()=>showRelax();
+let storyKey=null;
+function showStory(){
+ if(!normalWorld()||!worldData.liveStory)return;const q=worldData.liveStory;
+ const key=JSON.stringify([q.phase,q.at,q.canStart,q.canRead,q.canAnswer,q.canCancel,q.values,q.choices,q.attempts,q.skillGain]);
+ const act=(action,answer)=>task(async()=>{await command({kind:'live-story',action,...(answer===undefined?{}:{answer})});showStory()});
+ if(focus!=='story'||storyKey!==key){
+  focus='story';storyKey=key;const d=panel(q.title);const intro=document.createElement('small');intro.textContent=q.instructions;d.append(intro);
+  const message=document.createElement('p');message.id='story-stage';d.append(message);
+  if(q.phase==='available')d.append(button('在坊井测量',()=>act('start'),!q.canStart));
+  if(q.phase==='observing')d.append(button('取得水账',()=>act('read'),!q.canRead));
+  if(q.phase==='recorded'){
+   const prompt=document.createElement('p'),v=q.values;prompt.textContent='账上有 '+v.water+' 份水，'+v.households+' 户每户分 '+v.per+' 份，余下多少份？';d.append(prompt);
+   for(const n of q.choices)d.append(button(n+' 份',()=>act('answer',n),!q.canAnswer));
+  }
+  if(q.canCancel)d.append(button('不参与',()=>act('decline')));
+ }
+ el('story-stage').textContent=q.phase==='available'?(q.at.well?'就在坊井旁。':'请实际走到坊井。'):q.phase==='observing'?(q.measureIn?'等 '+q.measureIn+' 秒取得记录。':q.at.well?'计数已就绪。':'回到坊井读取记录。'):q.phase==='recorded'?(q.at.hall?'在讲堂核算。':'请带着记录走到讲堂。'):q.phase==='completed'?'账目正确 · 学习经验 +'+q.skillGain:'已选择不参与。';
+}
+el('story').onclick=()=>showStory();
+
 function showTime(){focus='time';const d=panel('世界时钟 · '+formatTime(sceneData.hour));
  if(normalWorld()){const line=document.createElement('p');line.textContent='自然时间 1×；不接受客户端提供的时长。'+(worldData.liveAction?' 正在进行事务。':'')+(worldData.state.dead?' 此生已尽，可推演剩余百年。':'');d.append(line);if(worldData.state.dead&&worldData.day<36000)d.append(button('推演剩余百年',()=>task(async()=>{await command({kind:'finish-after-death'});showTime()})));return}const info=document.createElement('p');info.textContent='当前城坊有 '+sceneData.terrain.plannedRoutes+' 条试运行日程。'+(sceneData.terrain.blockedRoutes?'另有 '+sceneData.terrain.blockedRoutes+' 条暂时受阻。':'')+'仅观察到的时刻登记接触；跳过的时间不会虚构相遇。';d.append(info);
  for(const [label,seconds] of [['+1秒',1],['+10秒',10],['+1分钟',60],['+1小时',3600]])d.append(button(label,()=>task(async()=>{await command({kind:'clock',seconds});showTime()})));
  const now=Math.round(sceneData.hour*3600),next=(7*3600+45*60-now+86400)%86400;if(next)d.append(button('到次个晨间出发时刻',()=>task(async()=>{await command({kind:'clock',seconds:next});showTime()})));
 }
 el('timeControl').onclick=()=>showTime();
-setInterval(()=>{if(normalWorld()&&renderReady&&!busy&&worldData.day<36000&&!worldData.state.dead&&!document.hidden)task(async()=>{const preview=await api(base()+'/live-view');if(preview.revision!==worldData.revision){worldData=await api(base());await sync(true)}else if(preview.needsTick)await command({kind:'tick'});else{worldData=preview.world;sceneData=preview.scene;hud()}if(focus==='time')showTime();else if(focus==='relax')showRelax()})},1000);
+setInterval(()=>{if(normalWorld()&&renderReady&&!busy&&worldData.day<36000&&!worldData.state.dead&&!document.hidden)task(async()=>{const preview=await api(base()+'/live-view');if(preview.revision!==worldData.revision){worldData=await api(base());await sync(true)}else if(preview.needsTick)await command({kind:'tick'});else{worldData=preview.world;sceneData=preview.scene;hud()}if(focus==='time')showTime();else if(focus==='relax')showRelax();else if(focus==='story')showStory()})},1000);
 
 el('fork').onclick=()=>task(async()=>{if(normalWorld()&&!worldData.state.dead)await command({kind:'tick'});focus='fork';const pts=await api(base()+'/points?limit=30'),d=panel('从已保存节点进入平行世界');for(const p of pts.points)d.append(button('第'+p.day+'日 · '+p.revision,()=>task(async()=>load((await api(base()+'/forks',{expectedRevision:worldData.revision,fromRevision:p.revision,commandId:crypto.randomUUID(),label:'城坊分支'})).id))))});
 window.townQA=()=>({id:worldData?.id,revision:worldData?.revision,camera:sceneData?.player,geometryParity,wallCount:sceneData?.terrain.wallCount,plannedRoutes:sceneData?.terrain.plannedRoutes,hour:sceneData?.hour,movingActors:sceneData?.actors.filter(a=>a.schedule?.moving).map(a=>({id:a.id,x:a.x,z:a.z,phase:a.schedule.phase})),frames,visibleIds:sceneData?.visibleIds,renderedIds:[...renderedIds],error:frameError});

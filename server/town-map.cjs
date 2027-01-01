@@ -89,6 +89,10 @@ function move(r,pose,command,M){
  }
  return {next,blocked:hits.length>0,distance:Math.hypot(next.x-pose.x,next.z-pose.z)}
 }
+function storyAccess(r,p){
+ const {level,metadata}=layout(r),near=name=>metadata.sites.some(t=>t.name===name&&Math.hypot(t.x-p.x,t.z-p.z)<=3.8&&level.canSee(p,t));
+ return {well:near('坊井'),hall:near('讲堂')};
+}
 function relaxAccess(r,p){
  const {level,metadata}=layout(r);const groups={fish:metadata.sites.filter(t=>t.name==='河埠'),garden:metadata.sites.filter(t=>t.type==='farm')};
  const out={};for(const [key,sites] of Object.entries(groups)){
@@ -97,4 +101,4 @@ function relaxAccess(r,p){
  return out;
 }
 function renderState(r){const l=layout(r);return {state:l.viewState,events:l.events,geometry:l.metadata,loaded};}
-module.exports={spawn,layout,scene,visible,move,renderState,loaded,currentPositions,actors,relaxAccess};
+module.exports={spawn,layout,scene,visible,move,renderState,loaded,currentPositions,actors,relaxAccess,storyAccess};
