@@ -236,7 +236,8 @@ const portraitView=(()=>{
   return false
  }
  function camera(person,heading,reach,targetY){
-  const tall=person.traits.tall,aspect=innerWidth/innerHeight;
+  const look=typeof NPCCostumes==='undefined'?null:NPCCostumes.meta(state.config,person);
+  const tall=look?look.height/1.74:person.traits.tall,aspect=innerWidth/innerHeight;
   const face=framing==='face',full=framing==='figure';
   // The optical axis is parallel to the street. Compensate for the
   // distance from the neck to the cornea at steep profile angles.
@@ -268,7 +269,11 @@ const portraitView=(()=>{
   if(!active)return skyHour;
   const actor=scene.find(p=>p.portrait);
   if(!actor)return skyHour;
-  const finished=!!actor.mesh.delta&&actor.mesh.done.every(Boolean);
+  // Baked imports have no authored facial rig or style switch.
+  $('portraitStyle').hidden=!!actor.costume;
+  $('portraitMood').hidden=!demo||!!actor.costume;
+  const awaitingModel=!actor.costume&&typeof NPCCostumes!=='undefined'&&NPCCostumes.has(state.config,subject());
+  const finished=!awaitingModel&&(!!actor.costume||!!actor.mesh.delta&&actor.mesh.done.every(Boolean));
   if(portraitReady!==finished)ready(finished);
   actor.rot+=turn*PI/180;
   for(const item of scene)if(item.poseWithSpeaker)item.rot=actor.rot;

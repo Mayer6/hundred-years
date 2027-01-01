@@ -260,6 +260,7 @@ function world(R,s,events=[]){
  const pursuit=makePursuit({folks,s,residents,collides,river,canSee});
  const traffic=makeTraffic({folks,s,residents,collides,river,stops});
  const poseBuffers=new Map(),faceState=new Map();
+ const outfits=s.config.sceneMode!=='town'&&typeof OutfitBudget!=='undefined'&&typeof NPCCostumes!=='undefined'?OutfitBudget.create(NPCCostumes,R):null;
  let firstFrame=true;
  function drawResident(f,t,dist,photo,expression,quality,camera){
   const job=jobs[f.job],portrait=f===photo,traits=f.traits;
@@ -287,6 +288,17 @@ function world(R,s,events=[]){
   const action=f.pose||'idle';
   if(action!==f.currentPose){
    f.previousPose=f.currentPose||'idle';f.currentPose=action;f.changed=t
+  }
+  // Only actors with a locally installed mesh override the regular rig.
+  // The key identifies the current person, not whoever lives here next.
+  const slot=outfits?.get(f);
+  if(slot?.duplicate)return null;
+  if(slot?.mesh){
+   const {mesh,costume,wardrobe}=slot;
+   const stride=portrait?0:f.walking||['walk','run','hurry'].includes(action)?(action==='run'?1:.76):0;
+   const arm=portrait?0:['greet','give','point','wave','help'].includes(action)?.94:action==='talk'?.31:0;
+   return {...obj(mesh,f.x,f.z,f.rot,0,costume.height/1.74,2.2),person:true,costume:true,portrait,actorId:f.id,wardrobe,
+    visitorPose:[f.stride||0,stride,arm,portrait?0:f.gaze||0],eyeY:costume.height*.928,footTall:1,footBreadth:1}
   }
   let m,joints,affect=0;
   if(portrait){
@@ -414,8 +426,9 @@ function world(R,s,events=[]){
    out.push({...actor,mesh,portrait:false,attire:true,poseWithSpeaker:actor.portrait,expression:null})
   }
   if(!camera.serverOnly)R.crowd?.begin();
+  const visitors=city?city.render(camera,t,hour,lights,out,quality,str):[];
+  if(!camera.serverOnly)outfits?.begin(s.config,camera,quality,photo,folks,visitors);
   if(city){
-   const visitors=city.render(camera,t,hour,lights,out,quality,str);
    if(!camera.serverOnly)for(const f of visitors){
     const d=hypot(f.x-x,f.z-z);
     addResident(drawResident(f,t,d,photo,expression,quality,camera),f,d)
@@ -458,7 +471,7 @@ function world(R,s,events=[]){
      }
     }
    }
-   if(actor&&f.pursuit==='runner'&&!photo){
+   if(actor&&!actor.costume&&f.pursuit==='runner'&&!photo){
     out.push({...actor,art:null,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
    }
   }

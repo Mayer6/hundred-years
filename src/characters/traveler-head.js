@@ -3,7 +3,7 @@
 // with the chin as the origin; only the geometry sink uses world metres.
 // 1 skin, 4 anodised metal, 5 hair, 6 eyes, 7 lips, 8 brow/lashes,
 // 9 luminous trim, 10 rubber. Hair charts run from root to tip along V.
-function buildTravelerHead(g,detail=1){
+function buildTravelerHead(g,detail=1,appearance=null){
  const high=detail>.74,L=(n,m)=>high?n:m;
  const {hypot,sqrt,sin,cos,PI,min,max,abs,exp,pow,atan2,floor}=Math,T=2*PI;
  const previous=g.material,oldUV=g.uvFace,oldBone=g.bone,skin='#edc1af';
@@ -345,6 +345,8 @@ function buildTravelerHead(g,detail=1){
  // headband. Above it, each lock has an elliptical cross section with
  // a longitudinal chart, plus finer separate tapered strands.
  const black='#141418',ash='#242329',ink='#111218';
+ if(appearance?.hair===3)buildCroppedHair(g,detail,appearance);
+ else{
  // Per-feature streams prevent a change in tessellation from restyling the hair.
  seed=50711;
  const hairTone=(a,v=.5)=>lighten(black,.025*sin(11*a+4*v)+.012*cos(36*a-3.56*v)-.027*(1-v));
@@ -569,6 +571,7 @@ function buildTravelerHead(g,detail=1){
    lock(pts,.213+.19*rand(),.54,[s*.47,.662,1],lighten(black,.098+.051*rand()),L(4,3),L(27,11),0,s*.34)
   }
  }
+ }
  // Layered oval pads, recessed metal driver cups and a spring-steel
  // bridge. The cushion hugs the head while its outer rim clears the hair.
  const gunmetal='#30363b',silicon='#202126',edge='#48525a';
@@ -578,8 +581,75 @@ function buildTravelerHead(g,detail=1){
    const a=.116;
    return [side*(depth-.036*dy),y+dy*cos(a)-dz*sin(a),z+dz*cos(a)+dy*sin(a)]
   };
-  // The ear sits behind the ear pad. A narrow exposed lower lobe serves
-  // as a skin transition under the hoop in profile.
+  // An auricle is one continuous surface. The front half carries the
+  // relief of the cartilage. The medial half tucks under the temporal
+  // skin. The superior pole tilts behind the lobe in profile.
+  if(appearance&&!appearance.audio){
+   const rootY=103.09+side*.224,rootZ=-10.88+.115*side;
+   // [anterior distance, height, ridge radius, relief]. Trace the rolled
+   // helix from the lobule, around the scapha, into the conchal bowl.
+   const helix=[[-6.3,-16,1.74,.039],[-9.67,-12.9,1.86,.531],[-12.23,-6.6,1.93,.848],
+    [-13.82,.4,1.844,.926],[-13.48,8.15,1.836,1],[-11.62,15.71,2.092,1.121],
+    [-7.34,21.66,2.387,1.035],[-1.3,24.11,2.334,.975],[5.23,23.26,2.231,.921],
+    [10.3,19.16,2.229,.961],[12.16,13.46,2.184,.916],[11.41,8.89,2.137,.934],
+    [8.02,6.51,1.879,.872],[3.43,5.85,1.644,.579],[-.7,6.03,1.219,.021]];
+   const antihelix=[[.026,-13.1,1.95,.258],[-3.39,-11.39,2.085,.819],[-6.531,-7.61,2.113,1.038],
+    [-7.339,-1.761,2.58,.947],[-6.482,3.748,2.247,1.057],[-5.073,7.3,2.371,.991],
+    [-4.563,12.167,2.511,.937],[-4.073,16.04,2.025,.718],[-2.74,19.62,1.511,.142]];
+   const crus=[[-6.606,4.558,2.125,.305],[-3.878,7.25,2.19,.663],[-.908,9.416,1.982,.926],
+    [3.03,11.191,1.766,.797],[6.654,13.52,1.446,.063]];
+   function trace(rows){
+    const path=Array.from({length:rows.length*3},(_,i)=>curve(rows,i/(rows.length*3-1)));
+    return (x,y)=>{
+     let d=1000,weight=0;
+     for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i],u=b[0]-a[0],v=b[1]-a[1];
+      const k=sat(((x-a[0])*u+(y-a[1])*v)/(u*u+v*v));
+      const q=(sq(x-a[0]-k*u)+sq(y-a[1]-k*v))/sq(mix(a[2],b[2],k));
+      if(q<d){d=q;weight=mix(a[3],b[3],k)}
+     }
+     return d>14?0:exp(-d)*weight
+    }
+   }
+   const outer=trace(helix),inner=trace(antihelix),branch=trace(crus);
+   const arc=L(62,30),rows=L(57,26);
+   patch(arc,rows,1,(u,v)=>{
+    const theta=T*(u+.038*sin(T*u)),b=(v-.5)*(PI-.032),r=cos(b),h=27.04*sin(b);
+    const round=.95+.095*bell(h-11,14.51)-.131*bell(h+16.33,8.24)+.136*bell(h+22.38,6.4);
+    const d=16.013*r*round;
+    let a=d*cos(theta);
+    const face=sin(theta),show=smooth(.035,.427,face);
+    // The front notch separates the free lobule from the lower cheek.
+    const notch=bell(h+11.34,3.609)*smooth(.33,.965,cos(theta));
+    a+=.639*bell(h-21.1,8.67)-2.252*notch+.344*bell(h+21.42,4.39);
+    const lobe=bell(h+20.04,6.91)*bell(a-.32,7.997);
+    const tray=bell(a+1.74,9.63)*bell(h-1.68,11.39);
+    const cymba=bell(a+.6,5.864)*bell(h-4.011,2.134);
+    const bowl=bell(a-.638,6.41)*bell(h+2.683+.119*a,6.475);
+    const canal=bell(a-4.865,2.831)*bell(h+2.558+.255*(a-4.865),3.569);
+    const pit=bell(a-1.018-.42*(h-14.55),4.517)*bell(h-15.769,4.923);
+    const tragus=bell(a-8.71+.313*(h+3.5),2.847)*bell(h+3.388,4.458);
+    const anti=bell(a+.01+.497*(h+10.83),3.145)*bell(h+10.148,2.724);
+    const cleft=bell(a-4.789+.128*(h+9.023),2.953)*bell(h+9.868,3.417);
+    const scapha=bell(a+10.162+.013*h,2.675)*bell(h-5.712,14.992);
+    const rim=show?outer(a,h):0,stem=show?inner(a,h):0,fork=show?branch(a,h):0;
+    const roll=3.467*rim+2.819*stem+2.019*fork;
+    const relief=roll+4.187*tragus+2.948*anti+1.06*lobe
+     -1.147*tray-.923*cymba-2.051*bowl-1.711*canal-.931*pit-1.036*scapha-1.453*cleft;
+    const thick=6.147-.706*bell(h-7,9.6)+.932*bell(h+18.81,6.11);
+    const spread=72.01+.097*h-.182*a+.391*bell(h-19.84,8.4)-1.515*bell(h+18.31,6.39);
+    const x=spread+thick*r*face+show*relief-1.792*smooth(.093,.782,-face);
+    const y=rootY+h+.0731*a;
+    const z=rootZ+a-.209*h-.0038*h*h+.295*lobe;
+    const shadow=.096+.105*(1-show)+(.105*tray+.138*cymba+.167*bowl+.324*canal+
+       .133*pit+.146*scapha+.19*cleft-.053*rim-.071*stem-.042*fork-.069*tragus-.065*anti)*show;
+    const hue=tint(skin,'#b86154',sat(.099+.069*lobe+.082*rim+.092*tray));
+    const color=lighten(hue,-sat(shadow,-.021,.648));
+    return [side*x,y,z,color]
+   },side<0,true);
+   continue
+  }
+  // Under headphones only the lower edge of the ear is visible.
   egg(side*70.6,103,-10,7.1,25.6,15.2,lighten(skin,-.148),1,L(16,9),L(10,5));
   function ring(rows,n,mat,base){
    patch(n,rows.length-1,mat,(u,v,i,j)=>{
@@ -626,6 +696,7 @@ function buildTravelerHead(g,detail=1){
    return [side*(x+3.04*cos(a)*groove),h,off+w*sin(a)*groove,abs(v-.67)<.084?'#242830':'#52565d']
   },side>0,true)
  }
+ if(!appearance||appearance.audio){
  const hoop=[[87.8,135,-10.4],[90.1,150,-13.9],[90.11,168,-17.1],[84.43,186,-20.1],
   [74.47,202.4,-22.7],[59.98,216.6,-24.4],[42.49,226.4,-25.6],[21.29,231.41,-26.7],[0,232.26,-27]];
  const frame=hoop.map(([x,h,z])=>[-x,h,z]).concat(hoop.slice(0,-1).reverse());
@@ -648,5 +719,6 @@ function buildTravelerHead(g,detail=1){
   const a=mix(-1.17,1.17,u);
   return [B[0]-3.31*sin(a),B[1]-3.27*cos(a),B[2]-.31*cos(v*T),silicon]
  });
+ }
  g.material=previous;g.uvFace=oldUV;g.bone=oldBone;
 }

@@ -45,6 +45,16 @@ async function run(){
  assert.equal(quota.snapshot().contacts.rows.length,count);
  quota.button('book');assert.match(quota.content(),/当前进度尚未保存/);
  let prevented=false;quota.handlers.beforeunload({preventDefault(){prevented=true}});assert(prevented);
+ // Revocation must never discard an unsaved archive on quota failure,
+ // or allow unrelated UI actions to resume play without consent.
+ quota.button('study');quota.button('withdraw');quota.button('withdrawNow');
+ assert.equal(quota.app.Research.allowed,false);assert.equal(quota.app.modal,'withdrawRecovery');
+ assert.equal(quota.snapshot().contacts.rows.length,count);assert.equal(quota.saved.get(newKey),old);
+ quota.press('Escape');assert.equal(quota.app.modal,'withdrawRecovery');
+ quota.button('actions');assert.equal(quota.app.modal,'withdrawRecovery');
+ quota.button('home');assert.equal(quota.app.modal,'withdrawRecovery');
+ quota.button('leaveUnsaved');assert(!quota.app.state);assert.equal(quota.saved.get(newKey),old);
+
  // Previous development hy-1 files with contacts upgrade on read, never
  // discard identities. Old slot remains untouched even on same origin.
  const prior=seal(a,{...clone(large),version:'hy-1'});
@@ -65,6 +75,6 @@ async function run(){
  assert(s.contactDirty());s.step(5100);
  assert(s.read('auto').contacts.rows.some(row=>row[0]===p.personId));
  assert(!s.contactDirty());
- console.log(JSON.stringify({bytes,contacts:count,oldVersionPreserved:true,largeImportAndReopen:true,quotaOldSlotPreserved:true,sightCheckpoint:true}));
+ console.log(JSON.stringify({bytes,contacts:count,oldVersionPreserved:true,largeImportAndReopen:true,quotaOldSlotPreserved:true,withdrawQuotaPreserved:true,sightCheckpoint:true}));
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

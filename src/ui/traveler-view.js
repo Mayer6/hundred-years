@@ -4,7 +4,9 @@
 const TravelerView=(()=>{
  const names=['第一人称','跟随','回望','近照'];
  let mode=0,watch=0,shooting=false,encoding=false;
- const modern=()=>!!state&&state.config.mode==='body'&&state.config.avatar==='yao';
+ const modern=()=>!!state&&TravelerProfile.modern(state.config);
+ const imported=()=>state?.config.avatar==='workshop'?AvatarLibrary.current:null;
+ const stature=()=>imported()?.height/1.74||(state.config.character?.height||174)/174;
  function reset(initial=0){
   mode=modern()?initial:0;watch=mode>=2?-.184:0;
   $('perspective').hidden=!modern();buttons()
@@ -34,13 +36,15 @@ const TravelerView=(()=>{
   return true
  }
  function camera(base,detail){
-  if(!modern()||!mode)return base;
+  if(!modern())return base;
+  if(!mode)return {...base,y:base.y+1.57*(stature()-1)};
   const front=mode>=2,head=mode===3;
   const actor=cam.yaw+(front?PI:0),a=actor+(front?watch:0);
-  const aim=head?1.528:front?.871:1.02;
+  const factor=stature();
+  const aim=(head?1.552:front?.871:1.02)*factor;
   const aspect=innerWidth/innerHeight;
   const lift=head?.102:front?.32:.63;
-  const far=head?.965:front?2.94:3.28;
+  const far=(head?.889:front?2.94:3.28)*factor;
   const shift=head?.029:front?(aspect>1.18?.29:.018):(aspect>1.18?.51:.18);
   const pitch=clamp(cam.pitch,-.66,.68)*(head?.27:.64);
   const ground=cam.y-1.57;
@@ -72,10 +76,25 @@ const TravelerView=(()=>{
   const glanceX=clamp(-watch*.00105,-.00061,.00061)+.00014*sin(t*1.23);
   const affect=[glanceX,.000125+.000115*sin(t*.88),.245+.095*sin(t*.51),.026+.93*blink];
   const anchor={x:cam.x,z:cam.z,y:cam.y-1.57,rot:PI-cam.yaw,radius:2,person:true,traveler:true,pose,expression:affect};
-  const make=(id,fn,high)=>gpu.mesh('avatar:yao:'+id+(high?'H':'L'),g=>fn(g,high?1:.5));
-  const skin=make('body',buildTravelerBody,shooting&&full);
-  const kit=make('gear',buildTravelerGear,fine&&(mode===3||shooting));
-  const head=make('face',buildTravelerHead,fine);
+  const outfit=imported();
+  if(outfit){
+   const high=full&&detail>=1||shooting;
+   const mesh=gpu.mesh('avatar:local:'+outfit.revision+':'+(high?'H':'L'),g=>buildVisitorMesh(g,outfit.model,high?1:.5));
+   scene.push({...anchor,mesh,costume:true,visitorPose:[gait,speed,max(pose[2],pose[3]),0],
+    hands:true,travelerBody:true,scale:outfit.height/1.74,selfCamera:!full,
+    wardrobe:high?outfit.model.atlas:null});
+   if(full&&distance<1.44)scene.closeTraveler=true;
+   return true
+  }
+  const p=state.config.character||null;
+  anchor.appearance=p;
+  const make=(part,id,high)=>{
+   const key=[TravelerProfile.bodyKey,TravelerProfile.kitKey,TravelerProfile.headKey][part](p);
+   return gpu.mesh('avatar:'+(p?'custom:':'yao:')+id+':'+key+(high?'H':'L'),g=>TravelerProfile.drawPiece(g,part,high?1:.5,p))
+  };
+  const skin=make(0,'body',shooting&&full);
+  const kit=make(1,'gear',fine&&(mode===3||shooting));
+  const head=make(2,'face',fine);
   scene.push({...anchor,mesh:skin,hands:true,travelerBody:true});
   scene.push({...anchor,mesh:kit});
   scene.push({...anchor,mesh:head,onlyShadow:!full,travelerHead:true});
@@ -87,7 +106,7 @@ const TravelerView=(()=>{
  }
  function photograph(){
   if(!state||modal||busy||encoding)return;
-  const name='百年行旅-'+(modern()?'沈遥-':'')+region().replace(/[^\u3400-\u9fff0-9]/g,'')+'-'+
+  const name='百年行旅-'+(modern()?(state.config.character?.name||state.config.playerName||(state.config.avatar==='yao'?'沈遥':'旅人'))+'-':'')+region().replace(/[^\u3400-\u9fff0-9]/g,'')+'-'+
    (modern()?names[mode]:'行旅')+'.png';
   const b=$('travelShot');encoding=shooting=true;b.disabled=true;
   try{

@@ -60,6 +60,14 @@ function data(){
  return groups
 }
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+// The original raw IEEE-754 JSON split digests are retained in the v1
+// model. libm sin/cos/log1p can differ at the last bit across V8 versions
+// and CPU architectures. Separately freeze a canonical corpus encoding
+// at 12 decimal places, without changing the fit or the deployed model.
+function portableSplitHashes(d=data()){
+ const encode=(k,v)=>typeof v==='number'&&!Number.isInteger(v)?+v.toFixed(12):v;
+ return Object.fromEntries(Object.entries(d).map(([k,rows])=>[k,createHash('sha256').update(JSON.stringify(rows,encode)).digest('hex')]))
+}
 function groupAudit(d){
  const set=(rows,k)=>new Set(rows.map(x=>x[k])),disjoint=(a,b)=>[...a].every(x=>!b.has(x));
  const gTrain=set(d.train,'group'),gVal=set(d.validation,'group'),gTest=set(d.test,'group'),gWorld=set(d.worldHoldout,'group'),gFinal=set(d.finalHistory,'group'),gFinalWorld=set(d.finalWorld,'group');
@@ -113,4 +121,4 @@ function fit(){
  return {schema:VERSION,source:'Original synthetic simulation transitions; not a language, historical fact, or graphics model.',features:featureNames,outputs,scales,lambda:chosen.lambda,models:chosen.models,splits,validationSelection:candidates.map(c=>({lambda:c.lambda,normalizedMAE:c.metrics.normalizedMAE})),evals,accepted,trainingNote:'Seed and motif disjoint from training; worldHoldout/finalWorld also exclude training worlds. Diagnostic test used to find uncovered action primitives; final seeds untouched after freeze. Action feasibility uses real engine; this only predicts possible transitions.',fitMs:Date.now()-start}
 }
 if(require.main===module){const result=fit();const dest=process.argv[2];if(!dest)throw Error('Pass a new model file path');const {fitMs,...artifact}=result;fs.writeFileSync(dest,JSON.stringify(artifact)+'\n');console.log(JSON.stringify({...result,models:Object.fromEntries(Object.entries(result.models).map(([k,v])=>[k,{examples:v.examples}]))},null,2))}
-module.exports={VERSION,features,outputs,scales,featureNames,utilityWeights,utility,prediction,fit,data,groupAudit,evaluate};
+module.exports={VERSION,features,outputs,scales,featureNames,utilityWeights,utility,prediction,fit,data,groupAudit,portableSplitHashes,evaluate};

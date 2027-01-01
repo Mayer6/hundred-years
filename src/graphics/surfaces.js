@@ -4,6 +4,8 @@ const surfaceFragment=atmosphereGLSL+`
 in vec3 N,C,P,L,localPoint;flat in float material;
 uniform vec3 eye,rightV,upV;
 uniform highp sampler2DShadow atlas;
+uniform highp sampler2D costumeMap;
+uniform float useCostume;
 uniform vec4 lamps[7];
 uniform float category,texel;
 uniform int lightCount;
@@ -25,6 +27,28 @@ void main(){
  vec3 n=normalize(N);if(dot(n,e)<0.)n=-n;
  bool person=category>.5;
  vec3 base=C;
+ if(category>3.5){
+  // Imported geometry has no separate head submesh. Clip the shoulder
+  // line only in the player's own camera, keeping a full shadow caster.
+  if(category>4.5&&localPoint.y>1.418&&abs(localPoint.x)<.174)discard;
+  float nl=clamp(dot(n,normalize(sun)),0.,1.);
+  float light=visibility(nl);
+  vec3 sky=mix(vec3(.135,.162,.24),vec3(.455,.46,.498),weather.x);
+  vec3 key=mix(vec3(.185,.203,.33),vec3(1.02,.941,.852),weather.x);
+  vec3 clothColor=useCostume>.5?texture(costumeMap,surfaceUV).rgb:C;
+  vec3 pigment=pow(max(clothColor,vec3(.009)),vec3(2.16));
+  vec3 diffuse=pigment*(sky*(.88+.14*n.y)+key*(nl*.68+.139)*light);
+  float rim=pow(max(0.,1.-dot(n,e)),2.7);
+  vec3 cloth=pow(diffuse+rim*.015*weather.x,vec3(.463));
+  for(int i=0;i<7;i++){
+   if(i>=lightCount)break;
+   vec3 r=lamps[i].xyz-P;
+   float k=clamp(lamps[i].w*max(.0,dot(n,normalize(r)))/(.36+dot(r,r)),.0,1.);
+   cloth+=C*vec3(.483,.342,.167)*k;
+  }
+  float haze=1.-exp(-d*d*(.00007+.0004*moisture.y));
+  frag=vec4(mix(cloth,horizon(),haze),1.);return;
+ }
  if(category>2.5){
   vec3 key=normalize(sun);
   vec3 edge=normalize(vec3(-key.x,.57,-key.z));
@@ -40,7 +64,7 @@ void main(){
    float k=clamp(lamps[i].w*max(.0,dot(n,normalize(r)))/(.36+dot(r,r)),.0,1.);
    skin+=(C+.12)*vec3(1.,.61,.321)*.62*k;
   }
-  frag=vec4(skin,1.);return;
+  frag=vec4(skin,material==1.?0.:1.);return;
  }
  if(person){
   float coarse=visibility(max(0.,dot(n,sun)));

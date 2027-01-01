@@ -4,22 +4,40 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="#e7e4e2">
- <title>穿越者 · 角色造型｜百年行旅</title>
- <link rel="stylesheet" href="src/ui/studio.css?v=0.8.0">
+ <meta name="referrer" content="no-referrer">
+ <title>穿越者造型 · 百年行旅</title>
+ <link rel="stylesheet" href="src/ui/studio.css?v=0.9.0">
 </head>
 <body>
  <main>
   <header>
    <a class="brand" href="./index.html" aria-label="返回百年行旅"><span class="stamp">行</span><span>百年行旅<small>HUNDRED YEARS</small></span></a>
-   <div class="identity"><strong>沈遥</strong><span>现代行装　/　01</span></div>
-   <nav aria-label="人物操作"><button id="keep">保存留影</button><a class="primary" href="./index.html#traveler">穿越长安<span>↗</span></a></nav>
+   <div class="identity"><strong id="characterName"></strong><span id="brief"></span></div>
+   <nav aria-label="人物操作">
+    <a href="./workshop.html" id="workshopLink">多视图工坊</a>
+    <button id="keep">保存留影</button><button class="primary" id="use">使用角色 <span>↗</span></button>
+   </nav>
   </header>
+  <div class="desk">
   <section id="stage" aria-label="3D 造型与光照">
-   <canvas id="model" tabindex="0" aria-label="沈遥的三维模型，左右拖动转身，滚轮拉近或拉远"></canvas>
+   <canvas id="model" tabindex="0" aria-label="穿越者三维模型，左右拖动转身，滚轮拉近或拉远"></canvas>
    <div id="loading" role="status"><span id="progress">正在裁制行装</span><progress id="meter" max="6" value="0"></progress></div>
+   <div class="stageTools"><button id="toggleEditor" aria-expanded="true">收起面板</button><span id="tech" aria-live="polite"></span></div>
    <div id="stageNames"></div>
    <div id="failure" role="alert" hidden><h2>三维展厅未能开启</h2><p id="reason"></p><a href="./index.html">回到游戏</a></div>
   </section>
+  <aside id="customizer" aria-label="角色定制">
+   <section class="editTop"><div><span class="mini">TRAVELER　/　01</span><h1>穿越者造型</h1></div>
+    <button id="randomize"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" transform="rotate(12 12 12)"/><path d="M8 7h.2M12 12h.2M16 17h.2"/></svg>随机</button></section>
+   <div id="methods" aria-label="调整类别" role="group"></div>
+   <div id="sliders"></div>
+   <div class="files">
+    <div><button id="previous">上次造型</button><button id="importCard">导入卡</button><button id="exportCard">导出卡</button></div>
+    <input id="openCard" type="file" accept=".json,application/json" hidden>
+    <p>角色卡保存在本机。模型、姓名和精细参数不上传。</p>
+   </div>
+  </aside>
+  </div>
   <footer>
    <div id="angles" class="group" role="group" aria-label="视角"></div>
    <div class="group" role="group" aria-label="景别" id="shots">
@@ -35,13 +53,19 @@
   </footer>
   <div id="status" aria-live="polite"></div>
  </main>
- <script src="src/core/math.js?v=0.8.0"></script>
- <script src="src/graphics/geometry.js?v=0.8.0"></script>
- <script src="src/graphics/traveler-materials.js?v=0.8.0"></script>
- <script src="src/characters/traveler-body.js?v=0.8.0"></script>
- <script src="src/characters/traveler-gear.js?v=0.8.0"></script>
- <script src="src/characters/traveler-head.js?v=0.8.0"></script>
- <script src="src/graphics/character-stage.js?v=0.8.0"></script>
- <script src="src/ui/studio.js?v=0.8.0"></script>
+ <script src="src/core/math.js?v=0.9.0"></script>
+ <script src="src/core/traveler-profile.js?v=0.9.0"></script>
+ <script src="src/graphics/packed-geometry.js?v=0.9.0"></script>
+ <script src="src/graphics/geometry.js?v=0.9.0"></script>
+ <script src="src/graphics/traveler-materials.js?v=0.9.0"></script>
+ <script src="src/characters/traveler-body.js?v=0.9.0"></script>
+ <script src="src/characters/traveler-gear.js?v=0.9.0"></script>
+ <script src="src/characters/traveler-head.js?v=0.9.0"></script>
+ <script src="src/characters/cropped-hair.js?v=0.9.0"></script>
+ <script src="src/characters/natural-head.js?v=0.9.0"></script>
+ <script src="src/graphics/portrait-film.js?v=0.9.0"></script>
+ <script src="src/graphics/character-stage.js?v=0.9.0"></script>
+ <script src="src/ui/creator.js?v=0.9.0"></script>
+ <script src="src/ui/studio.js?v=0.9.0"></script>
 </body>
 </html>

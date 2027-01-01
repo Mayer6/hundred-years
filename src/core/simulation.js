@@ -99,8 +99,13 @@ const Sim = (() => {
     const density = remote?0.32:capital?1.2:1;
     const population = Math.round(pop*density*(0.92+0.16*roll(seed,year,2)));
     const production = Math.round(population*(1+tech/100));
-    const age = 18+Math.floor(roll(seed,year,3)*19);
-    const host = (body?'本体':'本地')+' · '+roles[role][0]+' · '+age+' 岁';
+    if(config.avatar==='custom'){
+      if(!body||typeof TravelerProfile==='undefined')throw Error('本体需要有效的角色卡');
+      config.character=TravelerProfile.copy(config.character)
+    }
+    const age = config.avatar==='custom'?config.character.age:18+Math.floor(roll(seed,year,3)*19);
+    const named=config.avatar==='custom'?config.character.name:config.playerName;
+    const host = (named?named+' · ':'')+(body?'本体':'本地')+' · '+roles[role][0]+' · '+age+' 岁';
     const factors = {身份:roles[role][1],时代:openness,地势:remote?1.45:capital?0.92:1,
       记忆:known?1:1.2,随机:random?1.1:1,系统:round(1/(1+abilities.length*0.12))};
     const s = {

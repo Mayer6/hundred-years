@@ -6,7 +6,7 @@ function makeTravelerStudio(canvas){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
  if(!gl)throw Error('角色展厅需要 WebGL 2。');
  const {min,max,floor,sin,cos,PI}=Math;
- const objects=[],programs=[],temporary=[];
+ const programs=[];
  let ready=false,pieces=[],disposed=false;
  function program(v,f){
   const p=gl.createProgram();
@@ -80,9 +80,16 @@ function makeTravelerStudio(canvas){
   return vec4(q.x*.98,q.y*.98,-q.z*.77,1.);
  }
  `;
- const depth=program(project+`void main(){
-  gl_Position=toLight(rotateY(angle)*travelerExpression(pos,partId));
- }`,`void main(){}`);
+ const depth=program(project+`layout(location=1)in vec3 normal;
+ layout(location=3)in float surfaceId;layout(location=5)in vec2 tex;
+ out vec2 cardUV;flat out float card;
+ void main(){
+  vec3 n=normal;
+  vec3 p=trShape(travelerExpression(pos,partId),surfaceId,n);
+  gl_Position=toLight(rotateY(angle)*(p*trBuild.x));cardUV=tex;card=surfaceId;
+ }`,`in vec2 cardUV;flat in float card;
+ ${travelerCutoutGLSL}
+ void main(){trCut(card,cardUV);}`);
  const face=program(project+`layout(location=1)in vec3 normal;
  layout(location=2)in vec3 tint;
  layout(location=3)in float surfaceId;
@@ -92,9 +99,10 @@ function makeTravelerStudio(canvas){
  out vec2 chart;
  flat out float code;
  void main(){
-  mat3 t=rotateY(angle);vec3 p=t*travelerExpression(pos,partId);
+  mat3 t=rotateY(angle);vec3 n=normal;
+  vec3 p=t*trShape(travelerExpression(pos,partId),surfaceId,n)*trBuild.x;
   gl_Position=vec4(p.x*2./sizeX,((p.y-centerY)-p.z*.039)*2./sizeY,-p.z*.89,1.);
-  dye=tint;normalWS=t*normal;localP=pos;renderedP=p;
+  dye=tint;normalWS=t*n;localP=pos;renderedP=p;
   chart=tex;code=surfaceId;
   castCoord=toLight(p).xyz*.5+.5;
  }`,`in vec3 normalWS,dye,localP,castCoord,renderedP;
@@ -132,7 +140,7 @@ function makeTravelerStudio(canvas){
   ao*=.965+.035*n.y;
   float shadow=.361+.639*sunVis;
   vec3 c=trShade(dye,localP,renderedP,n,v,code,chart,key,keyColor,fillColor,edge,edgeColor,shadow,ao,ambient,1.018);
-  frag=vec4(c,1.);
+  frag=vec4(c,code==1.?0.:1.);
  }`);
  const depthSize=min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE));
  const map=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,map);
@@ -145,32 +153,37 @@ function makeTravelerStudio(canvas){
  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('角色影图不可用。');
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
- const build=[buildTravelerBody,buildTravelerGear,buildTravelerHead];
+ const film=makePortraitFilm(gl,program);
  function release(list){
   for(const item of list){gl.deleteVertexArray(item.vao);for(const buf of item.buffers)gl.deleteBuffer(buf)}
   list.length=0
  }
- function upload(i,quality){
-  const g=new Geometry(617);build[i](g,quality);
+ function upload(i,quality,appearance){
+  const reserve=quality>.72?[360448,327680,appearance?.style?490000:983040]:[98304,81920,163840];
+  const g=new PackedGeometry(reserve[i],617);
+  TravelerProfile.drawPiece(g,i,quality,appearance);
   const total=g.data.length/9;
   if(!total||g.types?.length!==total||g.uvs&&g.uvs.length!==2*total)throw Error('角色网格的属性数量不完整。');
   const vao=gl.createVertexArray(),buffers=[];gl.bindVertexArray(vao);
   function buffer(array){
    const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW)
   }
-  buffer(new Float32Array(g.data));
+  buffer(g.data);
   for(let j=0;j<3;j++){gl.enableVertexAttribArray(j);gl.vertexAttribPointer(j,3,gl.FLOAT,false,36,j*12)}
-  buffer(new Uint8Array(g.types));gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.UNSIGNED_BYTE,false,0,0);
-  if(i===2&&g.bones){buffer(new Uint8Array(g.bones));gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,false,0,0)}
-  if(g.uvs){buffer(new Float32Array(g.uvs));gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0)}
+  buffer(g.types);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.UNSIGNED_BYTE,false,0,0);
+  if(g.bones){buffer(g.bones);gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,false,0,0)}
+  if(g.uvs){buffer(g.uvs);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0)}
   gl.bindVertexArray(null);return {vao,buffers,total}
  }
- function buildPart(index,quality=1){
+ function buildPart(index,quality=1,appearance=null){
   if(disposed)return;
-  temporary.push(upload(index,quality));
-  if(temporary.length===3){
-   release(pieces);pieces=temporary.splice(0,3);ready=true
-  }
+  const id=[TravelerProfile.bodyKey,TravelerProfile.kitKey,TravelerProfile.headKey][index](appearance);
+  const prev=pieces[index];
+  if(prev&&prev.id===id&&prev.quality>=quality)return;
+  const part=upload(index,quality,appearance);
+  part.id=id;part.quality=quality;
+  if(prev)release([prev]);
+  pieces[index]=part;ready=!!(pieces[0]&&pieces[1]&&pieces[2])
  }
  function geometry(){
   gl.vertexAttrib2f(5,-2,-2);gl.vertexAttrib1f(4,0);
@@ -179,22 +192,26 @@ function makeTravelerStudio(canvas){
   }
   gl.bindVertexArray(null)
  }
- function render({angles,zoom=1,center=.879,light='neutral',width,height,expression='soft',gazeX=0,gazeY=0}){
+ function render({angles,zoom=1,center=.879,light='neutral',width,height,expression='soft',gazeX=0,gazeY=0,appearance=null}){
   if(!ready||disposed)return;
   if(width!==canvas.width)canvas.width=width;
   if(height!==canvas.height)canvas.height=height;
   const w=canvas.width,h=canvas.height;
   const warm=light==='gold',cool=light==='moon';
-  const key=unit(warm?[-.93,.49,.31]:cool?[.84,.69,.48]:[-.59,.86,1.13]);
+  const key=unit(warm?[-.93,.49,.31]:cool?[.84,.69,.48]:[-.74,.78,1.12]);
   const edge=unit(warm?[.4,.48,-1]:cool?[-.52,.49,-1]:[.79,.5,-.6]);
   const right=unit(cross([0,1,0],key)),up=unit(cross(key,right));
   const basis=new Float32Array([right[0],up[0],key[0],right[1],up[1],key[1],right[2],up[2],key[2]]);
   const v3=(loc,val)=>gl.uniform3fv(loc,val);
   const f=(loc,val)=>gl.uniform1f(loc,val);
+  const factor=(appearance?.height||174)/174;
+  center*=factor;zoom/=factor;
   const n=angles.length;
   const sizeY=max(1.978/zoom,(.749/zoom)*h*n/w),sizeX=sizeY*w/h/n;
   const line=.5-center/sizeY;
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.SCISSOR_TEST);
+  const post=film.begin(w,h);
+  if(!post)gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.disable(gl.SCISSOR_TEST);
   gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(stage.p);
   v3(stage.tint,warm?[.736,.665,.611]:cool?[.274,.32,.391]:[.687,.671,.69]);
   f(stage.floorLine,line);f(stage.grain,.0051);
@@ -213,22 +230,26 @@ function makeTravelerStudio(canvas){
    gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
    gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,depthSize,depthSize);
    gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(depth.p);
+   applyTravelerIdentity(gl,depth,appearance);
    gl.uniformMatrix3fv(depth.shadowBasis,false,basis);f(depth.angle,angle);gl.uniform4fv(depth.trExpression,exp);geometry();
-   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(a,0,b-a,h);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,map);
+   if(post)film.bind();else gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   gl.viewport(a,0,b-a,h);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,map);
    gl.useProgram(face.p);f(face.angle,angle);f(face.sizeX,sizeX);f(face.sizeY,sizeY);f(face.centerY,center);
+   applyTravelerIdentity(gl,face,appearance);
    gl.uniformMatrix3fv(face.shadowBasis,false,basis);v3(face.key,key);v3(face.edge,edge);
-   v3(face.keyColor,warm?[1.32,.848,.463]:cool?[.403,.508,.75]:[.933,.901,.893]);
-   v3(face.fillColor,warm?[.379,.283,.253]:cool?[.25,.279,.354]:[.464,.44,.473]);
+   v3(face.keyColor,warm?[1.32,.848,.463]:cool?[.403,.508,.75]:[.967,.925,.891]);
+   v3(face.fillColor,warm?[.379,.283,.253]:cool?[.25,.279,.354]:[.347,.344,.399]);
    v3(face.edgeColor,warm?[1.15,.79,.51]:cool?[.90,1.12,1.57]:[1.09,1.14,1.23]);
    f(face.footprint,.72/depthSize);f(face.ambient,cool?.72:1.);
    gl.uniform1i(face.sun,0);gl.uniform4fv(face.trExpression,exp);geometry()
   }
   gl.disable(gl.DEPTH_TEST);gl.bindTexture(gl.TEXTURE_2D,null);
+  if(post)film.end(h/sizeY);
   return {width:w,height:h,triangles:pieces.reduce((v,p)=>v+p.total/3,0)}
  }
  function dispose(){
   if(disposed)return;
-  release(pieces);release(temporary);gl.deleteTexture(map);gl.deleteFramebuffer(fb);
+  release(pieces.filter(Boolean));pieces=[];film.release();gl.deleteTexture(map);gl.deleteFramebuffer(fb);
   for(const p of programs)gl.deleteProgram(p);
   disposed=true;ready=false
  }

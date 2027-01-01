@@ -46,7 +46,7 @@ function archiveText(text){
 // A local rendering preference. It never enters the simulation packet.
 let humanStyle=read('humanStyle')==='natural'?'natural':'anime';
 let localFootsteps=read('footsteps',true)!==false;
-let sound=read('sound',false),audio=null,tipTime=0,saveProblem='',lastContactSave=0,savedContactCount=0;
+let sound=read('sound',false),audio=null,tipTime=0,saveProblem='',lastContactSave=0,savedContactCount=0,withdrawalRecovery=false;
 function write(k,v){try{
  const text=JSON.stringify(v);if(saveSlots.has(k)&&k!=='rank')archiveText(text);
  // Web Storage setItem is atomic on quota failure; no deletion or eviction
@@ -187,11 +187,23 @@ function popup(tag,kicker,heading,html,footer='',wide=false){
  $('dismiss').focus({preventScroll:true})
 }
 function closePanel(){
+ if(withdrawalRecovery&&state)return;
+ if(modal==='missingLook'||modal==='setup')AvatarLibrary.cancel();
  if(modal){last=performance.now();setAnchor(last)}
  streetInquiry.clear();framing();modal='';$('veil').hidden=true;$('content').replaceChildren();$('pBottom').replaceChildren();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});if(state)hud()}
 function release(){drag=null;keys={};stickX=stickY=0;$('knob').style.transform='';if(document.pointerLockElement)document.exitPointerLock()}
-function home(){
- if(state&&!save('auto'))return;
+function home(skipSave=false){
+ if(state&&!skipSave&&!save('auto')){
+  if(!Research.allowed){
+   withdrawalRecovery=true;
+   popup('withdrawRecovery','研究已停止','未能保存本次进度',note('研究提交已停止，游戏暂停，原存档未被覆盖。请先导出当前轨迹，确认文件保存后可返回标题；或释放空间后重试保存。'),
+    btn('export','导出当前进度','primary')+btn('home','重试保存并退出')+btn('leaveUnsaved','放弃未保存进度并退出','outline'));
+  }
+  return false;
+ }
+ withdrawalRecovery=false;
+ if(Research.active)Research.flush().finally(()=>{if(!state)Research.stop()});
+ Workbench.close();AvatarLibrary.set(null);AvatarLibrary.cancel();
  if(demo&&typeof location!=='undefined'&&location.hash&&typeof history!=='undefined'){
   try{history.replaceState(null,'',location.pathname+location.search)}catch{}
  }
@@ -202,7 +214,7 @@ function home(){
 function front(){
  const c=custom;
  $('starting').innerHTML=icon('pin')+eras[c.era][0]+' · '+esc(c.place.length>9?c.place.slice(0,8)+'…':c.place)+'<small>'+dateY(c.year)+'</small>';
- $('summary').textContent=(c.mode==='body'?'身穿':c.memory?'魂穿 · 继承记忆':'魂穿 · 零记忆')+'　/　'+(c.role==='random'?'随机身份':roles[c.role])+'　/　'+(Sim.preview(c.system).join('、')||'无')+'系统';
+ $('summary').textContent=(c.mode==='body'?(c.avatar==='custom'?c.character.name+' · 身穿':c.avatar==='random'?'随机本体 · 身穿':c.avatar==='workshop'?'工坊本体 · 身穿':'身穿'):c.memory?'魂穿 · 继承记忆':'魂穿 · 零记忆')+'　/　'+(c.role==='random'?'随机身份':roles[c.role])+'　/　'+(Sim.preview(c.system).join('、')||'无')+'系统';
  $('verse').textContent=eras[c.era][3];
  $('rail').innerHTML=Object.entries(eras).map(([id,[name,y]])=>'<button class="era" data-do="era:'+id+'" aria-pressed="'+(c.era===id)+'"><b>'+name+'</b><small>'+(id==='custom'?'时空坐标':id==='myth'?'神话世界':dateY(y))+'</small></button>').join('');
  $('bookText').textContent=read('auto')?'继续行旅':'行旅存档';paint($('art'),c.era)
@@ -226,7 +238,10 @@ function setup(){
  <h3>穿越者</h3><div class="formgrid">
  <label>穿越方式<select id="mode">${opt({soul:'魂穿 · 附身本地人',body:'身穿 · 本体入世'},c.mode)}</select></label>
  <label>身份<select id="role">${opt(roles,c.role)}</select></label>
- <label id="appearanceBox">本体行装<select id="appearance">${opt({period:'当世衣装',yao:'沈遥 · 现代穿越者'},c.avatar||'yao')}</select></label>
+ <label id="appearanceBox">角色造型<select id="appearance">${opt({random:'现代本体 · 随机',custom:'现代本体 · 自定义',workshop:'自制模型 · 本机造型包',period:'当世衣装'},c.avatar||(c.mode==='body'?'period':'random'))}</select></label>
+ <label id="realName">角色名 · 留空随机<input id="playerName" placeholder="随机生成" autocomplete="off" maxlength="28" value="${esc(c.playerName||'')}"></label>
+ <div id="lookNotes"></div>
+ ${AvatarLibrary.panel()}
  <label>宿主记忆<select id="memory">${opt({'0':'从零开始','1':'继承记忆'},c.memory?'1':'0')}</select></label>
  <label>世界种子 <button class="warn" data-do="dice" type="button">换一个</button><input id="seed" type="number" value="${c.seed}"></label>
  </div>
@@ -237,7 +252,7 @@ function setup(){
  <details class="det"><summary>百年评分权重 · 总和需为 100%</summary>
  <div id="weights">${Object.keys(Sim.weights).map((t,i)=>'<label>'+t+' %<input type="number" value="'+c.weights[i]+'"></label>').join('')}</div>${chip('resetW','恢复默认')}</details>
  `,btn('close','取消')+btn('accept','确认设定','primary')+btn('begin','确认并入世','primary'));
- let mode=()=>{const body=$('mode').value==='body';$('memory').disabled=body;$('appearanceBox').hidden=!body};mode();$('mode').onchange=mode;
+ Workbench.init(c);
  const eraPreview=()=>{
   const el=$('eraPreview');if(!el||typeof EraWorld==='undefined')return;
   const y=Number($('year').value);if(!Number.isInteger(y)||!y){el.textContent='请输入有效年份。';return;}
@@ -255,15 +270,20 @@ function preview(){
 function confirmConfig(){
  const val=id=>$(id).value.trim(),num=id=>val(id)===''?NaN:Number(val(id)),weights=Array.from(document.querySelectorAll('#weights input'),el=>el.valueAsNumber);
  let c={era:val('era'),year:num('year'),place:val('place'),lat:num('lat'),lon:num('lon'),environment:val('env'),mode:val('mode'),role:val('role'),memory:val('mode')==='soul'&&val('memory')==='1',system:val('system'),seed:num('seed'),weights};
- if(c.mode==='body'&&val('appearance')==='yao')c.avatar='yao';
- let msg=checkConfig(c);
+ Workbench.update(c,val('appearance'),val('playerName'));
+ let msg=checkConfig(c,true);
  if(msg){$('err').textContent=msg;$('err').scrollIntoView({block:'nearest'});toast(msg);return false}
  custom=c;closePanel();front();return true
 }
-function checkConfig(c){
+function checkConfig(c,draft=false){
  const inList=(o,x)=>typeof x==='string'&&Object.hasOwn(o,x);
  if(!c||!inList(eras,c.era)||!inList(roles,c.role)||!['body','soul'].includes(c.mode)||typeof c.memory!=='boolean'||!['都城','乡村','山林'].includes(c.environment))return '开局设定无效';
- if(c.avatar!==undefined&&(c.avatar!=='yao'||c.mode!=='body'))return '穿越者外观与开局不符';
+ if(c.avatar==='workshop'&&!LocalAvatar.valid(c.localLook))return '请导入或选择本机造型包。';
+ if(['model','positions','indices','geometry','photos','frames','atlas','image','pixels','token','research'].some(k=>Object.hasOwn(c,k)))return '轨迹不能携带图片、原始模型或研究凭据';
+ if(c.localLook!==undefined&&c.avatar!=='workshop')return '本体模型配置不符';
+ if(c.avatar!==undefined&&(!TravelerProfile.modern(c)&&!(draft&&c.mode==='body'&&c.avatar==='random'))||
+   c.character!==undefined&&c.avatar!=='custom'||c.playerName!==undefined&&c.avatar!==undefined&&c.avatar!=='workshop')return '穿越者外观与开局不符';
+ if(c.playerName!==undefined&&!TravelerProfile.nameValid(c.playerName))return '角色名限 1–14 个字，可用中英文、数字和间隔号。';
  if(c.worldVersion!==undefined&&c.worldVersion!==1)return '世界模型版本不受支持';
  if(c.contextVersion!==undefined&&c.contextVersion!==1)return '时代背景版本不受支持';
  if(!Number.isInteger(c.year)||!c.year||abs(c.year)>9999999)return '请输入非零整数年份，绝对值不超过 9999999';
@@ -276,7 +296,7 @@ function checkConfig(c){
 function guide(){
  popup('guide','游玩指南  /  离线沙盒','初入此世',`
  <p>你只有一生，世界却会走满一百年。你可以随处行走，靠做工换取钱粮，也可以开一块试田，看看几代人后有多少家学会新耕法。</p>
- <h3>如何行走</h3>${note('WASD 移动，K 切换慢走，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。身穿选用沈遥后，N 切换第一人称、跟随、回望和近照。在回望或近照中拖动绕看，按 O 可保存无界面留影。按 I 查天下、先知年表、人物和百万众生。唐初长安按 M 打开城坊图。按 T 可等到清晨、正午、黄昏或入夜。按 Esc 在菜单中切换晴雨和薄雾。')}
+ <h3>如何行走</h3>${note('WASD 移动，K 切换慢走，Shift 奔跑，空格跳跃。拖动画面或按方向键环视，双击锁定鼠标，Esc 释放。手机用左侧摇杆，右侧拖动。走近人或物按 E，也可直接点互动提示。V 低头伸手，L 点灯，按住 Z 凝视，U 隐藏界面，Esc 恢复。身穿选择现代本体后，N 切换第一人称、跟随、回望和近照。在回望或近照中拖动绕看，按 O 可保存无界面留影。按 I 查天下、先知年表、人物和百万众生。唐初长安按 M 打开城坊图。按 T 可等到清晨、正午、黄昏或入夜。按 Esc 在菜单中切换晴雨和薄雾。')}
  <h3>怎样和居民打交道</h3>${note('Q 查看街坊，E 面对面交谈。输入一句话或点击话题，可打听近况、询问去处或回顾往事。离线规则识别有限。问话不会消耗天数，涉及行动时另行确认。白天问织工「织坊怎么走」，点击「请她带路」，跟着青绿色标记走。跟不上时她会先放慢脚步，拉开距离后停下等你。还可以问「刚才怎么停下了？」听她解释。读档后需要重新邀请。可以问路、作揖、求助或邀人同行。普通成人好感达到 5、卫士达到 18 才愿同行。R 呼喊，连喊或撞人会引起骚动。找当事人或卫士赔礼，可以让街坊散开。三级警觉时，卫士会追赶或在最后目击处搜查。待卫士走近，按 X 或点「当面解释」。熟人会记得几件往事。街坊相遇时会互相传话。展开「过往见闻」可区分亲历、目击与听说。交谈时按 Z 进入人物特写，左右拖动转身，滚轮切换景别。试玩中的「百年相簿」可以预览不同年份的同一户人家。')}
  <h3>人物与留影</h3>${note('交谈时按 Z 进入特写。拖动转身，滚轮切换取景。人物风格可以在 CG 动漫和写实之间切换，街景也会同步。斜阳、灯下和月下只调整镜头里的光线。「留影」保存纯画面，「竖幅」按 3∶4 重新取景。标题页的人物特写另有神态预览和百年相簿。点人物编号打开名册，可按姓名或职业选择街坊。')}
  <h3>两件街坊逸事</h3>${note('东街有一只红布货囊，可拾起、呼唤失主、当面交还。北市布摊附近按 Q 可介入追逐。按 R 报信，或跟着背绛红布卷的人跑，走到两米内对准他按 E 拦下。进入试玩路线可直接遇上这两件事。')}
@@ -305,6 +325,10 @@ function withScenes(names,label,activate){
 }
 let retryScene=null;
 function enterGame(s,events=[],at=startPos(),name='初行',time=9,prefs={}){
+ if(!StudyPanel.gate(()=>enterGame(s,events,at,name,time,prefs)))return;
+ if(s.config.avatar==='workshop'&&!Object.hasOwn(prefs,'localModel')){
+  return AvatarLibrary.resolve(s.config.localLook,row=>enterGame(s,events,at,name,time,{...prefs,localModel:row}))
+ }
  const modules=Stream.initial(s.config,at);
  // A saved position inside a building needs its furniture collision data
  // before the position can be validated.
@@ -312,6 +336,7 @@ function enterGame(s,events=[],at=startPos(),name='初行',time=9,prefs={}){
  return withScenes(modules,s.config.place,()=>activateGame(s,events,at,name,time,prefs))
 }
 function activateGame(s,events,at,name,time,prefs){
+ if(!Research.permitted())return;
  if(!gpu){
   try{gpu=renderer($('view'))}catch(err){
    console.error(err);
@@ -333,7 +358,7 @@ function activateGame(s,events,at,name,time,prefs){
   if(prefs.pursuit&&!next.pursuit.restore(prefs.pursuit))throw Error('追踪记录无效');
   if(prefs.route===7)next.lost.act('start',position);
   if(prefs.route===8)next.pursuit.act('start',position);
-  if(prefs.view>=2&&s.config.avatar==='yao'){
+  if(prefs.view>=2&&TravelerProfile.modern(s.config)){
    // Frame the arrival with the market behind the traveller. The body
    // looks south while a north-facing lens views her from the main aisle.
    position.yaw=PI-.071;position.pitch=0;
@@ -351,6 +376,10 @@ function activateGame(s,events,at,name,time,prefs){
  state=s;ops=events;streets=timeline;cam=position;level=next;speed=s.day===Sim.END?0:prefs.speed??1;
  hour=time;nav=null;goal=prefs.goal??'grow';elapsed=0;title=name;
  society?.dispose();worldPanel.reset();
+ Research.activate();
+ if(prefs.confirmedLook&&s.config.avatar==='custom')Research.shape(s.config.character);
+ AvatarLibrary.set(prefs.localModel);Workbench.bind(s.config);
+
  society=makeWorldSociety(s,next.folks,events,()=>hour,{contacts:prefs.contacts});
  lastContactSave=performance.now();savedContactCount=0;
  next.city?.bind(society);
@@ -395,6 +424,7 @@ async function openDemo(entry){
  entry=route;
  const routes={traveler:0,journey:0,arrival:0,modern:0,market:0,world:0,million:0,annals:0,history:0,geo:0,city:0,capital:0,xuanwu:0,relief:0,drought:0,avenue:0,mingde:0,westmarket:0,palace:0,portrait:0,street:0,realtime:0,pace:0,walk:0,pouch:7,chase:8,night:1};
  if(!Object.hasOwn(routes,entry)||state||busy)return;
+ if(!StudyPanel.gate(()=>openDemo([route,...shot].join('/'))))return;
  const begin=()=>launchTour(routes[entry],entry,shot);
  try{
   if(!Stream.loaded('journeys'))await Stream.load('journeys');
@@ -403,9 +433,15 @@ async function openDemo(entry){
   if(!state&&!modal)toast('示范路线暂未载入，请点「试玩路线」重试。')
  }
 }
+function beginPersonalJourney(){
+ if(!StudyPanel.gate(beginPersonalJourney))return;
+ const cfg={...Workbench.finalize(custom),worldVersion:1,contextVersion:1};
+ enterGame(Sim.create(cfg),[],startPos(),'初行',9,{confirmedLook:custom.avatar==='custom'})
+}
 function start(){
+ if(!StudyPanel.gate(start))return;
  if(hasSavedSlot('auto')){popup('replace','开启另一条时间线','另起一世？',note('上次的自动存档会被替换。可先去存档页备份旧旅程，手动存档始终保留。'),btn('book','查看存档')+btn('fresh','开启新旅程','primary'));return}
- enterGame(Sim.create({...custom,worldVersion:1,contextVersion:1}))
+ beginPersonalJourney()
 }
 const nearName=f=>f.kind?f.name+' · '+f.kind:f.name;
 function nearest(){
@@ -433,7 +469,7 @@ function region(){
 }
 const dates=day=>Math.floor(day%360/30)+1+'月'+(day%30+1)+'日',eventDate=d=>(d<360?'入世首年':'已历 '+floor(d/360)+' 年')+' · '+dates(d);
 const calendarStamp=(s,h)=>dateY(s.year)+' '+dates(s.day)+' '+clockText(h);
-const travelerName=s=>(s.config.avatar==='yao'?'沈遥':s.config.mode==='body'?'本体':'本地')+' · '+roles[s.role];
+const travelerName=s=>(s.config.character?.name||s.config.playerName||(s.config.avatar==='yao'?'沈遥':s.config.mode==='body'?'本体':'本地'))+' · '+roles[s.role];
 const aims={
  grow:['新法入乡',['开一块试田','传授一次新法','让一半人家采用新法'],s=>!s.counts.farm?0:!s.counts.teach?1:s.adoption<50?2:3],
  friend:['四海知己',['认识一位乡人','与三位乡人交谈','赢得 20 点信任'],s=>s.reach<1?0:s.reach<3?1:s.trust<20?2:3],
@@ -544,7 +580,7 @@ function portraitCamera(person){
  const dx=person.x-cam.x,dz=person.z-cam.z,heading=Math.atan2(dx,-dz);
  const narrow=innerWidth<=780&&!(innerHeight<=550&&innerWidth>innerHeight),aspect=innerWidth/innerHeight;
  const distance=max(.14,hypot(dx,dz)),traits=person.traits;
- const targetY=renderedEyeHeight(traits,humanStyle,person.child);
+ const targetY=NPCCostumes.meta(state.config,person)?.height*.928||renderedEyeHeight(traits,humanStyle,person.child);
  let reach=min(.94,distance*.92);
  const blocked=r=>level.collides(person.x-sin(heading)*r,person.z+cos(heading)*r,0);
  while(reach<distance&&blocked(reach))reach=min(reach+.12,distance);
@@ -616,9 +652,9 @@ function drawFrame(dt){
  gpu.render(camera,scene,elapsed+portraitTime,renderHour,state.day,quality)
 }
 function loopOnce(now){
- if(!state)return;
+ if(!state||!Research.allowed)return;
  frameId=requestAnimationFrame(loopOnce);
- if(busy||document.hidden){last=now;return}
+ if(busy||document.hidden||Workbench.active){last=now;return}
  if(modal){
   if(conversation&&now-last>=40){portraitTime+=min(.15,(now-last)/1000);last=now;drawFrame(0)}
   else if(!conversation)last=now;
@@ -666,8 +702,10 @@ function apply(id,arg='',silent=false,startHour=hour,subject=conversation){
  const prev=ops[ops.length-1];
  const merged=skip&&prev?.[0]==='wait'&&((silent&&prev[4]===1)||ops.length>=49998);
  streets.capture(ops.length,state.day,level,merged);
+ const prior=Research.before(state);
  const text=skip?Sim.advance(state,arg):Sim.act(state,id,arg);
  if(!skip&&target&&!state.dead)level.residents.signal(id,cam,target);
+ if(!silent||n!==state.achievements.length||prior&&floor(state.day/3600)!==prior[8])Research.play(state,id,prior,!silent);
  const at=[Math.round(cam.x*100)/100,Math.round(cam.z*100)/100];
  if(merged)prev[1]+=state.day-old;
  else ops.push([id,skip?state.day-old:arg,old,at,silent?1:0,startHour]);
@@ -690,7 +728,7 @@ function apply(id,arg='',silent=false,startHour=hour,subject=conversation){
 }
 function actionCard(id,npc=''){
  let a=Sim.actions[id],why=Sim.cost(state,id,npc);
- return btn('act:'+id+':'+npc,'<div class="flex"><b>'+(id==='talk'?'深入结交':a.name)+'</b><span class="tag">'+(a.days?a.days+' 日':'即时')+'</span></div><span class="note">'+a.hint+(id==='sail'?' · 风险 '+fmt(Sim.seaRisk(state)*100)+'%':'')+'</span>'+(why?'<span class="warn note">'+why+'</span>':''),'',!!why)
+ return btn('act:'+id+':'+npc,'<div class="flex"><b>'+(id==='talk'?'深入结交':a.name)+'</b><span class="tag">'+(a.days?a.days+' 日':'即时')+'</span></div><span class="note">'+a.hint+(id==='sail'?' · 风险 '+fmt(Sim.seaRisk(state)*100)+'%':'')+'</span>'+(why?'<span class="warn note">'+why+'</span>':StudyPanel.outcome(state,id)),'',!!why)
 }
 const partner=(id,f)=>['talk','learn','trade'].includes(id)?f.id:'';
 function checkChoice(choice,f){
@@ -738,6 +776,7 @@ function actions(interact=false,selected=null){
    intro=socialView.summary(f)+socialView.answer(f,notice&&(state.abilities.includes('通言')||state.skill>=12)?notice.report(f.job):story.line)+streetInquiry.field(f)+
     socialView.controls(f,true)+socialView.memories(f)+socialView.proposal(f);
    intro+='<div class="speechNote">往来 '+rel.visits+' 次　·　私交 '+rel.trust+(state.abilities.includes('通言')?'　·　通言已启用':'')+'</div>';
+   intro+=StudyPanel.encounter(f)+Workbench.actorControl(f);
    intro+='<h3>投入时间</h3>'+note('问答、作揖和问路不跳时。下方行动会直接推进所标天数。')+
     '<div class="grid">'+story.choices.map((choice,i)=>{
     const why=checkChoice(choice,f),days=choice.ids.reduce((n,id)=>n+Sim.actions[id].days,0);
@@ -872,15 +911,16 @@ function scores(){
  '<div class="grid">'+[['累计社会净增产',s.surplus,'份'],['额外人口',s.population-s.baselinePopulation,'人'],['地方年产出',s.production,'份'],['新法采用率',s.adoption,'%']].map(([k,n,u])=>block(note(k)+'<span class="metric">'+fmt(n)+'</span> '+u)).join('')+'</div>'+
  '<div class="flex"><b>地方人口 · '+fmt(s.population)+'</b><small>墨绿　此世　　赭色　无干预</small></div><canvas id="chart" width="880" height="260"></canvas>'+
  note('两条时间线共享气候与灾变。净增产每年结算，私人钱财不直接计分。'+(s.day<360?'推演满一年后可比较曲线。':''))+
- '<h3>成就印记</h3><div class="row wrap">'+(s.achievements.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')||note('开一块试田，或和街坊完成第一笔买卖。'))+'</div>'+
+ StudyPanel.score(s)+'<h3>成就印记</h3><div class="row wrap">'+(s.achievements.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')||note('开一块试田，或和街坊完成第一笔买卖。'))+'</div>'+
  '<details class="det"><summary>查看九项评分与开局倍率</summary>'+r.dimensions.map(x=>'<div class="flex lineitem"><span>'+x.name+' × '+fmt(x.weight*100)+'%</span><b>'+fmt(x.value)+'</b></div>').join('')+block(s.known||s.dead||end?Object.entries(s.factors).map(([k,n])=>k+' ×'+n).join('　'):'身份尚未揭晓，开局倍率暂时隐藏。')+note('各项原始分乘以权重后求和，再乘以全部开局倍率。生存时间以年为单位。')+'</details>',
  btn('journal','纪事与分叉')+(demo?btn('tours','其他路线'):btn(end?'rank':'time',end?'百年榜':'推演岁月'))+btn('export','导出轨迹','primary'));chart()
 }
 function journal(){
  let s=state;
+ const popular=s.config.character?Research.appearance(s.config.character):'';
  popup('journal','平行历史  /  '+escTitle(),'行旅纪事',
  block('<b>'+ (s.known?esc(travelerName(s)):'陌生的衣袖 · 身份未明')+'</b>'+note((s.dead?'已离世 · 终年 '+s.age+' 岁':s.known?'此刻 '+s.age+' 岁':'尚在辨认身份')+' · 乡音 '+s.skill+' · 权力 '+s.power+' · 技术 '+s.tech+' · 民生 '+s.welfare+' · 生态 '+s.ecology+' · 防灾 '+s.resilience))+
- '<h3>随身系统</h3>'+(s.abilities.map(k=>'<div class="lineitem"><b>'+k+' · '+min(3,1+floor((s.training[k]||0)/3))+' 级</b>　'+Sim.effects[k]+'</div>').join('')||note('此行未携带系统。'))+
+ (popular?note('同类游戏造型中常见的搭配 · '+esc(popular)):'')+'<h3>随身系统</h3>'+(s.abilities.map(k=>'<div class="lineitem"><b>'+k+' · '+min(3,1+floor((s.training[k]||0)/3))+' 级</b>　'+Sim.effects[k]+'</div>').join('')||note('此行未携带系统。'))+
  '<h3>可选目标</h3><div class="row wrap">'+Object.entries(aims).map(([k,a])=>chip('goal:'+k,a[0],goal===k)).join('')+'</div>'+
  note(aims[goal][1].map((x,i)=>(i<aims[goal][2](s)?'✓ ':'○ ')+x).join('　'))+
  '<h3>历史分叉</h3>'+note(demo?'从所选决定之前继续试玩。试玩分叉不写入个人存档。':'选择一项决定，将在它发生前另开时间线。旧时间线保存在「分叉前」，再次分叉会替换此备份。')+
@@ -1001,6 +1041,7 @@ function previewLoad(p){
  }catch(e){toast('无法读取 · '+e.message)}
 }
 function openPacket(p){
+ if(!StudyPanel.gate(()=>openPacket(p)))return;
  try{
   const s=verify(p);
   if(state&&!demo&&!save('auto'))return;
@@ -1021,7 +1062,7 @@ function fork(i){
  const past=i===ops.length?{residents:level.residents.save(),lost:level.lost.save(),pursuit:level.pursuit.save(),street:streets.save(),recollections:level.recollections.save()}:streets.fork(i);
  if(society?.contacts)past.contacts=society.contacts.prefix(s.day,secondOfDay(ops[i]?.[5]??hour),i);
  let [x,z]=ops[i]?.[3]||[cam.x,cam.z];
- enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{...past,goal,speed:0,trial:demo});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
+ enterGame(s,sub,{x,z},'支线 '+i+' · '+dateY(s.year),ops[i]?.[5]??hour,{...past,goal,speed:0,trial:demo,...(s.config.avatar==='workshop'?{localModel:AvatarLibrary.current}:{})});toast(demo?'已进入试玩分支，个人存档不受影响。':'已在第 '+i+' 次行动后分叉，原时间线已保留。')
 }
 function rankList(){let arr=read('rank',[]);return Array.isArray(arr)?arr.filter(p=>p&&typeof p.digest==='string').slice(-40):[]}
 function addRank(){
@@ -1045,16 +1086,17 @@ function book(){
  for(let [k,label] of Object.entries({auto:'最近一世',fork:'分叉前',one:'卷一',two:'卷二',three:'卷三'})){
   const p=read(k);let info=hasSavedSlot(k)?'存档无法读取，原数据未改动':'空白';
   if(p){try{const s=verify(p);info=esc(p.config.place)+' · '+calendarStamp(s,p.clock)+' · 已历 '+floor(s.day/360)+' / 100 年 · '+esc(p.name)}catch{info='版本不符或轨迹损坏'}}
-  html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,hasSavedSlot(k)?'覆盖':'写入'):'')+'</div>'
+  html+='<div class="flex lineitem"><div class="grow"><b>'+label+'</b>'+note(info)+'</div>'+(p?chip('load:'+k,'读取')+chip('exportSlot:'+k,'导出'):'')+(state&&!['auto','fork'].includes(k)?chip('save:'+k,hasSavedSlot(k)?'覆盖':'写入'):'')+'</div>'
  }
  const oldEntries=Object.entries({auto:'最近一世',fork:'分叉前',one:'卷一',two:'卷二',three:'卷三'}).filter(([k])=>legacySlot(k));
  if(oldEntries.length)html+='<details><summary>旧版存档（原样保留）</summary>'+oldEntries.map(([k,label])=>'<div class="flex lineitem"><b>'+label+'</b>'+chip('loadLegacy:'+k,'查看与载入')+'</div>').join('')+'</details>';
- popup('book','本地时间线','行旅存档',html+block(note('导出与导入均支持最多 32 MiB JSON；不会删减已见居民。旧版存档独立保留。分享前请确认没有私人信息。下载后请确认文件实际保存。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
+ popup('book','本地时间线','行旅存档',html+block(note('导出与导入均支持最多 32 MiB JSON；不会删减已见居民。旧版存档独立保留。工坊模型请另存造型包。分享前请确认没有私人信息。下载后请确认文件实际保存。')),btn('import','导入轨迹')+(state?btn('export','导出当前轨迹','primary'):''))
 }
-function exportRun(){
+function exportRun(p=packet()){
  let u;
  try{
-  const p=packet(),text=archiveText(JSON.stringify(p)),blob=new Blob([text],{type:'application/json'});
+  if(!p)throw Error('没有可导出存档');
+  const text=archiveText(JSON.stringify(p)),blob=new Blob([text],{type:'application/json'});
   if(blob.size>archiveMaxBytes)throw Error('轨迹超过 32 MiB');
   // Verify the serialized representation, not just the in-memory source.
   const restored=JSON.parse(text);verify(restored);
@@ -1088,14 +1130,14 @@ function tours(){
  return withScenes(['journeys'],'试玩路线',()=>{
   popup('tours','唐初长安  /  九段行旅','试玩路线',
    note('普通开局和实时长街使用 1×。九段固定示例在原时刻暂停日历。试玩不会覆盖个人自动存档。')+
-   '<div class="row wrap liveStarts">'+chip('live:traveler','沈遥 · 身穿长安')+chip('live:realtime','实时长街 · 1×')+chip('live:pace','与织工慢行')+chip('live:city','108 坊长安城')+chip('live:xuanwu','玄武门前一月')+chip('live:relief','贞观旱情')+chip('live:million','百万众生')+'</div>'+
+   '<div class="row wrap liveStarts">'+chip('live:traveler','随机本体 · 身穿长安')+chip('live:realtime','实时长街 · 1×')+chip('live:pace','与织工慢行')+chip('live:city','108 坊长安城')+chip('live:xuanwu','玄武门前一月')+chip('live:relief','贞观旱情')+chip('live:million','百万众生')+'</div>'+
    '<div class="routes">'+journeyInfo.map(([name,when,copy],i)=>
     btn('tour:'+i,'<span class="tourN">0'+(i+1)+'</span><span><b>'+name+'</b><small>'+when+'</small><span class="note">'+copy+'</span></span>'+icon('arrow'),'tourCard')).join('')+'</div>',
    btn('close',state?'继续行旅':'返回标题')+btn('compareTours','对照两条百年历史','primary'),true)
  })
 }
 function launchTour(i,entry='',shot){
- if(!journeyInfo[i])return;
+ if(!journeyInfo[i]||!StudyPanel.gate(()=>launchTour(i,entry,shot)))return;
  const p=sampleJourneys()[i>=7?0:i];if(!p)return;
  try{
   const s=verify(p),[x,z,yaw,pitch]=p.camera;
@@ -1103,7 +1145,7 @@ function launchTour(i,entry='',shot){
   if(['traveler','arrival','journey','modern','market','world','million','annals','geo','history','city','capital','xuanwu','relief','drought','avenue','mingde','westmarket','palace','realtime','street'].includes(entry)){
    const config={...p.config,worldVersion:1};
    const modern=['traveler','arrival','journey','modern','market'].includes(entry);
-   if(modern)Object.assign(config,{mode:'body',avatar:'yao',memory:false});
+   if(modern)Object.assign(config,{mode:'body',avatar:'custom',character:TravelerProfile.random(numSeed()),memory:false});
    const modernView=entry==='journey'?0:entry==='modern'?3:entry==='arrival'?1:2;
    const op=[],person=Sim.create(config);
    const timeline=Chronicle.catalog(config);
@@ -1113,12 +1155,12 @@ function launchTour(i,entry='',shot){
     Sim.act(person,'observe');op.push(['observe','',0,[0,13.5],0,9]);
     Sim.advance(person,day);op.push(['wait',day,0,[0,13.5],0,9])
    }
-   const descriptions={traveler:'沈遥 · 穿越长安',journey:'沈遥 · 第一人称',arrival:'沈遥 · 走进西市',modern:'沈遥 · 长安留影',market:'沈遥 · 东市',xuanwu:'玄武门前一月',relief:'贞观旱情',drought:'贞观旱情',city:'长安城坊',million:'百万众生',avenue:'朱雀大街',mingde:'明德门',palace:'太极殿',westmarket:'西市'};
+   const descriptions={traveler:'身穿长安',journey:'第一人称',arrival:'走进西市',modern:'长安留影',market:'东市',xuanwu:'玄武门前一月',relief:'贞观旱情',drought:'贞观旱情',city:'长安城坊',million:'百万众生',avenue:'朱雀大街',mingde:'明德门',palace:'太极殿',westmarket:'西市'};
    // Demo entry positions share the same coordinates as the city atlas.
    const stop=({traveler:'w1-4',arrival:'w1-4',modern:'w1-4',market:'w8-4',journey:'mingde',avenue:'axis',mingde:'mingde',palace:'hall',westmarket:'w1-4',xuanwu:'xuanwu'})[entry];
    if(entry==='palace'){config.role='ruler';return enterGame(Sim.create(config),[],startPos(),descriptions[entry],9,{entry,opening:stop,goal:'free',speed:1,trial:true,hint:'太极殿前 · 君主身份试玩。按 M 打开城坊图。'})}
    return enterGame(person,op,startPos(),descriptions[entry]||'长安行旅',modern?15.6:9,{goal:'free',speed:1,trial:true,route:0,entry,opening:stop,
-    view:modern?modernView:0,hint:modern?'沈遥 · N 换视角，拖动绕看，W 开始行走，M 看长安。':'按 I 看天下 · M 查城坊 · P 暂停日历。试玩不会覆盖个人自动存档。'})
+    view:modern?modernView:0,hint:modern?config.character.name+' · N 换视角，拖动绕看，W 开始行走，M 看长安。':'按 I 看天下 · M 查城坊 · P 暂停日历。试玩不会覆盖个人自动存档。'})
   }
   const at=i===8?{x:.15,z:-6.4,yaw:.18,pitch:-.055}:i===7?{x:.63,z:10.6,yaw:.28,pitch:-.472}:{x,z,yaw,pitch};
   return enterGame(s,p.events,at,i>=7?journeyInfo[i][0]:p.name,p.clock,{goal:i>=7?'free':p.goal,speed:['realtime','street','pace'].includes(entry)?1:0,trial:true,route:i,entry,shot,hint:journeyInfo[i][3]})
@@ -1152,10 +1194,11 @@ function menu(){
  '<div id="voiceSettings">'+voiceControls()+'</div><div id="stepSettings">'+stepControls()+'</div>'+
  '<div id="styleSettings">'+styleControls()+'</div>'+
  '<h3>画面精度</h3><div class="row wrap">'+[.67,1,1.24].map((n,i)=>chip('quality:'+n,['流畅','标准','精细'][i],detail===n)).join('')+'</div>'+note('精细档启用 2K 面部贴图。V 看手，L 点灯，按住 Z 凝视，U 隐藏界面。Q 街坊，R 呼喊。')+
- '<div class="grid" style="margin-top:16px">'+btn('guide','游玩指南')+btn('book','行旅存档')+btn('rank','百年榜')+btn('tours','试玩路线')+btn('home','返回标题')+'</div>',btn('close','继续行旅','primary'))
+ '<div class="grid" style="margin-top:16px">'+btn('guide','游玩指南')+btn('book','行旅存档')+btn('rank','百年榜')+btn('tours','试玩路线')+btn('workshop','居民造型工坊')+btn('study','数据与参与')+btn('home','返回标题')+'</div>',btn('close','继续行旅','primary'))
 }
 function command(op){
  if(busy)return;
+ if(withdrawalRecovery&&!['export','home','leaveUnsaved'].includes(op))return;
  if(state&&!modal){
   settleCalendar();
   if(modal)return
@@ -1186,6 +1229,15 @@ function command(op){
  case 'favor':socialView.useOffer(id,arg);break;
  case 'locate':socialView.locate(id);break;
  case 'meet':socialView.meet(id);break;
+ case 'study':StudyPanel.open();break;
+ case 'dataReview':StudyPanel.review();break;
+ case 'syncData':StudyPanel.sync();break;
+ case 'withdraw':StudyPanel.confirm();break;
+ case 'withdrawNow':StudyPanel.withdraw();break;
+ case 'decline':StudyPanel.reject();break;
+ case 'participate':StudyPanel.approve();break;
+ case 'exportSlot':if(['auto','fork','one','two','three'].includes(id))exportRun(read(id));break;
+ case 'workshop':Workbench.open(id||'');break;
  case 'enter':start();break;
  case 'tours':tours();break;
  case 'portraitTour':if(state)launchTour(0,'portrait');else openDemo('portrait');break;
@@ -1200,9 +1252,18 @@ function command(op){
  case 'immersive':hiddenUI=!hiddenUI;framing();$('toast').hidden=true;break;
  case 'sky':if(Object.hasOwn(skies,id)){skyMode=id;write('skyMode',id);closePanel();toast('天色 · '+skies[localWeather(state)])}break;
  case 'quality':detail=+id;write('quality',detail);closePanel();break;
- case 'fresh':enterGame(Sim.create({...custom,worldVersion:1,contextVersion:1}));break;
+ case 'fresh':beginPersonalJourney();break;
  case 'era':choose(id);break;
  case 'setup':setup();break;
+ case 'look':Workbench.edit();break;
+ case 'importLook':AvatarLibrary.chooseFile();break;
+ case 'relinkLook':AvatarLibrary.chooseFile(true);break;
+ case 'skipLook':AvatarLibrary.resume(null);break;
+ case 'saveLook':AvatarLibrary.exportLook();break;
+ case 'shapeLook':Workbench.shape();break;
+ case 'dropLook':AvatarLibrary.remove();break;
+ case 'dropLookNow':AvatarLibrary.drop();break;
+ case 'undoDrop':AvatarLibrary.details();break;
  case 'accept':case 'begin':if(confirmConfig()&&k==='begin')start();break;
  case 'ability':{const t=['','语言礼仪','农业水利','医疗救护','工艺技术','航海贸易','政治外交'][+id];$('system').value=t?[$('system').value,t].filter(Boolean).join('，').slice(0,180):'';preview();break}
  case 'dice':$('seed').value=numSeed();break;
@@ -1250,6 +1311,7 @@ function command(op){
  case 'import':$('upload').click();break;
  case 'export':exportRun();break;
  case 'home':home();break;
+ case 'leaveUnsaved':if(withdrawalRecovery&&!Research.allowed)home(true);break;
  }
 }
 document.addEventListener('click',e=>{let b=e.target.closest('button[data-do]');if(b&&!b.disabled)command(b.dataset.do);else if(e.target===$('veil'))closePanel()});
@@ -1259,6 +1321,7 @@ window.addEventListener('beforeunload',e=>{
  if(state&&!demo&&saveProblem){e.preventDefault();e.returnValue=''}
 });
 window.addEventListener('keydown',e=>{
+ if(Workbench.active){if(e.code==='Escape')Workbench.close();return}
  if(busy)return;
  // Keep text composition, including pinyin candidates and Latin Z,
  // separate from in-game shortcuts.
@@ -1295,8 +1358,12 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys[e.code]=0);
 window.addEventListener('blur',()=>{quiet();release()});
 window.addEventListener('pagehide',()=>{pauseForVisibility(true);quiet(true)});
-window.addEventListener('pageshow',()=>pauseForVisibility(!!document.hidden));
-document.addEventListener('visibilitychange',()=>pauseForVisibility(!!document.hidden));
+function changedVisibility(){
+ if(!document.hidden&&!Research.permitted()&&state){StudyPanel.withdraw(true);return}
+ pauseForVisibility(!!document.hidden)
+}
+window.addEventListener('pageshow',changedVisibility);
+document.addEventListener('visibilitychange',changedVisibility);
 let drag=null;
 const look=(dx,dy)=>{if(state&&!modal){if(TravelerView.look(dx,dy))return;if(glance&&abs(dy)>1){glance=false;viewButtons()}cam.yaw+=dx*.0043;cam.pitch=clamp(cam.pitch-dy*.0043,-1.34,1.34)}};
 $('view').onpointerdown=e=>{if(!drag&&!document.pointerLockElement){drag={id:e.pointerId,x:e.clientX,y:e.clientY};$('view').setPointerCapture(e.pointerId)}};
@@ -1312,4 +1379,4 @@ $('jump').onpointerdown=jump;
 window.addEventListener('resize',()=>{if(!state)paint($('art'),custom.era)});
 $('view').addEventListener('webglcontextlost',e=>{e.preventDefault();quiet(true);if(state)save('auto');toast('图形上下文丢失，请刷新后读取最近一世。',30000)});
 soundIcon();front();
-if(typeof location!=='undefined'&&location.hash)openDemo(location.hash.slice(1));
+if(typeof location!=='undefined'&&location.hash&&!Workbench.arrival(location.hash.slice(1)))openDemo(location.hash.slice(1));
