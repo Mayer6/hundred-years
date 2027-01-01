@@ -77,9 +77,9 @@ function buildNaturalHead(g,detail=1,appearance=null){
  // taper independently where the submental plane meets the neck.
  const profile=[
   [0,.35,.64,58.86],[.5,7.23,7.39,57.28],[1.8,13.11,16.55,52.29],
-  [4,18.33,25.31,46.94],[7,23.46,34.29,40.46],[11,28.51,43.71,33.03],
-  [16,33.61,52.62,25.31],[22,38.68,61.43,17.04],[30,44.93,70.51,9.11],
-  [38,49.69,77.85,2.47],[49,55.4,83.71,-2.32],[61,59.78,88.31,-5.63],
+  [4,17.94,25.31,46.94],[7,22.39,34.29,40.46],[11,27.44,43.71,33.03],
+  [16,32.32,52.62,25.31],[22,37.27,61.43,17.04],[30,43.34,70.51,9.11],
+  [38,48.52,77.85,2.47],[49,54.91,83.71,-2.32],[61,59.35,88.31,-5.63],
   [74,64.11,92.47,-8.57],[86,67.92,95.26,-11.14],[100,70.81,98.45,-13.22],
   [111,71.58,99.13,-13.71],[121,71.44,99.57,-13.82],[134,71.1,100.08,-13.45],
   [146,71.72,101.5,-12.92],[160,72.05,101.4,-12.94],[171,71.01,99.83,-13.94],
@@ -106,9 +106,9 @@ function buildNaturalHead(g,detail=1,appearance=null){
  // below the alar rim recedes into the same skin, without a floating cap.
  const ridgeProfile=[
   [61,.0,3.26],[64,.28,3.42],[66,1.07,3.73],[68,3.18,3.99],
-  [70,6.47,4.21],[72,9.4,5.47],[74,11.95,6.85],[76,14.32,8.28],
-  [79,16.36,9.55],[81.62,16.92,9.87],[84,16.55,9.86],[88,15.13,9.54],
-  [96,11.81,9.09],[104,8.97,9.12],[112,6.58,9.84],[120,4.95,10.62],
+  [70,6.156,4.57],[72,9.14,5.84],[74,12.053,7.37],[76,14.762,8.631],
+  [79,17.187,9.403],[81.62,17.896,9.702],[84,17.416,9.628],[88,15.376,9.207],
+  [96,12.208,8.913],[104,9.723,9.027],[112,6.911,9.674],[120,5.047,10.608],
   [125,4.16,11.47],[132,2.17,12.42],[141,0,13.48]
  ];
  const ridgeCache=new Map();
@@ -123,19 +123,21 @@ function buildNaturalHead(g,detail=1,appearance=null){
  }
  function nostril(x,h){
   const s=sat(x/5,-1,1),a=abs(x-.24);
-  const q=(a-7.89+.087*s)/3.24;
-  const y=72.87+.144*s-.67*q-.78*q*q+.14*q*q*q;
-  const v=(h-y)/(1.312+.21*sat(q,-1,1));
+  const q=(a-7.686+.141*s)/3.133;
+  const y=72.346+.094*s-.529*q-.716*q*q+.149*q*q*q;
+  const v=(h-y)/(1.043+.174*sat(q,-1,1));
   return q*q+v*v
  }
- const mouthW=22.76;
+ const mouthW=23.851;
  function lips(t){
-  const f=min(1,abs(t)),cusp=bell(f-.296,.177),edge=max(0,1-f*f);
-  const wing=.035+.965*edge**.74;
-  const split=lipY+.90*f**3+.103*t-.676*bell(t,.289)+.321*cusp-
-    .294*bell(f-.574,.211)+.087*t*edge;
-  const upper=wing*(6.64+1.186*cusp-.72*bell(f,.167)-1.012*smooth(.47,1,f));
-  const lower=wing*(8.19+.766*bell(f,.531)-.173*cusp-1.15*smooth(.48,.943,f));
+  const f=min(1,abs(t)),cusp=bell(f-.282,.182),edge=max(0,1-f*f);
+  const wing=.047+.953*edge**.675;
+  // Each half of the lip turns into the cheek at a slightly different
+  // angle. The central tubercle descends between the two lower pillows.
+  const split=lipY+1.065*f**2.32+.243*t-.621*bell(t+.047,.245)+.227*cusp
+   -.533*bell(f-.746,.221)+.189*t*edge+.092*bell(t-.381,.249);
+  const upper=wing*(6.681+1.092*cusp-.142*bell(f,.178)+.104*smooth(.473,.873,f));
+  const lower=wing*(8.628+.849*bell(f-.251,.373)-.164*bell(t,.183)-1.066*smooth(.49,.918,f));
   return {split,upper,lower,wing,edge}
  }
  function relief(x,h){
@@ -143,43 +145,43 @@ function buildNaturalHead(g,detail=1,appearance=null){
   const ax=abs(x),s=sat(x/8,-1,1),E=ax-eyeX,Y=h-level(x);
   // Orbital fat pads, malar eminence and a very shallow tear trough.
   const arch=bell(E+.91,21.42)*bell(Y-18.764-.28*s,13.56);
-  const cheek=bell(ax-40.77-.34*s,22.3)*bell(h-92.93+.162*(ax-42),20.4);
-  const orbit=2.51*arch+1.18*bell(x,14.9)*bell(h-135,16.2)
-   -3.83*bell(E+4.56,18.94)*bell(Y+.33,13.81)+.98*bell(E-18.44,12.38)*bell(Y-.42,13.21)
+  const cheek=bell(ax-40.616-.54*s,21.47)*bell(h-93.364+.107*(ax-42),19.455);
+  const orbit=2.643*arch+1.191*bell(x,14.9)*bell(h-135,16.2)
+   -3.89*bell(E+4.27,20.551)*bell(Y+.37,15.296)+.98*bell(E-18.44,12.38)*bell(Y-.42,13.21)
    +.47*bell(E+13.6,8.42)*bell(Y-1.1,8.6)
-   +.89*bell(E-.19,14.38)*bell(Y+9.7,5.57)
-   -.33*bell(E+3.16,15.036)*bell(Y+13.72+.2*(E+3),5.52)
+   +.802*bell(E-1.214,14.76)*bell(Y+8.87-.079*E,5.346)
+   -.271*bell(E+5.431,13.01)*bell(Y+12.456-.091*(E+3),4.784)
    -1.87*bell(ax-63,13.7)*bell(h-130,23.1);
-  const malar=6.47*cheek+4.06*bell(ax-32.33,22.8)*bell(h-73.26+.19*(ax-34),22.69)
+  const malar=6.31*cheek+3.774*bell(ax-32.33,22.8)*bell(h-73.26+.19*(ax-34),22.69)
     +1.13*bell(ax-53.71,16.79)*bell(h-101.31-.151*(ax-48),17)
     -1.56*bell(ax-48,14.7)*bell(h-60.71-.24*(ax-44),19.42)
-    -.462*bell(ax-16.19-.362*(71-h),4.6)*bell(h-59.74,15.45)
+    -.561*bell(ax-16.51-.37*(71-h),4.1)*bell(h-59.809,15.394)
     +.621*bell(ax-27.31-.118*(57-h),7.93)*bell(h-54.11,11.34);
   let nose=0;
   if(ax<48&&h>=60&&h<142){
    const mid=x-.32*bell(h-83,24),an=abs(mid),y=h-.15*s,fold=an-10.48;
    const [d,w]=dorsal(y);
    const r=nostril(x,h);
-   nose=d*bell(mid,w)+.921*bell(an-3.61,3.69)*bell(y-80.491,5.54)
-    +5.86*bell(fold,4.97)*bell(y-76.53,5.92)
+   nose=d*bell(mid,w)+.67*bell(an-3.612,3.462)*bell(y-80.745,5.246)
+    +5.893*bell(fold,4.631)*bell(y-76.238,5.392)
     +1.14*bell(fold-.36,6.88)*bell(y-79.91,8.34)
-    -1.223*bell(fold-5.76+.184*(y-75),2.91)*bell(y-75.55,5.61)
-    -.654*bell(fold+2.42,2.54)*bell(y-82.41,5.67)
+    -1.099*bell(fold-5.842+.137*(y-75),3.245)*bell(y-75.947,5.971)
+    -.674*bell(fold+2.257,2.872)*bell(y-82.414,6.043)
     -.64*bell(an-5.71,6.71)*bell(y-110.91,11.36)
     -.438*bell(an-10.04,4.37)*bell(y-70.16,1.42+1.03*smooth(6,14,an));
-   if(r<6.25)nose+=-1.05*(1-smooth(.0,1.955,r))+.25*bell(r-1.91,.996);
+   if(r<6.25)nose+=-.651*(1-smooth(.0,1.915,r))+.133*bell(r-1.79,.92);
   }
   const k=h-lipY-.18*s;
-  const perioral=5.56*bell(x,25.43)*bell(k-3.02,16.3)
-    -.454*bell(x-.16,3.28)*bell(h-61.71,6.72)
-    +.437*bell(ax-4.31-.093*(61-h),2.38)*bell(h-61.35,6.46)
-    -1.08*bell(ax-21.94,4.75)*bell(k-1.61,4.31)
-    -.84*bell(x,15.21)*bell(k+13.17,5.88)
-    +3.59*bell(x-.52,19.64)*bell(h-18.35,14.62)
+  const perioral=5.36*bell(x,26.824)*bell(k-2.408,17.848)
+    -.689*bell(x-.16,3.13)*bell(h-61.214,6.989)
+    +.537*bell(ax-4.091-.093*(61-h),2.396)*bell(h-61.35,6.792)
+    -1.081*bell(ax-23.636,4.028)*bell(k-.811,4.257)
+    -1.023*bell(x,15.56)*bell(k+12.687,5.782)
+    +3.48*bell(x-.52,19.79)*bell(h-18.901,14.713)
     +.81*bell(ax-21.62,7.69)*bell(h-37.12-.24*(ax-21),9.13);
   return orbit+malar+nose+perioral+.32*x/54*bell(h-87,64)
  }
- const facePower=h=>.812-.195*bell(h-118.5,24.1)-.042*bell(h-87.4,15.6);
+ const facePower=h=>.859-.207*bell(h-118.5,24.1)-.054*bell(h-87.4,15.6);
  const front=(x,h)=>{
   const [w,d,z]=section(h),c=sqrt(max(.000001,1-sq(x/w)));
   return z+d*c**facePower(h)+relief(x,h)*c
@@ -189,25 +191,25 @@ function buildNaturalHead(g,detail=1,appearance=null){
  function color(x,h,a=0){
   const ax=abs(x),E=ax-eyeX,Y=h-level(x),c=cos(a),light=sat(c);
   const cheek=bell(ax-41.8,22.3)*bell(h-93.45+.117*(ax-37),17.8);
-  const warmth=.227*cheek+.119*bell(x,12.6)*bell(h-79.68,10.29)
-   +.174*bell(x,22.61)*bell(h-lipY,9.37)+.076*bell(E+3.2,21.61)*bell(Y+2.94,15.71);
-  const hollow=.102*bell(E-.21,21.18)*bell(Y-2.63,11.61)
-   +.064*bell(E+12.67,8.61)*bell(Y+6.54,8.91)
+  const warmth=.218*cheek+.107*bell(x,12.6)*bell(h-79.68,10.29)
+   +.239*bell(x,22.984)*bell(h-lipY,8.617)+.091*bell(E+3.2,21.61)*bell(Y+2.94,15.71);
+  const hollow=.096*bell(E-.21,21.18)*bell(Y-2.63,11.61)
+   +.058*bell(E+12.67,8.61)*bell(Y+6.54,8.91)
    +.052*bell(ax-14.69-.135*(74-h),3.58)*bell(h-74.85,6.52)
-   +.066*bell(x,13.23)*bell(h-70.31,5.13)
-   +.089*bell(x,14.95)*bell(h-37.8,4.11)+.084*bell(ax-21.87,3.97)*bell(h-50.32,3.8)
+   +.048*bell(x,13.23)*bell(h-70.31,5.13)
+   +.061*bell(x,13.084)*bell(h-37.981,4.19)+.143*bell(ax-22.517,3.673)*bell(h-50.641,3.29)
    +.048*bell(ax-50,14.3)*bell(h-55.3+.24*(ax-50),23.8);
-  const glow=.043*bell(x,40.6)*bell(h-158,24.1)+.031*bell(x,5.71)*bell(h-84,13)
-    +.038*bell(ax-39.16,18.1)*bell(h-98+.1*(ax-35),11);
+  const glow=.043*bell(x,40.6)*bell(h-158,24.1)+.046*bell(x,6.21)*bell(h-84.21,12.4)
+    +.053*bell(ax-39.16,18.1)*bell(h-98+.1*(ax-35),11);
   const under=.126*bell(h-.83,12.9)+.064*(1-light)*bell(h-17.6,16.01);
   const coverage=.11*smooth(137,173,h)+.203*smooth(50,73,ax)*smooth(78,148,h);
   let dye=tint(skin,'#b94848',light*warmth);
-  dye=tint(dye,'#96616b',.103*light*bell(E+1.71,18.11)*bell(Y+9.2+.14*E,5.29));
+  dye=tint(dye,'#995f64',.077*light*bell(E+1.71,18.11)*bell(Y+9.43-.122*E,5.67));
   dye=lighten(dye,light*(glow-hollow)-.051*(1-light)-under-coverage);
   if(ax<19&&h>64&&h<81&&c>.5){
    const r=nostril(x,h);
-   dye=tint(dye,'#ae5f53',.113*bell(r-1.31,1.216));
-   dye=tint(dye,'#492725',.675*(1-smooth(.007,1.677,r)))
+   dye=tint(dye,'#aa6359',.101*bell(r-1.31,1.216));
+   dye=tint(dye,'#612d29',.526*(1-smooth(.034,1.819,r)))
   }
   return dye
  }
@@ -216,7 +218,7 @@ function buildNaturalHead(g,detail=1,appearance=null){
  // Inner canthus q=-1, temporal canthus q=+1. A single aperture is shared
  // by globe, tear meniscus and lid. Each side has independent hair streams.
  for(const side of [-1,1]){
-  const line=eyeY+.26*side,cx=side*(eyeX-.17)+.103,cy=line+.72,R=6.79;
+  const line=eyeY+.26*side,cx=side*(eyeX-.57)+.103,cy=line+.45,R=6.12;
   const width=.925*eyeW;
   // The upper arc crests just nasal to centre, and the bottom arc is
   // gathered towards the temple. No straight line across either canthus.
@@ -233,9 +235,9 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // tucks under both canthi. No normal is forced to face the camera.
   function globe(x,h){
    const q=(x*side-eyeX)/width,dx=(x-cx)*side,dy=h-cy;
-   const apex=front(x,line)+.18+.74*(1-q*q)+3.06*bell(dx,11.64)+1.21*bell(dx,8.42);
-   const cornea=.335*dx*bell(dx,10.04)*bell(dy,12.9);
-   const sphere=apex+cornea-.0321*sq(dy-.81*q)-.0032*sq(dx)*sq(dy/8);
+   const apex=front(x,line)+.156+.724*(1-q*q)+2.753*bell(dx,11.934)+1.013*bell(dx,8.438);
+   const cornea=.302*dx*bell(dx,10.784)*bell(dy,12.9);
+   const sphere=apex+cornea-.0346*sq(dy-.713*q)-.0027*sq(dx)*sq(dy/8);
    const shell=front(x,h)+.176,delta=sphere-shell;
    return shell+.5*(delta+sqrt(delta*delta+.084))
   }
@@ -245,18 +247,18 @@ function buildNaturalHead(g,detail=1,appearance=null){
   const faceNormal=(x,y)=>unit([front(x-.45,y)-front(x+.45,y),front(x,y-.45)-front(x,y+.45),.9]);
   const optical=(n,u,v,p)=>{
    const x=(p[0]*1e3-cx),y=(p[1]-1.505)*1e3-cy;
-   const lens=unit([x/12.58,y/12.58,1]);
-   return blendNormal(n,lens,(1-smooth(2.1,14.9,abs(x)))*.695)
+   const lens=unit([x/12.33,y/12.63,1]);
+   return blendNormal(n,lens,(1-smooth(2.1,14.9,abs(x)))*.745)
   };
   g.bone=5;
   patch(rim,L(16,7),6,(u,v)=>{
    const q=knot(u),e=eye(q),h=mix(e.lo,e.hi,v);
    const height=max(.23,e.hi-e.lo),top=(1-v)*height,bottom=v*height;
-   const veil=.171*bell(top,2.09)+.241*bell(top,.779)+.142*bell(bottom,.655);
-   const cast=.058+.103*smooth(.445,1,v)+.076*sq(1-v)+.147*sq(q)+veil;
-   const red=.752*bell(q+.917,.246)+.575*bell(q-.926,.216);
+   const veil=.192*bell(top,2.812)+.197*bell(top,1.036)+.153*bell(bottom,.904);
+   const cast=.075+.156*smooth(.243,1,v)+.111*sq(1-v)+.184*sq(q)+veil;
+   const red=.993*bell(q+.907,.234)+.739*bell(q-.902,.268);
    const warmth=sat(red+.048*sq(2*v-1)+.28*bell(bottom,.63)+.1*bell(top,.97));
-   const ivory=tint('#e9dcd4','#a66e65',warmth);
+   const ivory=tint('#e4ddd8','#b57971',warmth);
    return [e.x,h,globe(e.x,h)-.105*sq(2*v-1),lighten(ivory,-cast)]
   },side<0,false,optical);
   // The clipped disc uses a continuous radial chart in world millimetres.
@@ -280,7 +282,7 @@ function buildNaturalHead(g,detail=1,appearance=null){
    return [x,h,globe(x,h)+.14+.071*(1-r*r),iris,.5+dx/(2*R),.5+dy/(2*R)]
   },false,false,optical);
   patch(L(20,10),L(13,6),6,(u,v)=>{
-   const a=sin((u-.5)*PI)*.9998,dx=a*2.99,dy=(v*2-1)*sqrt(1-a*a)*3.04;
+   const a=sin((u-.5)*PI)*.9998,dx=a*2.617,dy=(v*2-1)*sqrt(1-a*a)*2.634;
    const x=cx+dx,h=cy+dy;
    return [x,h,globe(x,h)+.24-.0032*(dx*dx+dy*dy),'#140f15',.5+dx/(2*R),.5+dy/(2*R)]
   },false,false,optical);
@@ -291,47 +293,47 @@ function buildNaturalHead(g,detail=1,appearance=null){
     const e=eye(q),arc=pow(max(.000001,1-q*q),.56);
     const x=e.x+side*(q<0?3.93:7.91)*sq(q)*q*v;
     const y=upper?e.hi:e.lo;
-    const span=(upper?12.93:15.13)*(.037+.963*arc);
+    const span=(upper?14.164:14.12)*(.046+.954*arc);
     const h=y+dir*span*v;
     const z0=front(e.x,y),origin=globe(e.x,y)-z0;
-    const lidDepth=(upper?.834:.539)*arc+.109;
-    const upperCrease=.227+.038*q+.011*side-.111*bell(q+.686,.321);
+    const lidDepth=(upper?1.006:.517)*arc+.119;
+    const upperCrease=.241+.037*q+.005*side-.149*bell(q+.721,.359);
     const corner=1-smooth(.725,.993,abs(q));
-    const rimFat=(upper?.559:.284)*bell(v-(upper?.119:.19),upper?.149:.204);
-    const fold=upper?.626*bell(v-upperCrease,.051)*smooth(-.924,-.467,q):
-     .102*bell(v-.404,.154);
-    const reflection=upper?.223*bell(v-.427,.172):.039*bell(v-.186,.17);
+    const rimFat=(upper?.712:.273)*bell(v-(upper?.102:.185),upper?.109:.241);
+    const fold=upper?.438*bell(v-upperCrease,.051)*smooth(-.918,-.483,q):
+     .089*bell(v-.407,.177);
+    const reflection=upper?.192*bell(v-.377,.151):.041*bell(v-.174,.181);
     const muscle=arc*(rimFat+reflection-fold)*(.46+.54*corner);
-    const depth=mix(origin+lidDepth,-.16,smooth(.005,upper?.784:.952,v))+muscle;
+    const depth=mix(origin+lidDepth,-.193,smooth(.004,upper?.783:.964,v))+muscle;
     const z=front(x,h)+depth;
     // Blend the edge back onto the same albedo and normal field as the
     // cheek. A subtle gradient replaces a solid dark outline.
     const a=orbitalAngle(x,h),base=color(x,h,a);
-    const warm=upper?.433*bell(v-.114,.437):.234*bell(v-.067,.196);
-    const lining=upper?.264*bell(v,.149):.137*bell(v-.026,.079);
-    const plane=upper?.229*bell(v-upperCrease,.051):.024*bell(v-.339,.138);
-    const highlight=upper?.038*bell(v-.416,.209):.044*bell(v-.151,.116);
-    const shadowWing=.284*bell(q-.742,.415)*bell(v,.312);
-    const pigment=tint(base,upper?'#714640':'#a56359',
+    const warm=upper?.381*bell(v-.116,.431):.214*bell(v-.027,.163);
+    const lining=upper?.249*bell(v,.155):.121*bell(v-.032,.084);
+    const plane=upper?.127*bell(v-upperCrease,.052)*smooth(-.938,-.476,q):.017*bell(v-.391,.168);
+    const highlight=upper?.042*bell(v-.351,.152):.039*bell(v-.169,.144);
+    const shadowWing=.247*bell(q-.682,.396)*bell(v,.369);
+    const pigment=tint(base,upper?'#774746':'#a4695e',
      arc*warm+shadowWing*(.44+.56*arc));
     const c=lighten(pigment,(highlight-plane-lining)*arc-.027*bell(q+.83,.23)*bell(v,.416));
     return [x,h,z,c,.5+x/192,(h+15)/277]
    }
    patch(rim,L(27,11),1,(u,v)=>lid(knot(u),v),flip,false,(n,u,v,p)=>{
     const x=p[0]*1e3,y=(p[1]-1.505)*1e3;
-    const end=max(smooth(upper?.393:.263,.953,v),smooth(.691,.985,abs(knot(u))));
-    return blendNormal(n,faceNormal(x,y),mix(upper?.21:.473,1,end))
+    const end=max(smooth(upper?.267:.213,.781,v),smooth(.599,.911,abs(knot(u))));
+    return blendNormal(n,faceNormal(x,y),mix(upper?.171:.533,1,end))
    });
    // A rolled lid returns towards the globe. The lower waterline uses a
    // warm, narrow ridge and a broken, pale reflection along its upper edge.
    patch(rim,L(6,3),1,(u,v)=>{
     const q=knot(u),p=lid(q,0),arc=pow(max(.000001,1-q*q),.53);
-    const y=p[1]-dir*((upper?.747:.671)*arc+.027)*(1-v);
-    const radius=(upper?.535:.386)*arc+.045;
+    const y=p[1]-dir*((upper?1.097:.843)*arc+.027)*(1-v);
+    const radius=(upper?.527:.352)*arc+.045;
     const z=p[2]-.571*(1-v)+radius*sin(v*PI)*.76;
     const wet=bell(v-.63,.207)*(.13+.824*bell(q-.04,.513))*(.77+.19*sin(17*q)+.072*sin(37*q));
-    let c=upper?tint('#45272c','#895049',v):tint('#8e554d','#d29282',v);
-    if(!upper)c=tint(c,'#fff4e0',wet*.59);
+    let c=upper?tint('#42242a','#855755',v):tint('#975557','#d79280',v);
+    if(!upper)c=tint(c,'#fff4e0',wet*.661);
     c=tint(c,p[3],smooth(.81,1,v)*.78);
     return [p[0],y,z,c,.5+p[0]/192,(y+15)/277]
    },flip);
@@ -339,19 +341,19 @@ function buildNaturalHead(g,detail=1,appearance=null){
    // slightly irregular pigmentation extends from the lash bed into skin.
    patch(rim,L(5,3),8,(u,v)=>{
     const q=knot(u),p=lid(q,0),area=pow(max(.00001,1-q*q),.594);
-    const thickness=upper?.024+(1.364+1.055*q+.341*q*q)*area:.019+.221*area*(1+.791*q);
+    const thickness=upper?.038+(1.789+1.193*q+.227*q*q)*area:.024+.36*area*(1+.781*q);
     const reach=upper?.38*v*pow(smooth(.52,.978,q),2)*area:0;
-    const y=p[1]+dir*(thickness*v-(upper?.325:.089)*area);
+    const y=p[1]+dir*(thickness*v-(upper?.849:.175)*area);
     const x=p[0]+side*reach;
     const z=p[2]+.141+.124*sin(PI*v)+front(x,y)-front(p[0],p[1]);
-    const fade=sat((upper?.006:.304)+.739*pow(v,3)+.616*bell(q+.964,.295)+.115*sq(q));
+    const fade=sat((upper?.031:.237)+.805*pow(v,2)+.616*bell(q+.964,.295)+.115*sq(q));
     return [x,y,z,tint(upper?'#24171a':'#7f4c42',p[3],fade)]
    },flip);
    if(upper)patch(L(16,8),L(5,3),8,(u,v)=>{
     const q=.644+.354*u,p=lid(q,0);
     const tail=smooth(0,1,u);
     const width=.558*pow(sin(PI*u),.693)+.007;
-    const x=p[0]+side*2.562*tail;
+    const x=p[0]+side*2.213*tail;
     const h=p[1]+.147+.504*tail+.487*sin(PI*u)+(v-.5)*2*width;
     const z=front(x,h)+(p[2]-front(p[0],p[1]))*(1-.667*tail)+.438;
     const fill=.122+.628*pow(abs(2*v-1),3)+.55*tail;
@@ -370,10 +372,10 @@ function buildNaturalHead(g,detail=1,appearance=null){
      const order=(k+.24+.47*rand())/count-.5;
      const q=sat(root+order*(upper?.078:.065),-.95,.987);
      const p=lid(q,.0021),splay=smooth(-.5,.97,q),mixed=.34+.66*smooth(-.864,.491,q);
-     const length=(upper?6.495:2.72)*(.601+.218*curl+.297*rand())*mixed*(1-.259*abs(order));
+     const length=(upper?6.119:2.621)*(.601+.218*curl+.297*rand())*mixed*(1-.259*abs(order));
      const dx=length*(-.165+.776*splay+.183*rand()-.372*order);
      const lift=upper?.101+.094*rand()+.097*rose:.321+.188*cluster;
-     const radius=(upper?.341:.178)*(.62+.51*rand())*(.83+.17*splay);
+     const radius=(upper?.294:.159)*(.62+.51*rand())*(.83+.17*splay);
      const base=upper?tint('#211719','#50352d',.163+.341*rand()):tint('#83534c','#b3826c',.39*rand());
      const lean=upper?.271+.117*rand():.09+.094*rand();
      patch(1,L(7,4),8,(u,v)=>{
@@ -392,10 +394,10 @@ function buildNaturalHead(g,detail=1,appearance=null){
   patch(L(45,21),L(3,2),8,(u,v)=>{
    const q=mix(-.818,.807,u),e=eye(q);
    const arc=pow(max(.000001,1-q*q),.53);
-   const t=.397+.241*v;
-   const h=e.lo+(.671*arc+.027)*(1-t);
-   const z=globe(e.x,e.lo)+.539*arc+.109+.284*arc*bell(.19,.204)-.571*(1-t)+
-    (.386*arc+.045)*sin(t*PI)*.76+.083;
+   const t=.441+.219*v;
+   const h=e.lo+(.843*arc+.027)*(1-t);
+   const z=globe(e.x,e.lo)+.517*arc+.119+.273*arc*bell(.185,.241)-.571*(1-t)+
+    (.352*arc+.045)*sin(t*PI)*.76+.081;
    const weight=.691*pow(max(.0001,sin(PI*u)),.57)*sin(PI*v)*(.553+.295*sin(q*15)+.15*cos(q*34));
    return [e.x,h,z,tint('#aa736e','#faeddd',weight)]
   },side>0);
@@ -403,9 +405,9 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // pink triangle on top of the eyeball.
   g.bone=8;
   patch(L(14,7),L(8,4),1,(u,v)=>{
-   const q=mix(-.999,-.821-.048*sin(PI*v)+.035*(1-v),u),p=eye(q);
+   const q=mix(-.999,-.791-.047*sin(PI*v)+.073*(1-v),u),p=eye(q);
    const h=mix(p.lo,p.hi,v),elevation=sin(PI*v)*sin(PI*u);
-   const ridge=bell(v-(.302+.261*u),.163)*bell(u-.34,.237);
+   const ridge=bell(v-(.308+.251*u),.165)*bell(u-.348,.245);
    const flesh=tint('#7f4944','#bb786d',sat(.27+.44*elevation+.13*v));
    const tinting=tint(flesh,'#cea291',.061+.37*ridge+.076*v);
    const edge=globe(p.x,h)-.105*sq(2*v-1);
@@ -415,36 +417,36 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // then arch laterally and converge along a low, feathered tail.
   g.bone=9;
   const arch=q=>{
-   const t=(q+1)*.5,x=side*(eyeX+q*22.34+.2);
+   const t=(q+1)*.5,x=side*(eyeX+q*22.247+.862);
    const arc=pow(max(.0001,sin(PI*t)),.759);
-   const y=line+13.407+.159*side+.223*q+2.93*arc+.481*sin(PI*(2*t-.94))-1.281*smooth(.699,.996,t);
-   const half=(2.871-.46*q)*(.492+.508*pow(max(.00001,sin(PI*t)),.48))*(1-.889*smooth(.683,.998,t));
+   const y=line+13.37+.228*side+.249*q+2.763*arc+.731*sin(PI*(2*t-.903))-1.341*smooth(.689,.996,t);
+   const half=(2.839-.248*q)*(.331+.669*pow(max(.00001,sin(PI*t)),.403))*(1-.918*smooth(.698,.998,t));
    return [x,y,half]
   };
   const browColor=(x,h)=>color(x,h,orbitalAngle(x,h));
   patch(L(44,22),L(10,5),1,(u,v)=>{
    const [x,y,w]=arch(2*u-1);
    const h=y+w*(2*v-1)+.083*sin(5*u+v)+.056*sin(72*u+v*6);
-   const pigment=pow(sat(sin(PI*v)),.982)*(.747+.156*bell(u-.602,.351))*
-    (.072+.928*smooth(.009,.187,u))*(1-.718*smooth(.886,1,u));
+   const pigment=pow(sat(sin(PI*v)),.977)*(.637+.19*bell(u-.567,.338))*
+    (.038+.962*smooth(.005,.218,u))*(1-.731*smooth(.871,1,u));
    const z=front(x,h)+.147+.189*sin(v*PI)-.144*sq(2*v-1)-.171*bell(u,.079);
    return [x,h,z,tint(browColor(x,h),'#281919',pigment),.5+x/192,(h+15)/277]
   },side<0,false,(n,u,v,p)=>blendNormal(n,faceNormal(1000*p[0],1000*(p[1]-1.505)),.876));
   seed=1843639+side*9301;
   const hairCount=L(229,68);
   for(let j=0;j<hairCount;j++){
-   const start=.973*pow((j+.784*rand())/hairCount,1.119),layer=rand(),h=rand();
-   const slope=1-smooth(.043,.268,start);
-   const travel=.019+.128*rand()*(1-.547*slope);
-   const length=.206+.159*rand()+.247*slope;
-   const width=(.169+.169*rand())*(.794+.206*smooth(.0,.271,start));
-   const tone=tint('#26191b','#74534d',.028+.604*rand());
+   const start=.967*pow((j+.791*rand())/hairCount,1.013),layer=rand(),h=rand();
+   const slope=1-smooth(.053,.309,start);
+   const travel=.029+.121*rand()*(1-.621*slope);
+   const length=.206+.193*rand()+.151*slope;
+   const width=(.132+.184*rand())*(.76+.24*smooth(.0,.247,start));
+   const tone=tint('#251a1c','#71514f',.071+.603*rand());
    patch(1,L(5,3),8,(a,b)=>{
     const t=min(.9986,start+b*travel/Math.max(1,travel/(.999-start)));
     const [x,y,w]=arch(2*t-1);
-    const phi=(layer-.483)*1.476+length*(2*b-1)*(slope*.77+.37-layer*.57)+(.111+.109*h)*sin(PI*b);
+    const phi=(layer-.512)*1.454+length*(2*b-1)*(slope*.661+.383-layer*.581)+(.103+.127*h)*sin(PI*b);
     const z=y+phi*w+(a-.5)*width*(1-.943*b);
-    const fade=.033+.063*h+.321*pow(b,2)+.222*bell(b,.13)+.21*bell(t,.104);
+    const fade=.032+.094*h+.37*pow(b,2)+.218*bell(b,.157)+.298*bell(t,.175);
     return [x,z,front(x,z)+.417+.069*sin(PI*b),tint(tone,browColor(x,z),sat(fade))]
    },side<0)
   }
@@ -470,7 +472,7 @@ function buildNaturalHead(g,detail=1,appearance=null){
    const t=sat(u,-1,1),{split,lower:lo,upper:hi,wing,edge}=lips(t);
    const outside=smooth(0,.286,abs(a)-aLip);
    const low=mix(split-lo,41.2,outside),high=mix(split+hi,55.7,outside);
-   const bottom=mix(split-.521*wing,48.92,outside),top=mix(split+.413*wing,50.06,outside);
+   const bottom=mix(split-(.546+.257*bell(t,.283))*wing,48.92,outside),top=mix(split+.503*wing,50.06,outside);
    return {a,s,t,low,high,top,bottom,wing,edge,outside}
   });
   const rings=[];
@@ -510,28 +512,28 @@ function buildNaturalHead(g,detail=1,appearance=null){
    if(lipRow){
     const corner=1-smooth(.704,1,abs(t)),panel=smooth(.0,.224,edge);
     const exposure=.668*wing+.332*panel;
-    const taper=1-smooth(.69,1,abs(t));
+    const taper=1-smooth(.607,1,abs(t));
     const curve=k===-1?1-v:k===1?v:k===0?0:1;
-    const mouth=smooth(.0,.592,1-curve);
-    const peak=k===1?1.69+.623*bell(t,.211)+.32*bell(abs(t)-.31,.224):
-     1.98+.422*bell(abs(t)-.26,.284);
+    const mouth=smooth(.0,.724,1-curve);
+    const peak=k===1?1.76+.608*bell(t,.211)+.216*bell(abs(t)-.344,.188):
+     1.64+.413*bell(abs(t)-.216,.247);
     const innerFold=k===0?
-     1.11-.77*sq(sin(v*PI))+.21*sq(2*v-1):
-     1.32*(1-smooth(.0,.932,curve));
-    const mound=k===0?0:peak*pow(max(0,sin(PI*curve**.811)),1.526)*(.949+.123*curve);
-    const striae=(.045*sin(64*t+.531*curve+sin(8.2*t))+.024*sin(107*t-3.1*curve))*
+     1.127-.852*sq(sin(v*PI))+.138*sq(2*v-1):
+     1.265*(1-smooth(.0,.951,curve));
+    const mound=k===0?0:peak*pow(max(0,sin(PI*curve**.879)),1.627)*(.963+.079*curve);
+    const striae=(.014*sin(64*t+.531*curve+sin(8.2*t))+.0095*sin(107*t-3.1*curve))*
      sin(PI*curve)*corner;
     depth+=(innerFold+mound+striae)*exposure*taper;
     // The neutral expression leaves a narrow dark seam with extra width
     // beneath the upper tubercle. Colour falls back into the skin at the rim.
-    const claret=tint('#893f42','#b5484c',.157+.524*(1-abs(t)));
-    const lowerHue=tint('#b95856','#dfa098',.356+.417*bell(curve-.45,.337)*corner);
-    const upperHue=tint(claret,'#df877d',.31+.229*bell(curve-.481,.412));
-    const vermilion=k===0?tint('#582626','#9d4747',.35+.375*sq(2*v-1)):k===1?upperHue:lowerHue;
-    const seams=k===0?.035:.081*bell(curve,.151)+.042*sq(t);
-    const glaze=k===-1?.043*bell(curve-.48,.19)*bell(t+.12,.53):0;
+    const claret=tint('#88403e','#b84949',.173+.571*(1-abs(t)));
+    const lowerHue=tint('#bb6060','#e19590',.31+.451*bell(curve-.502,.41)*corner);
+    const upperHue=tint(claret,'#db8279',.3+.219*bell(curve-.511,.419));
+    const vermilion=k===0?tint('#55201d','#9a4245',.37+.494*sq(2*v-1)):k===1?upperHue:lowerHue;
+    const seams=k===0?.041:.078*bell(curve,.151)+.086*sq(t);
+    const glaze=k===-1?.103*bell(curve-.456,.118)*bell(t+.051,.428):0;
     const lipTone=lighten(vermilion,glaze-seams+.047*striae);
-    const blend=(.52+.34*corner+.091*bell(curve,.175))*mouth*(1-smooth(.631,1,abs(t)));
+    const blend=(.61+.219*corner+.123*bell(curve,.16))*mouth*(1-smooth(.724,1,abs(t)));
     dye=tint(dye,lipTone,blend)
    }
    // Match the shared jaw transform used by the eyelid and brow grids.
@@ -591,6 +593,7 @@ function buildNaturalHead(g,detail=1,appearance=null){
    [224,36.34,48.21,-22.47],[227,26.31,35.36,-23.1],[229,18.22,23.43,-23.43],
    [230,10.35,13.81,-23.7],[230.52,4.14,5.5,-23.78],[230.64,.58,.82,-23.87]
   ];
+  const band=!appearance||!!appearance.audio;
   const sideSign=x=>x<0?-1:1;
   const sectionAt=h=>{
    const rows=hairProfile,l=rows.length-1;
@@ -607,8 +610,16 @@ function buildNaturalHead(g,detail=1,appearance=null){
    // line at its edges. Leave the suede cushions visible in profile.
    const ax=abs(x),hem=sideSign(x);
    const seat=(-27+13.54*(ax*.0112)**2.3),n=1-smooth(8.1,23,abs(z-seat));
-   const m=n*smooth(116,163,y);
+   const m=band?n*smooth(116,163,y):0;
    const c=(1-smooth(1.02,1.72,sq((y-105.5)/34)+sq((z+9)/29)))*smooth(65,83,ax);
+   // Lift the crown to either side of the headband without moving the seat.
+   const clear=1-(band?.997:.089)*bell(z-seat,band?22:33);
+   const radial=bell(y-210,29)*smooth(130,215,y);
+   y+=clear*(5.58+1.83*sin(.042*x+.022*z))*radial;
+   const spread=bell(y-184,38)*smooth(16,55,z)*smooth(28,73,ax);
+   x+=hem*spread*2.33;
+   const fan=bell(y-204,27)*(1-smooth(43,83,abs(x)));
+   z+=clear*(-1.41+4.62*smooth(-8,11,z))*fan;
    y-=m*.88;
    x-=hem*(m*1.85+c*4.76)*smooth(36,71,ax);
    return [x,y,z]
@@ -617,12 +628,12 @@ function buildNaturalHead(g,detail=1,appearance=null){
    const [w,d,z]=sectionAt(h),fall=1-smooth(40,147,h),c=cos(a),s=sin(a);
    const f=smooth(0,28,230.64-h);
    const bend=f*(1.23+2.1*fall)*(.58*sin(8*a+.027*h+.34*sin(h*.05))+.31*sin(18*a+1.04*sin(h*.053-2*a))+.11*cos(44*a-.09*h));
-   const temple=(10.85*bell(h-168,41)+4.13*bell(h-201,24))*bell(c+.03,.413)+
+   const temple=(8.22*bell(h-157,38)+2.62*bell(h-207,26))*bell(c+.03,.413)+
      2.62*bell(h-168,47)*bell(c-.55,.33);
    const x=(w+bend+r+temple)*s+fall*1.52*sin(.078*h+.92);
    const depth=z+(d+bend+r)*c+fall*3.77*s*s*cos(.063*h+3.44*a);
-   const split=bell(x-part(depth),3.46)*(1-smooth(50,91,abs(depth+11)))*smooth(185,222,h);
-   return collar(x,h-2.44*split,depth)
+   const split=bell(x-part(depth),4.5)*(1-smooth(50,91,abs(depth+11)))*smooth(185,222,h);
+   return collar(x,h-3.19*split,depth)
   }
   const ends=a=>{
    const v=abs(a);
@@ -631,13 +642,23 @@ function buildNaturalHead(g,detail=1,appearance=null){
     -12.2*smooth(1.70,2.34,v)+2.36*sin(a*11+.72)+1.83*cos(a*16.41)+1.61*sin(a*34.45)
   };
   const hue=(k,amber=.3)=>rgb(k+.97*amber,k+.28,k+2.82-2.2*amber);
+  const scale=(v,d)=>[v[0]*d,v[1]*d,v[2]*d];
+  // Blend the normals of overlapping sheets around the ear and nape.
+  // Use the actual vertex in the same frame for the cap, cards and wisps.
+  const lowerNormal=(normal,p)=>{
+   const x=p[0]*1000,y=(p[1]-1.505)*1000,z=p[2]*1000;
+   const f=smooth(195,153,y)*smooth(-21,46,y)*(1-smooth(57,83,z));
+   if(!f)return normal;
+   const guide=unit([x/79,-.026+.122*sin(y*.028+z*.012)+.244*smooth(131,189,y),(z+15)/103]);
+   return unit(at(normal,dot(guide,normal)<0?scale(guide,-1):guide,f*3.17))
+  };
   patch(L(126,57),L(40,17),5,(u,v)=>{
    const a=T*(u-.5),h=230.64-(230.64-ends(a))*v**1.72;
-   const r=-.38-3.1*smooth(.891,1,v)*max(.0,cos(a))+.29*sin(a*37+2.13*v);
+   const r=-.77-2.82*smooth(.844,1,v)*max(.0,cos(a))+.29*sin(a*37+2.13*v);
    const p=drape(a,h,r),lift=.96*cos(a*24+1.7*v)+1.48*sin(a*17+.98*v);
-   const k=15.42+lift-4.75*smooth(.83,1,v)-2.87*(1-v);
+   const k=16.12+lift-3.11*smooth(.79,1,v)-2.33*(1-v);
    return [...p,hue(k),u,v]
-  },true);
+  },true,false,(normal,u,t,p)=>lowerNormal(normal,p));
   // A path carries a smoothly rotating frame. Near the crown the guide
   // follows the normal of the scalp, then tracks the hair's own fall.
   // Smooth Hermite derivatives avoid a kink at a section boundary.
@@ -647,7 +668,6 @@ function buildNaturalHead(g,detail=1,appearance=null){
    const q=r*r*(3-2*r),m=.5*r*(1-r);
    return [0,1,2,3].map(k=>mix(b[k],c[k],q)+m*((c[k]-a[k])*(1-r)-(d[k]-b[k])*r))
   };
-  const scale=(v,d)=>[v[0]*d,v[1]*d,v[2]*d];
   const lerp=(a,b,f)=>[mix(a[0],b[0],f),mix(a[1],b[1],f),mix(a[2],b[2],f)];
   function buildGuide(rows,turn,phase){
    const l=rows.length-1;
@@ -673,71 +693,88 @@ function buildNaturalHead(g,detail=1,appearance=null){
   function group(rows,width,tone,phase,turn,type){
    const bang=type===1,temple=type===2,crown=type===3;
    const guide=buildGuide(rows,turn,phase);
-   const depth=width*(bang?.214:temple?.266:crown?.194:.238);
+   const depth=width*(bang?.358:temple?.288:crown?.28:.302);
    const style=.5+.42*sin(phase*1.43);
    const flow=(q,t,f,bias,raise,tip)=>{
-    const k=f.w*width,limit=1-smooth(.90,1,t);
-    const ribs=.038*sin(q*5+phase+t*4.13)+.025*sin(q*12.7+phase+t*3.65)+.006*sin(q*21.73+.271*t);
+    const k=f.w*width,limit=1-smooth(.86,1,t);
+    const ribs=.037*sin(q*5+phase+t*4.13)+.026*sin(q*12.7+phase+t*3.65)+.009*sin(q*21.73+.271*t);
     const outer=1-.84*q*q+ribs;
     const stroke=bias+q*k;
     const radial=raise+depth*f.w*outer;
     const p=at(at(f.p,f.right,stroke),f.ahead,radial);
     // Preserve a smooth, unobstructed path under the metal headband.
     const bandDepth=-27+14*pow(abs(p[0])*.01125,2.3);
-    const pressure=bell(p[2]-bandDepth,13)*smooth(114,158,p[1]);
+    const pressure=band?bell(p[2]-bandDepth,13)*smooth(114,158,p[1]):0;
     p[0]-=sideSign(p[0])*pressure*smooth(56,85,abs(p[0]))*3.71;
     p[1]-=pressure*smooth(196,232,p[1])*.72;
+    // Tuck a tapered root into the underlayer before it thickens.
+    if(temple&&t<.482){
+     const onScalp=smooth(.036,.482,t);
+     p[0]-=sideSign(p[0])*4.82*(1-onScalp);
+     p[2]-=1.61*(1-onScalp)
+    }
+    // Raise a few loose hairs at the silhouette, away from the band.
+    if(crown&&(!band||abs(p[2]-bandDepth)>19)&&p[1]>165){
+     const v=smooth(165,213,p[1])*(band?smooth(19,41,abs(p[2]-bandDepth)):1);
+     const show=sin(phase*5.78+q*3.57+.41*t);
+     p[1]+=v*(.82+.73*show);
+     p[0]+=v*sideSign(p[0])*smooth(10,55,abs(p[0]))*.81;
+    }
     const y=p[1]+tip*(1-limit);
     return [p[0],y,p[2]]
    };
-   const thick=bang||temple,n=high?(thick?8:5):(bang?4:3),m=high?(bang?32:temple?33:crown?25:31):(thick?22:14);
+   const thick=bang||temple,n=high?(thick?8:5):(bang?4:3),m=high?(bang?32:temple?33:crown?24:30):(thick?22:12);
    const color=(t,q,k=0)=>{
     const grain=.49*sin(phase+q*11+t*.63)+.51*cos(q*5.74+phase+t*1.72);
     const roots=smooth(.013,.33,t),ends=smooth(.748,1,t);
-    const light=tone*(.742+.232*roots+.097*ends)+2.43*grain+k;
+    const light=tone*(.724+.241*roots+.112*ends)+4.26*grain+k;
+    const base=15.3+1.4*cos(phase);
+    if(!bang)return hue(mix(base,light,smooth(.043,.376,t)),style+.28*ends);
     return hue(light,style+.28*ends)
    };
-   const soften=(normal,t,strength)=>{
+   const soften=(normal,t,p,strength)=>{
     const f=guide(t).n;
     const v=dot(f,normal)>0?f:scale(f,-1);
-    return unit(lerp(normal,v,strength))
+    return lowerNormal(unit(lerp(normal,v,strength)),p)
    };
    patch(n,m,5,(u,t)=>{
     const q=(u*2-1)*(1-(bang?.59:.37)*smooth(.475,.963,t)),f=guide(t);
-    const p=flow(q,t,f,0,.046*cos(7.67*q+t+phase),0);
+    const p=flow(q,t,f,0,.046*smooth(.01,.17,f.w)*cos(7.67*q+t+phase),0);
     return [...p,color(t,q),u,t]
-   },true,false,(normal,u,t)=>soften(normal,t,crown?.67:.46));
+   },true,false,(normal,u,t,p)=>soften(normal,t,p,crown?.61:bang?.25:temple?.39:.67));
    // Per-streak direction is chosen before any level-specific work to
    // keep identical colour and curl at camera transitions.
-   const count=high?(bang?4:temple?3:crown?2:3):(thick?2:1);
+   const count=high?(bang?4:temple?3:crown?2:3):(bang?3:temple?2:1);
    const weave=(k,card)=>{
     const x=phase+3.249*k,pol=k%2?1:-1;
     const lane=card?(k===0?.023:pol*(.56+.25*rand())):pol*(.58+.41*rand());
     const curl=rand()*.66-.33;
     const expo=card?mix(.83,1.25,rand()):mix(.62,1.03,rand());
-    const start=card?.012+.109*rand():.031+.42*rand();
+    const start=card?.016+.136*rand():.037+.39*rand();
     const end=card?.91+.09*rand():.891+.108*rand();
-    const lift=card?.28+.59*rand():.54+1.12*rand();
-    const spread=card?width*(k===0?.656:.39+.229*rand()):.046+.088*rand();
+    const lift=card?.29+.63*rand():.68+1.62*rand();
+    const spread=card?width*(k===0?.632:.234+.231*rand()):.052+.097*rand();
     const fly=card?(k===0?.32:1.4+rand()*1.48):1.63+4.72*rand();
-    const bend=pol*fly*(.66+.39*rand());
-    const length=card?(bang?.71+3.73*rand():1.58+5.9*rand()):(bang?1.27+6.48*rand():2.63+3.22*rand());
-    const shine=card?(rand()-.32)*9:3.11+rand()*10.2;
+    const bend=pol*fly*(.43+.68*rand());
+    const length=card?(bang?-1.31+7.64*rand():1.58+5.9*rand()):(bang?-1.7+9.13*rand():2.63+3.22*rand());
+    const shine=card?(rand()-.35)*15:5.56+rand()*17.8;
     const s0=.025+.653*rand(),v0=s0+.006+rand()*.012;
     const lateral=card?.4+.53*rand():.41+.44*rand();
     const N=card?high?(thick?4:3):1:1;
-    const M=high?(thick?29:crown?22:25):thick?17:12;
+    const M=high?(thick?29:crown?22:25):bang?16:temple?17:10;
     patch(N,M,card?11:5,(u,t)=>{
      const v=mix(start,end,t),f=guide(v);
      const wave=sin(t*PI),run=t*t*(3-2*t),tip=run**3;
      const q=lane+wave*(.113*sin(5.63*t+x)+.07*cos(t*11.6+phase))+curl*(t-.5);
      const taper=(.021+.979*sin(PI*t**expo)**.538);
-     const half=card?spread*max(.011,f.w)**.73*taper:spread*taper;
-     const drift=bend*(.39+.61*run)*(wave+lateral*tip)+.22*sin(7.54*t+x)*wave;
-     const rise=lift*wave-.84*(1-smooth(.032,.29,t))+.196*wave*cos(10.73*t+x)+.37*tip;
+     const half=card?spread*max(.011,f.w)**.814*taper:spread*taper;
+     const flare=bang?(card?1.04:.83+.41*run):temple?.93:1.07;
+     const drift=bend*flare*(.39+.61*run)*(wave+lateral*tip)+.36*sin(7.54*t+x)*wave;
+     const rise=lift*wave-.91*(1-smooth(.032,.29,t))+.196*wave*cos(10.73*t+x)+.37*tip;
+     const variation=bang&&card?1.04*sin(phase*1.633+q*2.071+t*4.65)*wave:0;
      const diff=(2*u-1)*half;
      const across=q+(card?diff/(width*max(.232,f.w)+.001):0);
-     const p=flow(across,v,f,drift+(card?0:diff),rise,-length*tip);
+     const p=flow(across,v,f,drift+(card?0:diff),rise+variation,-length*tip);
      // The arc continues along the descending tangent past the last
      // cross section. This avoids a straight comb-like terminal edge.
      const tail=tip*(bang?1.44:1.57)*(.35+.61*lateral);
@@ -745,11 +782,12 @@ function buildNaturalHead(g,detail=1,appearance=null){
      p[0]+=pol*tail*(bang?.21:.47);
      const c=color(v,across,shine+.9*cos(3.92*u+phase+t*.43));
      return [...p,c,card?u:mix(s0,v0,u),t]
-    },true,false,(normal,u,t)=>soften(normal,mix(start,end,t),card?.68:.54));
+    },true,false,(normal,u,t,p)=>soften(normal,mix(start,end,t),p,card?.46:.42));
    };
    for(let k=0;k<count;k++)weave(k,true);
-   if(high){
-    const strokes=bang?12:temple?8:crown?4:5;
+   // Preserve the broken fringe silhouette in the walking mesh too.
+   if(high||bang){
+    const strokes=high?(bang?12:temple?7:crown?4:5):2;
     for(let k=0;k<strokes;k++)weave(k,false)
    }
   }
@@ -757,24 +795,26 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // The loose shoulder-length shag has a shallower wave above the ears
   // and a second, independently moving curl below the occipital bone.
   for(let layer=0;layer<2;layer++){
-   const count=layer?18:24;
+   const count=layer?22:26;
    for(let j=0;j<count;j++){
     seed=5071100+layer*81173+3191*j;
     const a=(i=>i>PI?i-T:i)(mix(1.24,T-1.24,(j+.24+.48*rand())/count));
     const s=sideSign(a),edge=1-smooth(1.22,2.08,abs(a));
-    const phase=T*rand(),peak=layer?209+6*rand():199+6*rand();
+    const phase=T*rand(),peak=layer?220+5*rand():206+13*rand();
     const weight=.82+.39*rand(),drift=(rand()-.5)*.123;
-    const bottom=(layer? -34.7:-48.53)+10.7*sin(a*6.41+.34)+10.71*(rand()-.5)+8.24*edge;
+    const bottom=(layer? -29.31:-46.2)+11.46*sin(a*6.41+.34)+13.1*(rand()-.5)+4.96*edge;
     const dir=.61+.47*rand(),rows=[];
     for(let i=0;i<=13;i++){
      const t=i/13,h=mix(peak,bottom,smooth(-.114,1.05,t));
      const fall=1-smooth(-46,162,h),arc=sin(PI*t);
-     const turn=a+s*(.08*arc+drift*t+(.036+.056*fall)*cos(t*11.64+phase));
+     const turn=a+s*(.08*arc+drift*t+(.038+.061*fall)*cos(t*11.64+phase));
      const y=h+fall*2.4*cos(t*11.2+phase);
-     const z=(layer?2.84:1.27)+3.35*sin(t*10.1+.78*phase)*fall-4.91*(1-smooth(0,.27,t));
+     const swell=sin(7.13*t+.32*phase),fluff=sin(12.1*t+1.67*phase);
+     const z=(layer?3.12:2.34)+4.06*sin(t*10.1+.78*phase)*fall-2.92*(1-smooth(.011,.225,t))+
+      fall*(2.8*fluff+1.47*swell);
      const p=drape(turn,y,z);
-     p[0]+=fall*(5.58*sin(14*t+phase+.93)+1.68*cos(24.9*t+phase))*dir;
-     p[2]+=fall*(3.7*cos(12.94*t+phase)+edge*(19.1+3.2*t));
+     p[0]+=fall*(6.16*sin(14*t+phase+.93)+2.12*cos(24.9*t+phase))*dir;
+     p[2]+=fall*(4.3*cos(12.94*t+phase)+edge*(20.1+3.9*t));
      rows.push([...p,.012+.96*smooth(-.221,.27,t)*(1-smooth(.692,1,t))])
     }
     group(rows,(layer?8.74:10.16)*weight,14+rand()*11,phase,.25*sin(phase),4)
@@ -783,24 +823,24 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // The crown starts on each side of a thin asymmetric part. Its smooth
   // guides have a common rhythm with the nape without ending at one height.
   for(const s of [-1,1]){
-   for(let j=0;j<21;j++){
+   for(let j=0;j<18;j++){
     seed=77113+j*28403+s*2941;
-    const phase=T*rand(),lane=(j+.24+.49*rand())/21;
-    const radius=6.5+3.32*rand(),back=lane>.465;
+    const phase=T*rand(),lane=(j+.24+.49*rand())/18;
+    const radius=6.13+3.62*rand(),back=lane>.465;
     const endAngle=s*mix(.238,3.133,lane);
     const partZ=mix(79,-92,lane),peak=230.54-.00358*sq(partZ);
     const topWidth=sectionAt(peak)[0];
     const origin=Math.asin(sat((part(partZ-22)+s*1.24)/topWidth,-.973,.973));
-    let root=back?s*PI-origin:origin;
-    const endY=mix(159.6,70.1,smooth(.42,2.28,abs(endAngle)))+24.7*(rand()-.46);
-    const rows=[];
+    const root=back?s*PI-origin:origin;
+    const endY=mix(175.9,23.4,smooth(.37,2.52,abs(endAngle)))+44.31*(rand()-.46);
+    const rows=[],relief=smooth(.67,1.83,abs(endAngle));
     for(let i=0;i<=14;i++){
      const t=i/14,arc=sin(t*PI),opening=sin(t*PI*.5)**1.08;
-     const angle=mix(root,endAngle,opening)+s*(.083*sin(PI*t)+.027*sin(phase+t*8.1)*arc);
+     const angle=mix(root,endAngle,opening)+s*(.083*sin(PI*t)+.029*sin(phase+t*8.1)*arc);
      const h=mix(peak,endY,t**1.91);
-     const r=.72-1.46*(1-smooth(.0,.173,t))+2.56*arc-2.26*smooth(.7,1,t);
+     const r=.27-2.89*(1-smooth(.0,.152,t))+1.87*arc-4.42*smooth(.293,.878,t)+relief*(1.23*arc-1.63*smooth(.57,.94,t));
      const p=drape(angle,h,r);
-     const clear=1-.983*bell(p[2]+23,16);
+     const clear=band?1-.992*bell(p[2]+23,19):1;
      p[1]+=(1.03+1.48*sin(.73*phase+1.731*t))*clear*arc;
      const split=smooth(.032,.286,t),taper=1-smooth(.61,1,t);
      rows.push([...p,.032+.986*(.25+.75*split)*taper])
@@ -831,33 +871,58 @@ function buildNaturalHead(g,detail=1,appearance=null){
    [1,7.69,[[-1.43,226.39,-10.63],[23.58,217.39,40.98],[43.97,197.71,62.37],[54.65,179.26,69.69],[60.02,163.07,68.41],[64.28,147.35,61.64],[65.3,132.44,52.61],[64.65,118.55,49.47]]],
    [1,7.51,[[-.81,226.73,-16.17],[27.45,214.62,35.31],[48.24,194.99,56.74],[59.54,178.64,61.41],[67.54,163.42,58.7],[69.23,143.57,51.4],[69.46,124.28,46.05],[67.13,111.2,40.1]]]
   ];
+  // Long hairstyles share this mesh. Vary the sweep and free ends of each lock
+  // independently, keeping the roots beneath the common hairline.
+  const widthRamp=[.241,.72,.971,.914,.825,.516,.232,.009];
+  const sweep=[-6.2,-3.8,-3.22,-1.7,-.91,-1.81,-.25,-.83,2.25,1.74,3.25,2.96,4.1,1.4,.33,-.12,-.72,.25];
+  const shift=[-11.73,-9.65,-5.22,-2.31,-1.1,1.56,.73,-.11,-.8,-1.1,-1.6,-.84,-1.95,1.14,1.84,2.08,.74,1.51];
+  const fringeDrop=[-1.83,2.23,-.42,1.31,4.18,.77,5.63,4.11,1.18,2.42,-3.81,2.14,3.13,1.9,.62,4.03,1.8,6.03];
   for(let j=0;j<fringe.length;j++){
    seed=73897+76199*j;
    const [s,width,row]=fringe[j],phase=T*rand();
-   const widthRamp=[.191,.667,.898,.99,.971,.735,.359,.001];
-   const alt=[4.3,4.61,.18,-.46,2.97,.35,-1.39,3.75,1.98,4.71,2.27,-3.7,-.28,1.73,-2.66,-.88,2.07,-1.95];
    const rows=row.map(([x,y,z],i)=>{
-    const lower=smooth(215,145,y);
-    const parted=(j===0?-9.8:j===1?-4.74:j===2?-2.73:j===8?3.28:j===9?4.87:j===10?1.91:0);
-    const twist=(j===0?4.81:j===8?-6.02:j===1?1.88:2.11*sin(phase))*smooth(174,139,y);
-    const side=sin(phase+3.16*i/row.length)*.88;
-    const w=(j===0?.56:j===8?.596:j===9?.807:.938)*widthRamp[i];
-    return [x+parted*lower+twist+side*lower,y+alt[j]*smooth(168,139,y),z-smooth(194,144,y)*mix(.27,2.85,smooth(0,27,abs(x))),w]
+    const t=i/(row.length-1);
+    const fan=sweep[j]*smooth(.08,.46,t)+shift[j]*smooth(.38,.88,t);
+    const fall=smooth(.435,.944,t);
+    const w=(j===0?.635:j===8?.697:j===9?.836:.862)*widthRamp[i];
+    const arc=sin(t*PI),curl=sin(phase+4.46*t)*2.02*arc;
+    const root=(.72+.41*cos(phase+1.7))*smooth(.025,.19,t)*smooth(.71,.31,t);
+    const flick=sin(phase+3.53)*fall*fall*4.24;
+    const loft=arc*(.73+2.27*sin(phase*.853+.432))+2.18*root;
+    const wind=sin(4.18*t)*sin(PI*t)*(s>0?-2.41:4.87);
+    const xx=x+fan+curl+flick+wind;
+    const yy=y+(3.36+.39*s)*root+.56*arc-fringeDrop[j]*fall-2.44*(1-smooth(0,.144,t));
+    const rest=smooth(194,139,y)*mix(1.83,4.2,smooth(0,47,abs(x)));
+    const zz=z+loft-rest-.34*(xx-x)*s-.41*fall*flick*s+1.39*fall;
+    return [xx,yy,zz,w]
    });
-   group(rows,width,16.3+rand()*8.31,phase,.211*s,1)
+   group(rows,width,16.3+rand()*8.31,phase,.226*s,1)
   }
 
+  // A few much finer wisps cross the parting. They are short arcs
+  // anchored to the fringe and do not thicken the opaque hairline.
+  const wisps=[
+   [[-19,217,48],[-9,202,81],[-6,188,91],[-6,176,95],[-8,166,96],[-12,156,95],[-16,151,94]],
+   [[-12,218,52],[-9,202,84],[-6,189,94],[-3,173,99],[-2,160,98],[-4,153,95],[-8,146,93]],
+   [[-7,218,52],[-7,201,86],[-5,186,95],[-1,174,98],[2,163,97],[2,151,95],[1,144,93]],
+   [[-7,217,53],[-4,202,86],[-1,186,95],[4,173,99],[8,162,98],[10,151,96],[8,140,93]]
+  ];
+  for(let j=0;j<wisps.length;j++){
+   seed=52793+j*3191;
+   const rows=wisps[j].map(([x,y,z],i)=>[x-.36*i,y+2.12,z,[.14,.63,.85,.68,.46,.183,.041][i]]);
+   group(rows,[.87,.64,.68,1.06][j],15+2.15*j,rand()*T,.074,3)
+  }
   // The shorter roots between the front locks descend across the scalp
   // before separating at the tips. This keeps a solid hairline in profile.
-  for(const side of [-1,1])for(let j=0;j<5;j++){
+  for(const side of [-1,1])for(let j=0;j<2;j++){
    seed=75129+j*10091+side*33413;
    const phase=T*rand();
-   const a=side*(.414+j*.146),rows=[];
-   const h0=212+rand()*4.2,h1=159-j*4.86+4.7*cos(phase);
+   const a=side*(.394+j*.157),rows=[];
+   const h0=214+rand()*4.2,h1=175-j*5.39+4.7*cos(phase);
    for(let i=0;i<=7;i++){
     const t=i/7;
     const A=a+side*(.091*sin(t*PI)-.056*(1-t));
-    const f=drape(A,mix(h0,h1,t),-1.4+3.64*sin(t*1.94));
+    const f=drape(A,mix(h0,h1,t),-2.8+4.41*sin(t*2.78));
     rows.push([...f,.012+.97*sin(PI*t**1.2)**.52])
    }
    group(rows,6.53+rand()*1.73,14.1+rand()*4.63,phase,.164,3)
@@ -865,12 +930,12 @@ function buildNaturalHead(g,detail=1,appearance=null){
   // Small cheek-side layers tuck under the headphone rims. Their loose
   // lower ends separate from the back rather than growing out of the pads.
   const sides=[
-   [[43,208,19,.34],[63,181,48,.71],[70,153,47,.92],[73,133,42,.77],[68,112,40,.48],[66,95,36,.014]],
-   [[54,185,8,.19],[69,164,32,.72],[73,141,39,.93],[74,122,35,.8],[70,103,36,.56],[67,91,33,.21],[69,81,32,.009]],
-   [[59,167,-3,.12],[70,153,27,.79],[74,127,33,.8],[75,105,32,.51],[73,81,30,.22],[71,65,24,.032]],
-   [[63,162,-13,.21],[77,137,4,.7],[76,106,11,1],[75,80,19,.926],[70,64,26,.8],[73,48,29,.59],[78,32,29,.37],[76,22,25,.014]],
-   [[63,119,-20,.28],[69,91,8,.86],[69,64,21,1],[64,43,26,.87],[63,26,33,.67],[68,10,32,.61],[72,-7,35,.5],[69,-19,34,.269],[73,-33,32,.012]],
-   [[68,159,-25,.22],[72,133,-4,.7],[72,103,2,.989],[76,78,14,.91],[72,57,20,.93],[71,34,22,.81],[77,10,28,.64],[73,-14,31,.41],[68,-29,27,.09],[69,-41,25,.016]],
+   [[43,202,16,.19],[63,177,54,.59],[66,154,55,.77],[69,132,53,.73],[69,114,47,.49],[67,101,46,.34],[65,90,45,.18],[63.1,81,43,.011]],
+   [[48,204,13,.22],[64,177,44,.68],[69,149,47,.91],[73,123,47,.79],[71,105,42,.71],[68,87,42,.46],[67,77,45,.35],[67,66,43,.233],[66,59,42,.041],[65,55,42,.012]],
+   [[53,191,27,.05],[65,172,43,.44],[70,151,43,.82],[72,133,41,.88],[72,113,40,.77],[70,91,38,.68],[65,68,39,.58],[66,49,36,.43],[67,35,34,.268],[66,22,35,.02]],
+   [[45,201,37,.08],[61,177,49,.45],[71,150,43,.77],[73,125,38,.86],[75,105,35,.94],[73,84,35,.73],[71,61,31,.64],[68,43,33,.38],[69,23,38,.28],[65,9,37,.012]],
+   [[47,202,33,.04],[62,182,46,.26],[68,162,44,.46],[73,136,37,.773],[76,106,30,.918],[75,79,25,.91],[73,53,26,.82],[72,38,30,.72],[69,21,32,.62],[72,9,31,.54],[75,-11,34,.39],[75,-27,35,.14],[73,-36,34,.014]],
+   [[53,190,15,.03],[68,163,30,.34],[73,143,33,.64],[73,119,28,.82],[77,96,23,.973],[76,78,17,.91],[75,57,24,.9],[72,34,22,.81],[77,10,28,.64],[73,-14,31,.41],[71,-29,27,.09],[72,-41,25,.016]],
    [[66,154,-23,.21],[73,122,2,.94],[72,91,12,1],[79,71,17,.937],[77,44,21,.849],[80,21,22,.91],[87,4,21,.65],[85,-17,26,.537],[79,-35,30,.31],[82,-53,28,.007]],
    [[73,135,-18,.33],[69,98,8,.87],[78,72,16,1],[79,52,19,.94],[86,32,17,.975],[87,11,18,.83],[84,-11,14,.61],[88,-24,17,.496],[89,-37,12,.302],[86,-50,8,.005]],
    [[74,157,-21,.22],[76,127,-12,.89],[72,98,-7,1],[77,74,2,.91],[84,54,5,.96],[83,32,7,.847],[90,9,3,.617],[88,-4,-3,.54],[89,-17,-6,.416],[96,-35,-8,.135],[94,-52,-14,.01]],
@@ -878,14 +943,18 @@ function buildNaturalHead(g,detail=1,appearance=null){
    [[74,150,-54,.16],[79,124,-44,.82],[79,93,-35,1],[83,66,-32,.984],[90,47,-33,.915],[92,23,-40,.87],[91,1,-48,.688],[96,-22,-49,.42],[102,-30,-44,.163],[104,-34,-39,.008]],
    [[71,154,-46,.16],[78,122,-42,.92],[81,98,-38,.93],[84,78,-42,.978],[86,51,-48,.85],[93,33,-56,.91],[97,18,-61,.742],[94,-4,-60,.55],[92,-20,-56,.499],[96,-34,-54,.344],[96,-44,-51,.003]]
   ];
-  const widths=[3.09,3.61,3.16,5.24,5.21,7.11,6.12,7.61,8.36,7.82,7.17,7.59];
+  const widths=[2.05,2.93,3.46,6.31,7.58,7.21,6.84,7.61,8.36,7.82,7.17,7.59];
   for(const s of [-1,1])for(let j=0;j<sides.length;j++){
    seed=1734439+31957*j+s*2197;
    const phase=rand()*T;
    const rows=sides[j].map(([x,h,z,w],i)=>{
     const f=i/(sides[j].length-1),wave=phase+f*6.43;
-    const tx=x+f*(1.72*sin(wave)+.44*sin(wave*2.4));
-    const p=collar(tx*s,h+.53*s+f*(1.56*cos(wave)+.6*s),z+.93*sin(f*4.45+phase)+s*.9);
+    const cradle=smooth(135,79,h)*(1-smooth(86,36,h));
+    const tx=x+f*(1.41*sin(wave)+.49*sin(wave*2.4))-(j<4?3.76:j<7?1.67:1.23)*cradle+
+     (1-smooth(-2,59,h))*(j<6?4.6:2.31);
+    const off=(j<3?1.16:1)*s;
+    const depth=z+.93*sin(f*4.45+phase)+off+cradle*(j<4?5.12:j<7?7.19:3.7)-(1-smooth(6,51,h))*(j<6?5.1:2.4);
+    const p=collar(tx*s,h+.53*s+f*(1.76*cos(wave)+.83*s),depth);
     return [...p,w]
    });
    group(rows,widths[j],16.76+7.52*rand(),phase,.224*sin(phase),2)

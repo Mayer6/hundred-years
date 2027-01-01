@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "source_licenses": [
+    "https://polyhaven.com/license",
+    "https://github.com/makehumancommunity/mpfb2/blob/894957c40086d0751655c05fd75554014d186503/LICENSE.ASSETS.md",
+    "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+    "https://raw.githubusercontent.com/makehumancommunity/mpfb2/894957c40086d0751655c05fd75554014d186503/LICENSE.ASSETS.md"
+  ],
+  "scene": [
+    {
+      "id": "wooden_rough_planks",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/wooden_rough_planks",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wooden_rough_planks/wooden_rough_planks_ao_1k.jpg",
+          "sha256": "2dd10e418427cddae5897d7977d54a9003fc8629e459bd8ba4e8af31fbd60640",
+          "md5": "3b6b4bf3ae3ef3522e9000d2fc3ea16d",
+          "bytes": 161389
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wooden_rough_planks/wooden_rough_planks_diff_1k.jpg",
+          "sha256": "b88237a8776bf699af773958375dde98a95a417be889cd1b7d78f5b12f76a850",
+          "md5": "1dc74439279ce87ec9a5fbbc19d88025",
+          "bytes": 715565
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wooden_rough_planks/wooden_rough_planks_rough_1k.jpg",
+          "sha256": "712059546aa059c6e3f14e54c6786e26744c546807c7bc5c37e3edf7a49ac20a",
+          "md5": "adb3ed3451a1c5ad49a75559e780efc7",
+          "bytes": 291347
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wooden_rough_planks/wooden_rough_planks_nor_gl_1k.jpg",
+          "sha256": "0fc426c5469e673a9ce5d13d3386a94c885b828589d2881ae6fdf53ebf4588ce",
+          "md5": "e64fff04201d321d0e08db4b3ee846df",
+          "bytes": 404529
+        }
+      ]
+    },
+    {
+      "id": "clay_plaster",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/clay_plaster",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_ao_1k.jpg",
+          "sha256": "68abd3834d30e8bdaa4b12b67f463f79e39514b5a21b0347b63cd5a520352fb2",
+          "md5": "64bddcc6a371111e81e9e15df729ea77",
+          "bytes": 347863
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_diff_1k.jpg",
+          "sha256": "82e43c68bddebb55a18577ae3cb0d01c02c23f086d342a854ff8a174d9f4fd73",
+          "md5": "aab6ac83dcf134a370279825de143c26",
+          "bytes": 354209
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_rough_1k.jpg",
+          "sha256": "e91a6238456b54a82dbf2c025e0b046851c90e7e772fe2affd26a46b243ce7b7",
+          "md5": "d46fdc82c0538d0905281a761c63d9cf",
+          "bytes": 345709
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_nor_gl_1k.jpg",
+          "sha256": "359f814292005ab16be86807678a4a51e8256a87c282ebf5f5333ce18c428fba",
+          "md5": "82e9cc526a00b3b8fddf7e43c40bdb38",
+          "bytes": 784921
+        }
+      ]
+    },
+    {
+      "id": "dirt_floor",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/dirt_floor",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_floor/dirt_floor_ao_1k.jpg",
+          "sha256": "a3e1d6c64c7b85ce19e32fa4026464bf404de4d845840e4c64f403d2fbc4aeec",
+          "md5": "39f6dc6424457395f501bdd217555922",
+          "bytes": 702617
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_floor/dirt_floor_diff_1k.jpg",
+          "sha256": "6c2e7f1c5eab8239fec561f255c607d0e3a86046925ba3a8b9340805efc1ab62",
+          "md5": "8cc8bfdfb74fd7761c6d518d13dc4e45",
+          "bytes": 903417
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_floor/dirt_floor_rough_1k.jpg",
+          "sha256": "093166ffda063b8fcf04ec645e1e12c24811f614468ba378437a3535c3c53f57",
+          "md5": "b227b1c9150be1e4303d6a45f757a990",
+          "bytes": 389725
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/dirt_floor/dirt_floor_nor_gl_1k.jpg",
+          "sha256": "9481dc2cee97b240ca10dc1cd60fec834a85e455aaa7d2a584396ea10210c2c0",
+          "md5": "c0af23552b3c47498bec6ee9ff9fe194",
+          "bytes": 1167485
+        }
+      ]
+    },
+    {
+      "id": "leafy_grass",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_ao_1k.jpg",
+          "sha256": "0a53eeb9a89531b5d2ceb42f5d86f320396612844dc376c8f0d6d93d6e14cefa",
+          "md5": "c9d0077eefe28c5b18cf2fe78e945abb",
+          "bytes": 1056302
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+          "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+          "md5": "0dbc071e91d6905edfcfbe8eb785a1ab",
+          "bytes": 1195394
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+          "sha256": "0c2a1d91aacb8e54a496051b59854e51e456fe858abeade778e308359ef16463",
+          "md5": "05f6bb1383e12b327727d313c5899cf2",
+          "bytes": 511385
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+          "sha256": "832328216adc0a7e1f70a31d5ee48c9ab7f2152d83816122736cf42ac4b2ebd6",
+          "md5": "8279e096e204ea326d57a318869f99df",
+          "bytes": 1466049
+        }
+      ]
+    },
+    {
+      "id": "rough_linen",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_ao_1k.jpg",
+          "sha256": "05076a86deb0d7e60e722f746339a2598c3449e4fc013ac4ad63edebf1f16420",
+          "md5": "a0fe2a1cdb3beb2516627d04f217dc5c",
+          "bytes": 1053808
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_diff_1k.jpg",
+          "sha256": "04897d7611d7390ddf5b2c6f7273f448dfc48341fdbd1f4f207fa30b331d7f57",
+          "md5": "663db789fb075462b685c1f740e58930",
+          "bytes": 835801
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_rough_1k.jpg",
+          "sha256": "734ad6718841a6e296aacaa6e9ee2e1686eed5f62bb8d71c915c5605e162bcb4",
+          "md5": "a380b24cc43cff88c39510305ebf0020",
+          "bytes": 1083725
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_nor_gl_1k.jpg",
+          "sha256": "e2402166d1a489f7414814e69e1836ab672aa24e30bec2d41fea356f81687e53",
+          "md5": "3350269a2e9c472aa406bd3cc1eaf2c8",
+          "bytes": 916843
+        }
+      ]
+    },
+    {
+      "id": "fabric_leather_01",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/fabric_leather_01",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_leather_01/fabric_leather_01_ao_1k.jpg",
+          "sha256": "3024c2d9732e148501b25b2ab892c7b85fc18a8d2cb8278bfa375c111cbb016b",
+          "md5": "67d42fa86fecb3605dbc89f15a91d12b",
+          "bytes": 524869
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_leather_01/fabric_leather_01_diff_1k.jpg",
+          "sha256": "19d8935e5f9ece35b422290b1a0333cc438fabab88990d8217ee37408bc33c64",
+          "md5": "54ef2a19a00d35a9cd374e419fb75912",
+          "bytes": 510537
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_leather_01/fabric_leather_01_rough_1k.jpg",
+          "sha256": "e86b189a48f0de9ea7e6abb6a0a45220ee199b1228335952e1e130a16778d1e4",
+          "md5": "8984afb0139f961a4a05d58f3c9403df",
+          "bytes": 577850
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_leather_01/fabric_leather_01_nor_gl_1k.jpg",
+          "sha256": "a6ce4658c551d6c1576b9e0253791322ac02fc1ccf5c836d7e7e8d168ea30e51",
+          "md5": "1846424108d23c79a3e46a3e5fd3c6bc",
+          "bytes": 679548
+        }
+      ]
+    },
+    {
+      "id": "stone_floor",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/stone_floor",
+      "files": [
+        {
+          "channel": "AO",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_floor/stone_floor_ao_1k.jpg",
+          "sha256": "d2555c6a001dc68377c19c124637b2db84bdcf5f1bb690d479c904a14cbe27f1",
+          "md5": "42d008ee43048b5352c5627f9d0c8df2",
+          "bytes": 541672
+        },
+        {
+          "channel": "Diffuse",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_floor/stone_floor_diff_1k.jpg",
+          "sha256": "e97eb20c1b7379a0326074991bdd3cb6a15a0af399bb6798a7f814051e0937e7",
+          "md5": "6dff94d7c1da0fd034ba714c249ec72f",
+          "bytes": 911345
+        },
+        {
+          "channel": "Rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_floor/stone_floor_rough_1k.jpg",
+          "sha256": "5d001bac478b04277551829e7f9d20e9bc78b3fdd09a55ef9cd1de3ee4896784",
+          "md5": "5d9b4005d84895fbc536089de3cd2480",
+          "bytes": 469683
+        },
+        {
+          "channel": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_floor/stone_floor_nor_gl_1k.jpg",
+          "sha256": "17fab45a81634808342b809f3eba29d30c474ea7627ea32d629ec6b3d86bbcaf",
+          "md5": "b75ae5b7f4864be36360c54cdd78bd66",
+          "bytes": 1045705
+        }
+      ]
+    }
+  ],
+  "skin": [
+    {
+      "id": "young_asian_female",
+      "license": "CC0-1.0",
+      "source_pack": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+      "file": "skins/young_asian_female/young_lightskinned_female_diffuse3.png",
+      "sha256": "1d82f782b7d2da732229633bd2d14754d873fff53cdb1d088977bcf67ae19dde",
+      "bytes": 3884420
+    },
+    {
+      "id": "young_asian_male",
+      "license": "CC0-1.0",
+      "source_pack": "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip",
+      "file": "skins/young_asian_male/young_lightskinned_male_diffuse3.png",
+      "sha256": "f50016a5507fc687dc8df06599c8ea48de950cd185de33a71cafc1319ddab4d5",
+      "bytes": 3593099
+    }
+  ],
+  "projection_mesh": {
+    "url": "https://github.com/makehumancommunity/mpfb2/blob/894957c40086d0751655c05fd75554014d186503/src/mpfb/data/3dobjs/base.obj",
+    "license": "CC0-1.0",
+    "sha256": "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
+    "bytes": 1749303
+  },
+  "generated": {
+    "color": {
+      "sha256": "f5345417008a8b6997b783884190ec2267330012913bb0171b752a894f0d87e7",
+      "bytes": 465694,
+      "parts": [
+        {
+          "path": "src/textures/color-1.js",
+          "bytes": 621021,
+          "sha256": "f1e754c9df7404c84900e42e52f7cf4f004a95fce594ac9cafec693d32f7d4ea"
+        }
+      ]
+    },
+    "normal": {
+      "sha256": "2e36b4902887c80f699deff822600fc10a183019d9e56ad0b8b675b6f6634bdf",
+      "bytes": 3862108,
+      "parts": [
+        {
+          "path": "src/textures/normal-1.js",
+          "bytes": 655454,
+          "sha256": "4a7a3b018e3676a55ade94edc734a0428c8b5f776ef425779c08845ffb48f010"
+        },
+        {
+          "path": "src/textures/normal-2.js",
+          "bytes": 655454,
+          "sha256": "f7f6a783eea3920eb59f7f1baff7427a9f8928effe2d89da23f976c12be5ae05"
+        },
+        {
+          "path": "src/textures/normal-3.js",
+          "bytes": 655454,
+          "sha256": "67bd5a8aa3be5543d70f7f495da49cf8cdeb235d5dce4c6eb72eced0f0d2b519"
+        },
+        {
+          "path": "src/textures/normal-4.js",
+          "bytes": 655454,
+          "sha256": "55c8117d3031e6e09d100a5fae6e3b3939f9d4966876372029fde1f8dad840b4"
+        },
+        {
+          "path": "src/textures/normal-5.js",
+          "bytes": 655454,
+          "sha256": "6d0c2cbff69f952a83763f192d3b37f3e7abbc627c18c6bbf8de9f9d6219bb5a"
+        },
+        {
+          "path": "src/textures/normal-6.js",
+          "bytes": 655454,
+          "sha256": "76459abf52f289ccca75f6a51fbc0f3fbbb3e14d7922d88da4a222f5fd5bc351"
+        },
+        {
+          "path": "src/textures/normal-7.js",
+          "bytes": 655454,
+          "sha256": "bb67d35f159fc3d2e58dfd8de0e190e534d39c615922894ac79d415cd31e9174"
+        },
+        {
+          "path": "src/textures/normal-8.js",
+          "bytes": 562054,
+          "sha256": "a3c283c4f6a266afd75bfbb3866e0b2525deb729cc091f7ef19ec70b0614718d"
+        }
+      ]
+    },
+    "tiles": [
+      "wood",
+      "clay",
+      "dirt",
+      "grass",
+      "linen",
+      "leather",
+      "stone",
+      "female_skin",
+      "male_skin"
+    ],
+    "size": [
+      1536,
+      1536
+    ],
+    "note": "Face skin albedo projection; only face patches, not complete bodies. RGB neutralized tint; alpha excludes apertures. Normal skin is procedural/fallback, not a measured body normal.",
+    "license": "CC0-1.0",
+    "tile_size": 512,
+    "padding": 4,
+    "channel_layout": {
+      "color": "RGB: neutralized surface colour variation. A: face coverage mask for the final two tiles.",
+      "normal": "RG: normal XY from the OpenGL normal map. B: roughness. A: ambient occlusion. Both skin tiles have constant [128, 128, 138, 255] values."
+    }
+  },
+  "distribution": {
+    "version": "0.9.1",
+    "runtime_loader": "src/graphics/real-materials.js",
+    "files": [
+      "src/textures/color-1.js",
+      "src/textures/normal-1.js",
+      "src/textures/normal-2.js",
+      "src/textures/normal-3.js",
+      "src/textures/normal-4.js",
+      "src/textures/normal-5.js",
+      "src/textures/normal-6.js",
+      "src/textures/normal-7.js",
+      "src/textures/normal-8.js"
+    ],
+    "original_inputs_included": false,
+    "license": "CC0-1.0",
+    "code_license": "MIT",
+    "note": "Two WebP images, carried in self-contained Base64 parts for file and web use. Concatenate the parts of each atlas in order and decode once to recover the original WebP. No platform or external asset service is required.",
+    "encoding": "base64",
+    "decoded_part_bytes": 491520,
+    "wrapper": "document.currentScript.hyAtlasData"
+  },
+  "verification": {
+    "scope": "Local byte and digest comparison only. Source page and licensing references are recorded separately. No price quotes.",
+    "generated_files_rechecked": [
+      "color",
+      "normal"
+    ],
+    "scene_groups_rechecked": [
+      "dirt_floor",
+      "leafy_grass"
+    ],
+    "scene_groups_manifest_only": [
+      "wooden_rough_planks",
+      "clay_plaster",
+      "rough_linen",
+      "fabric_leather_01",
+      "stone_floor"
+    ],
+    "skin_files_rechecked": [
+      "young_asian_female",
+      "young_asian_male"
+    ],
+    "projection_mesh_rechecked": true,
+    "source_map_count": 28,
+    "rechecked_source_maps": 8,
+    "description": "Other 20 PBR channel files are documented by the earlier manifest. Their source bytes were not available for this comparison."
+  }
+}

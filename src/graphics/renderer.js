@@ -15,7 +15,7 @@ function renderer(canvas){
  }
  let lens=null,rain=null,ground=null;
  try{lens=makeLens(gl,program)}catch(err){console.warn('Lens unavailable, rendering directly',err.message)}
- const bank=makeTextureBank(gl,program);
+ const bank=makeTextureBank(gl,program),realBank=makeRealMaterialBank(gl);
  const sky=program(`out vec2 uv;
  void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Position=vec4(uv,1,1);}`,
  skyFragment);
@@ -227,7 +227,7 @@ function renderer(canvas){
   const right=[cos(a),0,sin(a)],front=[sin(a)*cos(p),sin(p),-cos(a)*cos(p)],up=cross(right,front);
   const focal=camera.focal||1.44,skyData=skyState(hour,day);
   const {source,daylight,twilight,altitude}=skyData;
-  bank.prepare(quality);
+  bank.prepare(quality);realBank.prepare(quality);
   gl.vertexAttrib2f(5,-2,-2);
   const speaker=objects.find(o=>o.portrait);
   if(!speaker)portraits.suspend();
@@ -327,7 +327,7 @@ function renderer(canvas){
   const post=quality>=1&&lens&&(camera.focusAt||quality>1||daylight<.52)&&lens.begin(w,h);
   gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);prepare(sky);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);prepare(main);gl.uniform3f(main.eye,x,y,z);
-  bank.bind(main);
+  bank.bind(main);realBank.bind(main);
   gl.uniform1i(main.costumeMap,3);
   gl.uniform1i(main.portraitShadow,closeMap?9:0);
   gl.uniform1f(main.moonlit,camera.moonlit?1:0);
@@ -376,7 +376,7 @@ function renderer(canvas){
   map.clear()
  }
  function clear(){
-  ornaments.reset();releaseClose();bank.destroy();portraits.release();crowd.release();lens?.release();rain?.release();rain=null;
+  ornaments.reset();releaseClose();bank.destroy();realBank.destroy();portraits.release();crowd.release();lens?.release();rain?.release();rain=null;
   ground?.release();ground=null;
   discard(cache);lastFocus=null;lastShadow=lastLens=-1;tick=0
  }

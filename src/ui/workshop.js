@@ -8,7 +8,7 @@
  const embedded=forBody||parent!==window&&location.hash==='#edit';
  const target=location.protocol==='file:'?'*':location.origin;
  const send=(action,params={},transfer=[])=>parent.postMessage({scope:'hundred-years',action,...params},target,transfer);
- const rev=/^https?:$/.test(location.protocol)?'?v=0.9.0':'';
+ const rev=/^https?:$/.test(location.protocol)?'?v=0.9.1':'';
  const presets=[
   ['height','身高',135,220,174,1,' cm'],['head','头部比例',82,123,100,1,'%'],
   ['shoulders','肩宽',76,132,100,1,'%'],['waist','腰围',73,131,100,1,'%'],
@@ -20,7 +20,14 @@
  let config=demo,job=0,worker=null,spin=false,model=null,photos=null,actors=[],records=[],ready=false,dirty=false;
  let section='sculpt',brush=null,brushMode='',sculpted=false,strokes=0;
  let sourceCount=0,busy=false,noticeID=0,dialogAction=null,cancelWork=null,activeMode='color',loadingSamples=false,unsaved=false;
- let hanging=false,baseSource='本地重建',shapeTimer=0;
+ let hanging=false,baseSource='本地重建',shapeTimer=0,prior=null;
+ // A comparison is local to one opened packet. Each side owns its brush
+ // history and save state. Neither side can overwrite the other in place.
+ let jaw=null,jawMessage='';
+ const jawSource=()=>!!(model&&!photos&&!model.reference&&model.atlas&&
+  (model.atlas.width===1024||model.atlas.width===2048)&&model.atlas.width===model.atlas.height);
+ const otherDraft=()=>jaw?.[jaw.side==='before'?'after':'before']?.unsaved;
+ const hasUnsaved=()=>!!(model&&(unsaved||otherDraft()));
  function notice(t,bad=false){
   clearTimeout(noticeID);$('notice').dataset.error=String(bad);
   cfg('notice',t);display('notice');noticeID=setTimeout(()=>hide('notice'),bad?8500:3600)
@@ -43,21 +50,28 @@
   $('intro').replaceChildren();const label=document.createElement('p');label.textContent=e.message+' 仍可在本地生成并导出模型。';$('intro').append(label)
  }
  function validCurrent(){return !!model&&!dirty&&!busy}
+ // The preview, editable coordinates and the frames that created them
+ // stay together until a replacement has actually finished building.
+ function canExport(){return !!model&&!busy&&!hanging&&(!dirty||!!prior)}
  function currentRow(){return records.find(v=>v.key===$('resident').value)}
  function controls(){
   const usable=validCurrent();
-  $('generate').disabled=!ready||busy;
+  const pending=!!(dirty&&model&&prior),exportable=canExport();
+  $('priorBuild').hidden=!pending;$('restoreSource').disabled=!pending||busy||hanging;
+  $('generate').disabled=!ready||busy||hanging;
   $('generate').textContent=model&&ready?'重新生成模型':'生成三维模型';
   $('apply').disabled=!usable||!$('resident').value||hanging;
   $('asPlayer').disabled=!usable||hanging;
-  for(const id of ['glb','obj','pack'])$(id).disabled=!usable;
+  for(const id of ['glb','obj','pack'])$(id).disabled=!exportable;
+  $('pack').textContent=pending?'保存当前造型包':'保存造型包';
   for(const id of ['import','sample','clearAll','try'])$(id).disabled=busy||hanging;
   $('resident').disabled=busy||hanging||!actors.length;
   $('texture').disabled=!model||!model.reference||!photos||busy;
-  $('projection').disabled=!preview||!photos||!model?.reference||dirty;
+  $('projection').disabled=!preview||!photos||!model?.reference||busy;
   $('reopen').disabled=$('remove').disabled=busy||hanging||!currentRow();
-  $('shot').disabled=busy||dirty;
-  $('next').disabled=!usable;
+  $('shot').disabled=!exportable;
+  $('next').disabled=!exportable;
+  $('next').textContent=$('brushNext').textContent=pending?'导出画面中的模型　→':'指定居民或导出模型　→';
   brushControls();
   $('intro').hidden=!!model||busy;
   $('materials').hidden=$('tools').hidden=!model||!preview;
@@ -81,16 +95,32 @@
    b.setAttribute('aria-pressed',String(brushMode===b.dataset.brush&&usable))
   }
   for(const id of ['brushSize','brushStrength','mirror'])$(id).disabled=!usable;
-  $('undo').disabled=!usable||!brush?.canUndo;
-  $('redo').disabled=!usable||!brush?.canRedo;
+  $('undo').disabled=!usable||!(brush?.canUndo||jaw?.side==='after'&&!brush?.dirty);
+  $('redo').disabled=!usable||!(brush?.canRedo||jaw?.redo);
   $('backToView').disabled=!active;
-  $('brushNext').disabled=!validCurrent();
+  $('brushNext').disabled=!canExport();
   $('rotate').disabled=active;
-  cfg('brushHint',!usable?'生成模型或载入造型包后，可直接在三维表面拖动笔刷。':active?'拖动修改表面。按住空格旋转，滚轮放大。':'选择笔刷后在三维表面拖动，可以保留原有贴图。');
-  cfg('brushStatus',sculpted?'本次已编辑 '+strokes+' 笔。重新生成网格前请保存造型包。':'当前未改动原始网格。')
+  cfg('brushHint',dirty&&prior?'恢复上次的参考图和比例后，可继续雕刻或撤销。':!usable?'生成模型或载入造型包后，可直接在三维表面拖动笔刷。':active?'拖动修改表面。按住空格旋转，滚轮放大。':'选择笔刷后在三维表面拖动，可以保留原有贴图。');
+  cfg('brushStatus',strokes?'本次已编辑 '+strokes+' 笔。重新生成网格前请保存造型包。':
+    jaw?.side==='after'?'已在副本上修整下颌。':'当前未改动原始网格。');
+  $('jawFit').hidden=!!jaw;
+  $('jawFit').disabled=!usable||!jawSource()||!!jaw||typeof JawFit==='undefined';
+  $('jawVersions').hidden=!jaw;
+  for(const [id,key] of [['jawBefore','before'],['jawAfter','after']]){
+   $(id).disabled=!usable||!jaw;
+   $(id).setAttribute('aria-pressed',String(jaw?.side===key))
+  }
+  cfg('jawHint',jaw?(
+    (jaw.side==='after'?'已修整 '+fnum(jaw.stats.affectedVertices)+' 个顶点，最大位移 '+fnum(jaw.stats.maxMove*1000)+' 毫米。':'正在显示修整前的版本。')+
+    '两版各自保留笔刷记录，保存和应用以当前画面为准。'):
+    jawMessage||(!jawSource()?'在「应用与导出」读入带 1K 或 2K 贴图的 .hylook 造型包后可用。':
+     typeof JawFit==='undefined'?'本机缺少下颌修整模块，请检查游戏文件。':
+     '检测下巴与颈部间的横线。仅在轮廓和肤色可靠时修整副本，可对照原版。'))
  }
  function refreshChanges(){
-  sculpted=!!brush?.dirty;
+  sculpted=!!brush?.dirty||jaw?.side==='after';
+  if(jaw)jaw.redo=false;
+  jawMessage='';
   if(brush)model={...model,positions:brush.mesh.positions,normals:brush.mesh.normals,stats:brush.mesh.stats};
   unsaved=true;metrics();brushControls()
  }
@@ -101,8 +131,12 @@
   if(!validCurrent()||!preview||hanging)return;
   try{
    if(!brush){
-    brush=SculptBrush.create(model);
-    preview.setMesh(brush.mesh);model=brush.mesh;showProjection()
+    const next=SculptBrush.create(model);
+    // An export can cache a seam-split atlas on the editable model.
+    // Live projection needs the original vertex order. Both views share
+    // the brush's coordinates, while a standalone packet keeps its atlas.
+    preview.setMesh(photos&&next.mesh.reference?atlasSource(next.mesh):next.mesh);
+    brush=next;model=brush.mesh;showProjection()
    }
    setSpin(false);brushMode=mode;
    preview.setBrush({brush,mode,radius:Number($('brushSize').value)/1000,strength:Number($('brushStrength').value)/100,mirror:$('mirror').checked,
@@ -110,8 +144,49 @@
    brushControls()
   }catch(err){brushMode='';warn(err.message);brushControls()}
  }
+ function jawSnapshot(){
+  return {model,brush,sculpted,strokes,unsaved,baseSource,label:$('label').value}
+ }
+ function switchJaw(side,redo=false){
+  if(!jaw||jaw.side===side||!validCurrent()||hanging||brush?.active)return;
+  const next=jaw[side];
+  // Upload first, so a failed allocation leaves the current mesh active.
+  try{
+   if(!preview?.setMesh(next.model))throw Error('预览暂不可用，当前模型已保留。')
+  }catch(e){warn(e.message);return}
+  jaw[jaw.side]=jawSnapshot();jaw.side=side;jaw.redo=redo;
+  ({model,brush,sculpted,strokes,unsaved,baseSource}=next);
+  $('label').value=next.label;
+  brushMode='';setSpin(false);cfg('applied','');
+  showProjection();metrics();controls()
+ }
+ $('jawBefore').onclick=()=>switchJaw('before');
+ $('jawAfter').onclick=()=>switchJaw('after');
+ $('jawFit').onclick=()=>{
+  if(jaw||!jawSource()||!validCurrent()||!preview||hanging||brush?.active||typeof JawFit==='undefined')return;
+  return run('检查下颌与颈部',async token=>{
+   await new Promise(go=>requestAnimationFrame(()=>requestAnimationFrame(go)));
+   if(token!==job||brush?.active||!jawSource())return;
+   const result=JawFit.apply(model);
+   if(!result.changed){
+    jawMessage=result.reason;notice(jawMessage);return
+   }
+   const before={...jawSnapshot(),baseSource:'修整前 · '+baseSource};
+   if(!preview.setMesh(result.model))throw Error('预览暂不可用，当前模型已保留。');
+   brushMode='';brush=null;model=result.model;strokes=0;
+   const title=before.label.trim()||'旅人行装';
+   $('label').value=Array.from(title).slice(0,29).join('')+'·修整';
+   unsaved=true;sculpted=true;baseSource='修整后 · 本地造型包';
+   jaw={side:'after',before,after:jawSnapshot(),stats:result.stats,redo:false};
+   setSpin(false);cfg('applied','');showProjection();metrics();
+   notice('已生成下颌修整副本，可切换前后版本对照。')
+  })
+ };
  function historyStep(redo){
-  if(!validCurrent()||!brush||brush.active)return;
+  if(!validCurrent()||brush?.active||hanging)return;
+  if(redo&&jaw?.redo)return switchJaw('after');
+  if(!redo&&jaw?.side==='after'&&!brush?.dirty&&!brush?.canUndo)return switchJaw('before',true);
+  if(!brush)return;
   if(redo?brush.redo():brush.undo()){
    preview.refresh(brush.changed);strokes=Math.max(0,strokes+(redo?1:-1));refreshChanges()
   }
@@ -230,27 +305,48 @@
   const entries=[['三角面',fnum(m.triangles)],['顶点',fnum(m.vertices)],['身高',fnum(m.height*100)+' cm'],['前后厚度',fnum(m.depth*100)+' cm']];
   if(m.views)entries.push(['视图数',m.views],['独立部分',m.components]);
   if(model.atlas)entries.push(['贴图',model.atlas.width+'²']);
+  if(jaw)entries.push(['当前版本',jaw.side==='after'?'修整后':'修整前']);
   for(const [k,v] of entries){
    const box=document.createElement('div'),term=document.createElement('dt'),desc=document.createElement('dd');
    term.textContent=k;desc.textContent=v;box.append(term,desc);$('metrics').append(box)
   }
-  cfg('report',dirty?'已修改轮廓，请重新生成后再应用。':m.warnings?.length?m.warnings.join(' '):'请旋转模型，检查双手、后脑及衣摆等遮挡处。')
+  cfg('report',dirty?'重新生成后才能应用新调整。也可以恢复原设定，继续编辑画面中的模型。':m.warnings?.length?m.warnings.join(' '):'请旋转模型，检查双手、后脑及衣摆等遮挡处。')
  }
  function showProjection(){
   if(!preview)return;
-  const on=!!photos&&!!model?.reference&&$('projection').checked&&!dirty;
+  const on=!!photos&&!!model?.reference&&$('projection').checked;
   try{
    const high=preview.setFrames(on?photos:null);
    if(on&&!high)throw Error('当前设备不支持投影，已使用模型顶点色。');
-   cfg('projectionInfo',on?'高清投影仅用于预览。应用或导出时可选择烘焙贴图。':model?.atlas?'已载入含贴图造型包。':'预览使用模型顶点色。')
+   cfg('projectionInfo',on?'高清投影仅用于预览。应用或导出时可选择烘焙贴图。':model?.atlas&&!photos?'已载入含贴图造型包。':'预览使用模型顶点色。')
   }catch(e){$('projection').checked=false;preview.setFrames(null);warn(e.message)}
  }
  $('projection').onchange=showProjection;
- function show(mesh,source,frames=null){
+ function checkpoint(){
+  return {restore:refs.checkpoint(),strict:$('strict').checked,resolution:$('resolution').value,
+   values:presets.map(([id])=>$(id).value)}
+ }
+ function restoreSource(){
+  if(!prior||!dirty||busy||hanging)return;
+  clearTimeout(shapeTimer);
+  loadingSamples=true;
+  try{prior.restore()}finally{loadingSamples=false}
+  $('resolution').value=prior.resolution;$('strict').checked=prior.strict;
+  for(let i=0;i<presets.length;i++){
+   const input=$(presets[i][0]);
+   input.value=prior.values[i];input.previousElementSibling.textContent=input.value+presets[i][6]
+  }
+  dirty=false;metrics();controls();notice('已恢复上次的参考图和比例。模型和雕刻记录已保留。')
+ }
+ $('restoreSource').onclick=()=>{
+  if(prior&&dirty&&!busy&&!hanging)ask('恢复上次的参考图和比例？','这会放弃尚未生成的参考图、蒙版和比例调整。当前模型、贴图和雕刻记录都会保留。',restoreSource)
+ };
+ function show(mesh,source,frames=null,snapshot=null){
   if(brushMode)brushSet('');
   preview?.setMesh(mesh);
-  brush=null;sculpted=false;strokes=0;
-  model=mesh;photos=frames;dirty=false;unsaved=true;baseSource=source;
+  brush=null;sculpted=false;strokes=0;jaw=null;jawMessage='';
+  model=mesh;photos=frames;prior=mesh?snapshot||checkpoint():null;
+  dirty=false;unsaved=true;baseSource=source;
   $('texture').value=mesh?.atlas?String(mesh.atlas.width):frames&&mesh?.reference?'2048':'0';
   $('label').value='旅人行装';$('applied').textContent='';
   showProjection();metrics();controls()
@@ -264,7 +360,8 @@
   if(!loadingSamples){
    if(brushMode)brushSet('');
    if(busy&&(n||model))cancel();
-   if(model){dirty=true;showProjection();metrics()}
+   clearTimeout(shapeTimer);
+   if(model){dirty=true;metrics()}
   }
   controls()
  }
@@ -277,16 +374,16 @@
  async function build(token){
   if(!ready)return warn('请放入至少两张不同角度的全身图。');
   showProgress(0,'校准投影与轮廓');
-  const frames=refs.frames(+$('resolution').value>=288?1024:768);
+  const snapshot=checkpoint(),frames=refs.frames(+$('resolution').value>=288?1024:768);
   const next=await task({kind:'build',frames,options:params()},token);
   if(token!==job||!next)return;
   const rebuild=!!model;
-  show(next,'本地重建 · '+sourceCount+' 视角',frames);
+  show(next,'本地重建 · '+sourceCount+' 视角',frames,snapshot);
   if(!rebuild)preview?.setView(0,0,1);
   if(next.stats.warnings.length)notice('已生成，部分轮廓需要复查。')
  }
  function generate(){
-  if(sculpted)return ask('重新生成网格？','重新生成会清除现有的局部雕刻。取消后可在应用与导出中保存当前模型。',()=>run('计算轮廓交集',build));
+  if(sculpted||jaw)return ask('重新生成网格？',jaw?'生成成功后将替换修整前后的两个版本和笔刷记录。若要保留两版，请分别导出造型包。':'重新生成会清除现有的局部雕刻。取消后可在应用与导出中保存当前模型。',()=>run('计算轮廓交集',build));
   return run('计算轮廓交集',build)
  }
  function startSample(){
@@ -295,7 +392,7 @@
    if(token!==job||!frames)return;
    loadingSamples=true;
    try{refs.load(frames)}finally{loadingSamples=false}
-   if(model)dirty=true;
+   if(model){dirty=true;metrics()}
    await build(token)
   })
  }
@@ -319,9 +416,9 @@
   clearTimeout(shapeTimer);
   if(busy)cancel();
   if(!model||!ready||!model.reference)return;
-  if(sculpted){cfg('report','新比例将在下一次生成时生效。保存当前雕刻后可手动重新生成。');return}
+  if(brushMode)brushSet('');
   dirty=true;metrics();controls();
-  if(auto)shapeTimer=setTimeout(generate,220)
+  if(auto&&!sculpted)shapeTimer=setTimeout(generate,220)
  }
  ranges();
  $('standard').onclick=()=>{ranges();$('strict').checked=false;$('resolution').value=208;invalidate(true)};
@@ -348,9 +445,9 @@
   const {positions,normals,colors,indices,reference,stats}=mesh;
   return {positions,normals,colors,indices,reference,stats}
  }
- async function finishMesh(token){
+ async function finishMesh(token,exportPrior=false){
   const value=+$('texture').value;
-  if(!model||dirty)throw Error('请先更新模型。');
+  if(!model||dirty&&!(exportPrior&&prior))throw Error('请先更新模型。');
   if(!value)return atlasSource(model);
   if(model.atlas?.width===value)return model;
   if(!photos||!model.reference)throw Error('请重新导入参考图后烘焙贴图。');
@@ -361,9 +458,9 @@
   model={...model,atlas};metrics();return model
  }
  function exportFile(type){
-  if(!validCurrent())return;
+  if(!canExport())return;
   return run('整理模型文件',async token=>{
-   const mesh=type==='obj'?atlasSource(model):await finishMesh(token);
+   const mesh=type==='obj'?atlasSource(model):await finishMesh(token,true);
    if(job!==token||!mesh)return;
    showProgress(.97,'写入本地文件');
    let blob;
@@ -373,7 +470,7 @@
     blob=new Blob([output],{type:type==='glb'?'model/gltf-binary':'text/plain;charset=utf-8'})
    }
    file(blob,type);unsaved=type!=='hylook'&&unsaved;
-   notice('已导出 '+type.toUpperCase()+' · '+fnum(blob.size/(1024*1024))+' MiB')
+   notice((dirty?'已导出画面中的模型 · ':'已导出 ')+type.toUpperCase()+' · '+fnum(blob.size/(1024*1024))+' MiB')
   })
  }
  $('pack').onclick=()=>exportFile('hylook');
@@ -394,7 +491,10 @@
    decoded(data)
   }catch(err){warn(err.message)}
  };
- $('import').onclick=()=>$('files').click();
+ $('import').onclick=()=>{
+  if(hasUnsaved())ask('读入另一套造型？',jaw?'读入后将替换修整前后的两版模型和雕刻记录。若要保留两版，请分别导出造型包。':'成功读入后会替换尚未保存的模型和雕刻记录。需要保留时，请先保存造型包。',()=>$('files').click());
+  else $('files').click()
+ };
  function applied(key){
   const row=records.find(r=>r.key===key);
   if(row){
@@ -430,7 +530,7 @@
    installRecords(await NPCCostumes.list(config));applied(key)
   })
  }
- $('asPlayer').onclick=()=>{
+ function useBody(){
   if(!validCurrent()||hanging)return;
   return run('保存本体模型',async token=>{
    const mesh=await finishMesh(token);if(!mesh||job!==token)return;
@@ -449,20 +549,22 @@
    unsaved=false;location.href='./index.html#outfit/'+row.id
   })
  };
+ $('asPlayer').onclick=()=>otherDraft()?
+  ask('使用画面中的版本？','另一版还有未保存的改动。若要保留，请取消并切换到另一版，先保存造型包。',useBody):useBody();
  $('apply').onclick=()=>{
   if(currentRow())ask('替换已保存的造型？','要保留旧版，可取消后先载入旧造型并导出造型包。',()=>store('install'));
   else store('install')
  };
  $('remove').onclick=()=>ask('恢复这位居民的原貌？','只清除本机为该人保存的自定义外观，不会修改游戏存档。',()=>store('remove'));
  $('reopen').onclick=()=>{
-  if(unsaved&&model)ask('载入已保存的造型？','当前未保存的预览模型会被替换。参考图仍在工作台上。',()=>store('read'));
+  if(hasUnsaved())ask('载入已保存的造型？',jaw?'载入后会替换修整前后的两版模型。若要保留两版，请分别导出造型包。':'当前未保存的预览模型会被替换。参考图仍在工作台上。',()=>store('read'));
   else store('read')
  };
  function done(e){
   e?.preventDefault();
   if(hanging||busy){notice('正在处理，可取消或等待完成。');return}
   const exit=()=>embedded?send('close'):location.href='./index.html';
-  if(unsaved&&model)ask('离开工坊？','当前模型尚未保存为造型包或应用到居民。离开将释放参考图和预览。',exit);
+  if(hasUnsaved())ask('离开工坊？',jaw?'仍有未保存的版本。离开后将释放两版预览及笔刷记录。若要保留两版，请分别导出造型包。':'当前模型尚未保存为造型包或应用到居民。离开将释放参考图和预览。',exit);
   else exit()
  }
  $('exit').onclick=done;
@@ -493,6 +595,6 @@
   standalone().catch(e=>warn(e.message));
   if(location.hash==='#example')Promise.resolve().then(startSample)
  }
- window.addEventListener('pagehide',e=>{if(!e.persisted){cancel();preview?.dispose();model=photos=null}});
+ window.addEventListener('pagehide',e=>{if(!e.persisted){cancel();preview?.dispose();model=photos=prior=jaw=brush=null}});
  controls()
 })();

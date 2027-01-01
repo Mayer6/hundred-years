@@ -3,10 +3,10 @@
 // Scene JS stays resident. Geometry and GPU buffers have a separate lifetime.
 // Keep page, scene scripts and both worker dependency graphs in sync
 // across CDN upgrades. Plain files retain the original filesystem paths.
-const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.9.0':'';
+const assetQuery=typeof location!=='undefined'&&/^https?:$/.test(location.protocol)?'?v=0.9.1':'';
 const Stream=(()=>{
  const files={
-  outfits:'graphics/outfit-budget',travelerMaterials:'graphics/traveler-materials',packed:'graphics/packed-geometry',shortHair:'characters/cropped-hair',realHead:'characters/natural-head',modernBody:'characters/traveler-body',modernHead:'characters/traveler-head',modernGear:'characters/traveler-gear',
+  realMaps:'graphics/real-materials',outfits:'graphics/outfit-budget',travelerMaterials:'graphics/traveler-materials',packed:'graphics/packed-geometry',shortHair:'characters/cropped-hair',realHead:'characters/natural-head',modernBody:'characters/traveler-body',modernHead:'characters/traveler-head',modernGear:'characters/traveler-gear',
   avenue:'scenes/avenue-life',dressed:'scenes/capital-dressing',lanes:'scenes/market-lanes',
   inquiry:'characters/neighborhood-conversation',props:'characters/carry-props',shoes:'graphics/foot-contact',streamPeople:'graphics/crowd-stream',facial:'characters/facial-rig',parcel:'scenes/parcel',pursuit:'characters/pursuit',traffic:'characters/traffic',carriage:'scenes/carriage',property:'characters/lost-property',pouch:'scenes/pouch',
   textiles:'graphics/textures',illustration:'graphics/illustration',materials:'graphics/materials',beliefs:'characters/world-model',residents:'characters/residents',
@@ -17,7 +17,7 @@ const Stream=(()=>{
   wards:'scenes/wards',monuments:'scenes/monuments',quarter:'scenes/quarter',capital:'scenes/changan',townMap:'ui/city',
   dialogue:'characters/dialogue',world:'scenes/world'
  };
- const base=['geometry','outfits','travelerMaterials','sky','textiles','illustration','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','beliefs','residents','property','traffic','pursuit','hair','armour','people','attire','body','dialogue','props','inquiry','world'];
+ const base=['geometry','outfits','realMaps','travelerMaterials','sky','textiles','illustration','materials','surface','lens','shoes','streamPeople','portraits','facial','renderer','architecture','foliage','horizon','terrain','crowd','beliefs','residents','property','traffic','pursuit','hair','armour','people','attire','body','dialogue','props','inquiry','world'];
  const pending=new Map(),ready=new Set(),retryAt=new Map();
  const loaded=name=>ready.has(name);
  function load(name){

@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f4f2ee">
 <meta name="referrer" content="no-referrer">
 <title>多视图工坊 · 百年行旅</title>
-<link rel="stylesheet" href="src/ui/workshop.css?v=0.9.0">
-<link rel="stylesheet" href="src/ui/reference-views.css?v=0.9.0">
+<link rel="stylesheet" href="src/ui/workshop.css?v=0.9.1">
+<link rel="stylesheet" href="src/ui/reference-views.css?v=0.9.1">
 </head>
 <body>
 <main>
@@ -59,6 +59,10 @@
   <aside class="details" aria-label="细化与应用">
    <div class="rail" id="controlTabs" role="group" aria-label="模型操作"><button data-tab="sculpt" aria-pressed="true">比例</button><button data-tab="brush">雕刻</button><button data-tab="install">应用与导出</button></div>
    <div class="detailScroll">
+    <div id="priorBuild" hidden>
+     <p role="status">新调整尚未生成。导出会保留画面中的模型和雕刻，贴图仍取自上一次生成时的参考图。</p>
+     <button id="restoreSource" class="secondary">恢复上次的参考图和比例</button>
+    </div>
     <section id="sculpt">
      <div class="sectionHead"><h2>轮廓与比例</h2><button id="standard" class="link">恢复默认</button></div>
      <label class="field">网格精度<select id="resolution">
@@ -83,10 +87,18 @@
      <label class="sw"><input type="checkbox" id="mirror">左右对称编辑</label>
      <div class="pair brushHistory"><button id="undo" disabled>撤销</button><button id="redo" disabled>恢复</button></div>
      <p class="muted" id="brushStatus" role="status"></p>
+     <div class="jawTools" id="jawTools">
+      <button id="jawFit" class="secondary" aria-describedby="jawHint" disabled>修整下颌接缝</button>
+      <div class="pair" id="jawVersions" role="group" aria-label="下颌修整对照" hidden>
+       <button id="jawBefore" aria-pressed="false">修整前</button><button id="jawAfter" aria-pressed="false">修整后</button>
+      </div>
+      <p class="muted" id="jawHint" role="status">请在「应用与导出」读入带 1K 或 2K 贴图的 .hylook 造型包。</p>
+     </div>
      <details class="more">
       <summary>怎样修改局部形状</summary>
       <p>选一个笔刷，直接在模型表面拖动。滚轮放大，按住空格旋转，右键或 Shift 拖动平移。触屏用单指雕刻，双指缩放，结束后点「回到旋转」。</p>
       <p>Ctrl / ⌘ + Z 撤销，按住 Shift 可恢复。局部雕刻会保留贴图和三角形连接。重新生成会换掉当前网格，请先导出造型包。</p>
+      <p>载入带贴图的造型包后，可检查下巴和颈部之间的横线。修整会在副本上平滑局部网格，用邻近颜色补足缺样。切换「修整前」或「修整后」即可对照，保存和应用都以当前画面为准。</p>
      </details>
      <button id="brushNext" class="secondary">指定居民或导出模型　→</button>
     </section>
@@ -130,18 +142,19 @@
  </dialog>
  <dialog id="confirmDialog"><h2 id="question"></h2><p id="explain"></p><div class="pair"><button id="noop">取消</button><button id="yes" class="accent">确认</button></div></dialog>
 </main>
-<script src="src/core/math.js?v=0.9.0"></script>
-<script src="src/core/traveler-profile.js?v=0.9.0"></script>
-<script src="src/core/resident-data.js?v=0.9.0"></script>
-<script src="src/characters/traits.js?v=0.9.0"></script>
-<script src="src/characters/generations.js?v=0.9.0"></script>
-<script src="src/core/npc-costumes.js?v=0.9.0"></script>
-<script src="src/core/local-avatar.js?v=0.9.0"></script>
-<script src="src/ui/reference-views.js?v=0.9.0"></script>
-<script src="src/characters/visual-hull.js?v=0.9.0"></script>
-<script src="src/graphics/view-projection.js?v=0.9.0"></script>
-<script src="src/characters/sculpt-brush.js?v=0.9.0"></script>
-<script src="src/graphics/mesh-preview.js?v=0.9.0"></script>
-<script src="src/ui/workshop.js?v=0.9.0"></script>
+<script src="src/core/math.js?v=0.9.1"></script>
+<script src="src/core/traveler-profile.js?v=0.9.1"></script>
+<script src="src/core/resident-data.js?v=0.9.1"></script>
+<script src="src/characters/traits.js?v=0.9.1"></script>
+<script src="src/characters/generations.js?v=0.9.1"></script>
+<script src="src/core/npc-costumes.js?v=0.9.1"></script>
+<script src="src/core/local-avatar.js?v=0.9.1"></script>
+<script src="src/ui/reference-views.js?v=0.9.1"></script>
+<script src="src/characters/visual-hull.js?v=0.9.1"></script>
+<script src="src/graphics/view-projection.js?v=0.9.1"></script>
+<script src="src/characters/sculpt-brush.js?v=0.9.1"></script>
+<script src="src/characters/jaw-fit.js?v=0.9.1"></script>
+<script src="src/graphics/mesh-preview.js?v=0.9.1"></script>
+<script src="src/ui/workshop.js?v=0.9.1"></script>
 </body>
 </html>

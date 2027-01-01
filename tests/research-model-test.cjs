@@ -36,6 +36,13 @@ async function run(){
  assert.equal(R.insight(s).band,'100 至不足 1000 分');
  assert.equal(R.insight({...s,day:36000}).band,'1000000 至不足 10000000 分');
  assert.match(R.appearance(look),/利落短发.*黛紫/);
+ assert.equal(R.commonAward(s).name,'半城皆用');assert.equal(R.commonAward({...s,known:false}),null);
+ trained=fit([row(2,3,difficulty,8,19,1,200)]);
+ await R.flush(true);
+ assert(!R.insight(s));assert(!R.commonAward(s),'No future succession spoilers');
+ assert.equal(R.commonAward({...s,day:36000}).name,'天子门生');
+ trained=fit([row(1,3,2,0,18,5),row(1,3,2,0,10,1,11),row(0,3,1,0,0,1,120)]);
+ await R.flush(true);
  assert.match(query(),/栽几棵树/);assert.match(query({s:{...s,health:1}}),/休养/);
  assert.match(query({s:{...s,food:1}}),/口粮/);assert.match(query({rain:'rain'}),/屋檐/);
  assert.match(query({hour:23}),/歇一歇/);

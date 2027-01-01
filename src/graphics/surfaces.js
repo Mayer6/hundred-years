@@ -10,6 +10,7 @@ uniform vec4 lamps[7];
 uniform float category,texel;
 uniform int lightCount;
 out vec4 frag;
+${realMaterialGLSL}
 ${materialLibrary}
 ${travelerSurfaceGLSL}
 float visibility(float lit){
@@ -35,7 +36,11 @@ void main(){
   float light=visibility(nl);
   vec3 sky=mix(vec3(.135,.162,.24),vec3(.455,.46,.498),weather.x);
   vec3 key=mix(vec3(.185,.203,.33),vec3(1.02,.941,.852),weather.x);
-  vec3 clothColor=useCostume>.5?texture(costumeMap,surfaceUV).rgb:C;
+  vec3 clothColor=C;
+  if(useCostume>.5){
+   vec4 dye=texture(costumeMap,surfaceUV);
+   if(dye.a>.054)clothColor=min(vec3(1.),dye.rgb/dye.a);
+  }
   vec3 pigment=pow(max(clothColor,vec3(.009)),vec3(2.16));
   vec3 diffuse=pigment*(sky*(.88+.14*n.y)+key*(nl*.68+.139)*light);
   float rim=pow(max(0.,1.-dot(n,e)),2.7);
@@ -83,6 +88,7 @@ void main(){
  bool ground=category<-.5;
  bool water=ground&&abs(P.y+.16)<.001&&C.b>C.r;
  float spec=.024;
+ float surfaceRough=-1.;
  // Coordinates are fixed to the surface, never to the viewer.
  vec2 uv=abs(n.y)>.65?P.xz:(abs(n.x)>abs(n.z)?P.zy:P.xy);
  if(d<42.){
@@ -90,17 +96,17 @@ void main(){
   float crisp=1.-smoothstep(15.,42.,d);
   base*=1.+.043*grain*crisp;
   if(!water){
-   base=sceneMaterial(n,base,uv,d);
+   base=sceneMaterial(n,base,uv,d,surfaceRough);
    float patina=field(uv*1.6)*.5+field(uv*7.6)*.3+field(uv*19.)*.2-.5;
    base*=1.+.22*patina*crisp;
-   if(abs(P.y)<.035){
+   if(surfaceRough<0.&&abs(P.y)<.035){
     vec2 q=P.xz*vec2(.94,1.63);q.x+=mod(floor(q.y),2.)*.5;
     vec2 f=abs(fract(q)-.5);
     if(C.r>C.g){
      float seam=smoothstep(.458,.493,max(f.x,f.y))*(1.-smoothstep(6.,23.,d));
      base*=.939+.109*hash2(floor(q))-.14*seam+.13*patina;
     }else base*=.88+.23*field(uv*.7);
-   }else if(base.r>base.g*1.18&&base.b<base.r*.8){
+   }else if(surfaceRough<0.&&base.r>base.g*1.18&&base.b<base.r*.8){
     float grainU=uv.x*101.+1.7*sin(uv.y*4.+uv.x*7.)+sin(uv.x*53.);
     base*=1.+crisp*.049*sin(grainU)*(1.-smoothstep(2.,11.,d));
    }
@@ -126,6 +132,12 @@ void main(){
  ambient+=vec3(.124,.077,.041)*(.57-.43*n.y)*weather.x;
 
  float shininess=water?125.:19.;
+ // A negative sentinel keeps every original material response intact
+ // while the optional atlases load, or on a procedural-only surface.
+ if(surfaceRough>=0.){
+  shininess=mix(68.,19.,saturate(surfaceRough/.78))-max(0.,surfaceRough-.78)*39.;
+  spec=clamp(.024+(.78-surfaceRough)*.056,.013,.061);
+ }
  float sparkle=pow(max(dot(n,normalize(sun+e)),0.),shininess)*spec;
  direct*=1.-.71*moisture.x-.24*moisture.y;
  ambient*=1.-.095*moisture.x;

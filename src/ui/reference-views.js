@@ -609,6 +609,17 @@ const ReferenceViews=(()=>{
    if(!Number.isSafeInteger(size)||size<8||size>1024)throw Error('校准尺寸应在 8 到 1024 之间。');
    return all.filter(sampleCount).map(item=>alignedFrame(item,size))
   }
+  // Hold exactly one build's editable plates in the owner. Source pixels
+  // are immutable. A mask is only copied when a brush writes to it.
+  function checkpoint(){
+   const selected=current,slots=all.map(item=>item&&{...item,undo:null});
+   return ()=>{
+    ticket++;busy=false;grab=corner=null;mode='subject';instrument='move';current=selected;
+    cursor={x:.5,y:.5,on:false};maskCache=outlineAt=null;
+    for(let i=0;i<maxFrames;i++)all[i]=slots[i]&&{...slots[i]};
+    el('file').value='';refresh()
+   }
+  }
   const note=()=>{
    const n=Number(el('layout').value);
    el('file').multiple=n<=1;
@@ -630,9 +641,10 @@ const ReferenceViews=(()=>{
    }
    finishEdit(item,true)
   }
-  function beginEdit(item){
-   item.undo={mask:item.mask.slice(),crop:boxCopy(item.crop),scale:item.scale,x:item.x,y:item.y,
+  function beginEdit(item,replace=false){
+   item.undo={mask:item.mask,crop:boxCopy(item.crop),scale:item.scale,x:item.x,y:item.y,
     painted:item.painted,cut:item.cut,mode:item.mode};
+   if(!replace)item.mask=item.mask.slice();
    item.painted=true
   }
   function finishEdit(item,fit=false){
@@ -645,7 +657,7 @@ const ReferenceViews=(()=>{
    Object.assign(item,item.undo);item.undo=null;finishEdit(item)
   }
   function recut(item,nextMode,cut){
-   beginEdit(item);
+   beginEdit(item,true);
    item.cut=cut;item.mode=nextMode;
    item.mask=segment(item.source,item.mode,item.cut);item.painted=false;
    finishEdit(item,true)
@@ -822,7 +834,7 @@ const ReferenceViews=(()=>{
   });
   note();for(let i=0;i<maxFrames;i++)thumbnail(i);update();
   Promise.resolve().then(()=>{if(!notified&&!ticket)report()});
-  return {frames,reset,load}
+  return {frames,reset,load,checkpoint}
  }
  return {mount}
 })();

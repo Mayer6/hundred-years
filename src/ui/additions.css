@@ -21,7 +21,13 @@
 .evidenceRows{list-style:none;margin:8px 0;padding:0}
 .evidenceRows li{font-size:13px;line-height:1.65;padding:8px 2px;border-top:1px solid #19342720}
 .evidenceRows code{color:#795538;font:12px/1.65 ui-monospace,monospace}
-.studyGrid+.block .chip{margin-right:8px}
+.studyGrid+.block .chip{margin:4px 8px 0 0}
+.modelStatus{font-size:14px}
+.modelStatus dl{margin:8px 0}
+.modelStatus dl div{padding:7px 0;border-top:1px solid #19342720}
+.modelStatus dt{display:flex;justify-content:space-between;gap:12px;font-weight:600;color:#1e5547}
+.modelStatus dt span{font-variant-numeric:tabular-nums}
+.modelStatus dd{margin:2px 0 0;color:#5b5a4e;line-height:1.55}
 
 #mast .workshopLink{color:#173e34;border:1px solid #173d3652;background:#fff9e6bc;line-height:1.3;padding:10px 16px;border-radius:32px;white-space:nowrap;font:600 15px var(--serif);text-decoration:none}
 #mast .workshopLink:hover{background:var(--paper);color:var(--red)}

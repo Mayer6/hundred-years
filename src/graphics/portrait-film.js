@@ -23,7 +23,7 @@ function makePortraitFilm(gl,program){
   vec4 right=texture(image,tex+dx),left=texture(image,tex-dx);
   vec3 m=(up.rgb+down.rgb+right.rgb+left.rgb)*.25;
   vec3 total=vec3(0.),weight=vec3(.0001);
-  float ao=0.,wide=0.;
+  float ao=0.,wide=0.,detail=0.;
   vec2 axis=vec2(.964,.264);
   float radius=clamp(pixelsPerMeter*.0028,1.,11.);
   vec2 slope=vec2(depth(tex+dx)-depth(tex-dx),depth(tex+dy)-depth(tex-dy))*.5;
@@ -41,17 +41,59 @@ function makePortraitFilm(gl,program){
    }
    vec3 diffused=total/weight;
    result=mix(result,diffused,skin*vec3(.34,.222,.172)*smoothstep(.36,1.3,weight));
+   // The skin tag and a world-scale threshold keep the original
+   // treatment for the eye, lashes, silhouette and full-length frames.
+   float value=lum(c.rgb);
+   float edgeTag=max(max(up.a,down.a),max(left.a,right.a));
+   float skinWeight=smoothstep(.58,.98,skin)*(1.-smoothstep(.12,.77,edgeTag))*
+     smoothstep(1250.,3160.,pixelsPerMeter)*(1.-smoothstep(.00027,.00059,length(slope)));
+   skinWeight*=smoothstep(.071,.468,value)*(1.-smoothstep(.839,.981,value));
+   skinWeight*=smoothstep(.76,1.82,min(weight.x,min(weight.y,weight.z)));
    result*=1.-min(.124,ao*.0123);
+   if(skinWeight>.001){
+    // A pair samples equal distances on opposite sides of this point.
+    // Adding depths cancels the first-order slope of the facial plane.
+    // Skin-only gates prevent a halo at hairlines and overlapping eyes.
+    vec2 dir=vec2(.92388,.382683);
+    float reach=clamp(pixelsPerMeter*.00736,3.6,43.);
+    float mass=.001,tone=0.,curvature=0.;
+    for(int j=0;j<4;j++){
+     float span=reach*(j%2==0?.793:1.);
+     vec2 offset=dir*span*one;
+     vec4 a=textureLod(image,tex+offset,0.),b=textureLod(image,tex-offset,0.);
+     vec2 dz=z-vec2(textureLod(depthMap,tex+offset,0.).r,textureLod(depthMap,tex-offset,0.).r)+
+      vec2(1.,-1.)*dot(slope,dir)*span;
+     vec2 l=vec2(lum(a.rgb),lum(b.rgb));
+     float gate=(1.-max(a.a,b.a))*(1.-smoothstep(.00157,.00431,max(abs(dz.x),abs(dz.y))));
+     gate*=1.-smoothstep(.109,.269,max(abs(value-l.x),abs(value-l.y)));
+     tone+=.5*(l.x+l.y)*gate;
+     curvature+=clamp(-.5*(dz.x+dz.y),-.001,.001)*gate;
+     mass+=gate;
+     dir=mat2(.707107,.707107,-.707107,.707107)*dir;
+    }
+    // The difference of the filtered luminances restores local form
+    // without amplifying the high-frequency pore field or quantisation.
+    float band=clamp(lum(diffused)-tone/mass,-.055,.055);
+    float shape=clamp(curvature/mass*17.,-.011,.011);
+    detail=(.277*band+shape)*smoothstep(1.31,3.14,mass)*skinWeight;
+   }
   }
   // Wider proximity occlusion catches the collar, boot buckles and
   // hair close to the face. Suppress distant geometry and flat slopes.
+  // Clamping every tap to 29 px creates one hard ring at portrait
+  // magnification. Stagger the skin radii and keep non-skin sampling,
+  // eye highlights and distant views unchanged.
+  float portrait=smoothstep(.21,.93,skin)*smoothstep(1310.,3910.,pixelsPerMeter);
   for(int j=0;j<8;j++){
    axis=mat2(.704,.710,-.710,.704)*axis;
    float span=clamp(pixelsPerMeter*(.005+.002*float(j)),1.25,29.);
+   float nearSpan=span*(.21+.67*fract((float(j)+.48)*.618034));
+   span=mix(span,nearSpan,portrait);
    float dz=z-depth(tex+axis*span*one)+dot(slope,axis)*span;
    wide+=smoothstep(.001,.008,dz)*(1.-smoothstep(.016,.057,dz));
   }
-  result*=1.-wide*.024;
+  result*=1.-wide*mix(.024,.010,portrait);
+  result+=detail;
   float contrast=abs(lum(c.rgb)-lum(m));
   float edges=smoothstep(.073,.35,contrast)*edgeCorrection;
   vec2 a=vec2(lum(up.rgb)-lum(down.rgb),lum(left.rgb)-lum(right.rgb));

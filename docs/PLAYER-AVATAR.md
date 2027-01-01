@@ -1,6 +1,6 @@
 # 用工坊模型身穿入世
 
-[打开游戏](../index.html) · [多视图工坊](../workshop.html) · [内置五视图示例](../workshop.html#example) · [穿越者捏脸](../studio.html)
+[打开游戏](../index.html) · [多视图工坊](../workshop.html) · [内置五视图示例](../workshop.html#example) · [穿越者捏脸](../studio.html) · [46 项面部调节](./FACE-STUDIO.md)
 
 要把同一人物带到另一台设备，请分别保留 **游戏轨迹 JSON** 和 **本体造型包 `.hylook`**。轨迹记录这段旅程和模型的本地编号，造型包保存人物表面与颜色。只带轨迹也可以继续游玩，缺失的造型可以临时换成默认行装。
 

@@ -96,8 +96,8 @@ function fixture(mode='locks'){
   if(test.loseReceipt){test.loseReceipt=false;throw Error('receipt lost')}
   return answer({v:1,accepted:true})
  }
- function page(activate=true){
-  const navigator={onLine:true},window={fetch:transport,navigator};
+ function page(activate=true,features={}){
+  const navigator={onLine:true},window={fetch:transport,navigator,...features};
   if(mode==='locks')navigator.locks=lock;
   if(mode==='transactions')window.indexedDB=transactionGuard(lock);
   if(mode==='denied')Object.defineProperty(window,'indexedDB',{get(){throw Error('storage unavailable')}});
@@ -163,6 +163,117 @@ async function recover(mode){
  denied.denial='expired';await d.flush();
  assert.equal(d.status().waiting,0);assert.equal(d.status().uncertain,4);denied.check(0);
  console.log('PASS:',mode,'write failures before/after submission, lost response, read failure, 403 and expired receipt.')
+}
+async function unavailableStorage(mode){
+ const t=fixture(mode),a=t.page(),b=t.page();
+ add(a,0,3);await t.lock.idle();
+ const previous=t.disk.get(a.permission),buffer=t.disk.get(a.queue);
+ t.rejectRead=key=>key===a.permission;
+ assert(!a.permitted());assert(!a.active);assert(!a.status().erased);
+ assert.equal(a.status().cleanup,'unavailable');
+ // Reading failed. Nothing proves the grant disappeared. A second
+ // notification must not convert the uncertainty into a success.
+ assert(!a.withdraw(true));assert(!a.status().erased);
+ assert.equal(t.disk.get(a.permission),previous);assert.equal(t.disk.get(a.queue),buffer);
+ const blocked=t.page(false);assert(!blocked.allowed);assert(!blocked.status().erased);
+ assert.equal(t.disk.get(a.queue),buffer,'an unreadable grant must not implicitly erase a queue');
+ await a.flush();await blocked.flush();assert(!t.calls.length);
+ t.rejectRead=null;
+ assert(!a.permitted(),'a retired page silently resumed after storage recovery');
+ assert(b.withdraw());b.approve();b.activate();add(b,4,1);await t.lock.idle();
+ const current=t.disk.get(a.permission),newQueue=t.disk.get(a.queue);
+ assert.notEqual(current,previous);assert(!a.withdraw());
+ assert.equal(a.status().cleanup,'changed');
+ assert.equal(t.disk.get(a.permission),current);assert.equal(t.disk.get(a.queue),newQueue);
+ await b.flush();t.check(1);
+ // Returning null for a truly absent record is different from a
+ // throwing getter. A confirmed external removal may report success.
+ const fresh=fixture(mode),c=fresh.page(),d=fresh.page();
+ add(c,0,2);await fresh.lock.idle();assert(d.withdraw());
+ assert(!c.permitted());assert(c.status().erased);assert.equal(c.status().cleanup,'removed');
+ const denied=fixture(mode),p=denied.page();
+ add(p,0,2);await denied.lock.idle();
+ denied.rejectWrite=()=>true;assert(!p.withdraw());
+ assert.equal(p.status().cleanup,'blocked');assert(!p.status().erased);
+ assert(!p.withdraw(true));assert(!p.status().erased);
+ denied.rejectWrite=null;assert(p.withdraw());
+ assert(!denied.disk.has(p.permission)&&!denied.disk.has(p.queue));
+ const partial=fixture(mode),q=partial.page();add(q,0,1);await partial.lock.idle();
+ partial.rejectRead=key=>key===q.queue;
+ assert(!q.withdraw());assert.equal(q.status().cleanup,'unavailable');
+ partial.rejectRead=null;assert(q.withdraw());assert(q.status().erased);
+ console.log('PASS:',mode,'blocked reads and writes, verified erasure and no stale grant revival.')
+}
+async function tabVeto(){
+ const session=new Map(),sessionStorage={getItem:key=>session.get(key)??null,
+  setItem:(key,value)=>session.set(key,value),removeItem:key=>session.delete(key)};
+ // Shared storage failed after opt-in. Reloading the same tab must not
+ // turn an unverifiable cleanup into permission to send the old batch.
+ const t=fixture(),a=t.page(true,{sessionStorage});
+ add(a,0,3);await t.lock.idle();const previous=t.disk.get(a.permission);
+ t.rejectRead=()=>true;t.rejectWrite=()=>true;
+ assert(!a.withdraw());assert(!a.status().erased);assert.equal(session.size,1);
+ assert.equal([...session.values()][0],previous);
+ t.rejectRead=t.rejectWrite=null;
+ const reload=t.page(false,{sessionStorage});reload.activate();await reload.flush();
+ assert(!reload.allowed&&!reload.active&&!reload.status().erased);assert.equal(reload.status().waiting,0);
+ assert.equal(t.calls.length,0);assert(reload.withdraw());
+ assert(!t.disk.has(a.permission)&&!t.disk.has(a.queue));assert.equal(session.size,0);
+ // Without a storage event a sibling can receive the stop via a local
+ // channel. The only message is an opaque epoch. A delayed message must
+ // not delete a later grant or any of its newly accumulated counts.
+ const peers=[],messages=[];
+ class Channel{
+  constructor(name){this.name=name;peers.push(this)}
+  postMessage(value){messages.push(value)}
+ }
+ const features={BroadcastChannel:Channel},shared=fixture();
+ const first=shared.page(true,features),second=shared.page(true,features);
+ const grant=shared.disk.get(first.permission);let stops=0;
+ second.onRevoke(()=>{stops++});add(first,0,2);await shared.lock.idle();
+ shared.rejectWrite=()=>true;
+ assert(!first.withdraw());assert.deepEqual(messages,[grant]);
+ shared.rejectWrite=null;
+ peers[1].onmessage({data:grant});await turn();
+ assert(!second.allowed&&!second.active);assert(second.status().erased);
+ assert.equal(stops,1);assert(!shared.disk.has(first.permission)&&!shared.disk.has(first.queue));
+ second.approve();second.activate();add(second,5,1);await shared.lock.idle();
+ const replacement=shared.disk.get(second.permission),rows=shared.disk.get(second.queue);
+ assert.notEqual(replacement,grant);peers[1].onmessage({data:grant});await turn();
+ assert(second.permitted());assert.equal(stops,1);
+ assert.equal(shared.disk.get(second.permission),replacement);
+ assert.equal(shared.disk.get(second.queue),rows);assert.deepEqual(messages,[grant]);
+ await second.flush();shared.check(1);
+ console.log('PASS: same-tab veto, local stop relay, delayed messages and new grant isolation.')
+}
+async function cleanupUI(){
+ for(const route of ['panel','background','manual','title']){
+  const e=make({consent:false}),a=e.app,r=a.Research;
+  e.button('enter');e.button('participate');a.apply('observe');
+  assert(a.save('one'));const prior=a.read('one');
+  if(route==='manual'){e.button('study');e.button('withdraw')}
+  if(route==='background')a.visible(false);
+  if(route==='title'){e.button('home');await turn()}
+  const old={...e.storage},deny=()=>{throw Error('access denied')};
+  Object.assign(e.storage,{getItem:deny,setItem:deny,removeItem:deny});
+  if(route==='manual')e.button('withdrawNow');
+  else if(route==='background')a.visible(true);
+  else e.button('study');
+  await turn();
+  assert(!a.state&&!r.allowed&&!r.active);assert(!r.status().erased);
+  assert.equal(r.status().waiting,0);
+  assert.match(e.el('toast').textContent,/不能确认/);
+  assert.doesNotMatch(e.el('toast').textContent,/已清空/);
+  assert(e.saved.has(r.permission)&&e.saved.has(r.queue),'a simulated denial unexpectedly wrote to disk');
+  Object.assign(e.storage,old);
+  e.button('study');assert.match(e.content(),/重试清理/);e.button('decline');
+  await turn();
+  assert(!r.allowed&&r.status().erased);assert(!e.saved.has(r.permission)&&!e.saved.has(r.queue));
+  assert.deepEqual(a.read('one'),prior,'research cleanup changed an existing game save');
+  assert(a.read('auto'));assert.deepEqual(a.verify(a.read('one')),a.verify(prior));
+  e.button('enter');assert.equal(a.modal,'study');assert(!a.state)
+ }
+ console.log('PASS: permission loss on four UI paths, visible warning, successful retry and retained game saves.')
 }
 async function withdrawal(mode){
  const t=fixture(mode),a=t.page(),b=t.page(),initial=t.disk.get(a.permission);
@@ -252,7 +363,10 @@ async function score(){
  console.log('PASS: hidden identity, passive calendar, one final score, no replay votes and cross-page inspector closure.')
 }
 async function run(){
- for(const mode of ['locks','transactions']){await sharing(mode);await recover(mode);await withdrawal(mode)}
+ for(const mode of ['locks','transactions']){
+  await sharing(mode);await recover(mode);await withdrawal(mode);await unavailableStorage(mode)
+ }
+ await tabVeto();await cleanupUI();
  const t=fixture('denied'),p=t.page();add(p,0,1);await p.flush();t.check(1);
  npc();await score()
 }

@@ -42,7 +42,7 @@ function avenuePlan(kind,variant){
  return out
 }
 function buildAvenueLife(g,kind,variant=0){
- const {sin,cos,PI,min,max,abs,hypot,imul,floor}=Math,T=2*PI,side=[-1,1],v=variant&3;
+ const {sin,cos,PI,min,max,abs,hypot,imul,floor,sqrt}=Math,T=2*PI,side=[-1,1],v=variant&3;
  const items=avenuePlan(kind,v),market=kind==='market';
  let seed=imul(v+15,245371)^(market?0x26963d6:0x3909314);
  const random=()=>((seed=imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -92,22 +92,33 @@ function buildAvenueLife(g,kind,variant=0){
  // Layered foliage with open gaps through the outer sprays. A deliberately
  // low triangle count lets the full line read as a grove in long views.
  function crown(x,y,z,r,h,c,n=6){
-  const a=[],b=[],top=[x+.16*r,y+h,z-.063*r],root=[x-.045*r,y-.68*h,z+.052*r];
-  const offset=T*random();
-  for(let j=0;j<n;j++){
-   const t=T*j/n+offset,w=r*(.89+.22*random());
-   a.push([x+w*sin(t),y-h*(.13+.2*random()),z+w*cos(t)]);
-   b.push([x+.82*w*sin(t+.25),y+h*(.28+.27*random()),z+.86*w*cos(t+.25)])
+  // Ellipsoidal crown with several radial belts and smooth normals. The
+  // uneven lobes and small folded sprays break the polygonal skyline.
+  const rings=[],normals=[],m=n+3,offset=T*random();
+  for(const [v,w] of [[-.53,.60],[-.13,.95],[.33,.83],[.68,.43]]){
+   const ring=[],ns=[];
+   for(let j=0;j<m;j++){
+    const t=T*j/m+offset,vary=.92+.16*random();
+    const dx=w*vary*sin(t),dz=w*vary*cos(t),dy=v+.10*(random()-.5);
+    ring.push([x+r*dx,y+h*dy,z+r*dz]);ns.push(unit([dx/r,dy/h,dz/r]));
+   }rings.push(ring);normals.push(ns)
   }
-  const low=hue(c,-16),lit=hue(c,10);
-  for(let j=0;j<n;j++){
-   const q=(j+1)%n;
-   tri(root,a[q],a[j],low);tri(a[j],a[q],b[q],hue(c,random()*12-9));
-   tri(a[j],b[q],b[j],c);tri(b[j],b[q],top,lit)
+  const low=[x-.07*r,y-.78*h,z],top=[x+.14*r,y+.88*h,z-.06*r];
+  for(let j=0;j<m;j++){
+   const k=(j+1)%m,C=hue(c,random()*11-5);
+   g.smoothTri(low,rings[0][k],rings[0][j],hue(C,-11),[0,-1,0],normals[0][k],normals[0][j]);
+   for(let i=0;i<rings.length-1;i++){
+    g.smoothTri(rings[i][j],rings[i][k],rings[i+1][k],C,normals[i][j],normals[i][k],normals[i+1][k]);
+    g.smoothTri(rings[i][j],rings[i+1][k],rings[i+1][j],C,normals[i][j],normals[i+1][k],normals[i+1][j]);
+   }
+   g.smoothTri(rings[3][j],rings[3][k],top,hue(C,6),normals[3][j],normals[3][k],[0,1,0]);
   }
-  for(let j=0;j<(market?7:5);j++){
-   const t=j*2.411+offset,X=x+1.05*r*sin(t),Z=z+1.08*r*cos(t),Y=y+h*(random()-.33);
-   tri([X-.38,Y-.16,Z+.15],[X+.21,Y+.41,Z+.33],[X+.28,Y-.31,Z-.26],j%2?lit:c)
+  for(let j=0;j<(market?26:18);j++){
+   const t=j*2.399963+offset,dy=2*(j+.5)/(market?26:18)-1,rim=sqrt(max(.02,1-dy*dy));
+   const X=x+r*.87*rim*sin(t),Y=y+h*.67*dy,Z=z+r*.87*rim*cos(t),len=r*(.18+.15*random()),w=len*.30;
+   const a=[X,Y,Z],b=[X+len*.55*sin(t)+w*cos(t),Y+.14*len,Z+len*.55*cos(t)-w*sin(t)],
+    d=[X+len*.55*sin(t)-w*cos(t),Y-.08*len,Z+len*.55*cos(t)+w*sin(t)],tip=[X+len*sin(t),Y+len*.15*dy,Z+len*cos(t)];
+   const tint=hue(c,random()*15-6);tri(a,b,tip,tint);tri(a,tip,d,hue(tint,-6))
   }
  }
  function tree({x,z,h,w,q}){
