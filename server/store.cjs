@@ -174,11 +174,12 @@ function openStore(file){
  function globalModel(id,r){
   const current=query('SELECT coalesce(sum(active_current),0) AS n FROM residents WHERE world=?',id).n;
   const year=Chronicle.yearAt(r.s.config,r.s.day),pack=r.s.config.worldPack,fiction=pack&&pack.dimension!=='history';
-  const named=fiction?[]:G.atYear(M.ChronicleLives,year);
+  const version=r.s.config.historicalRegistryVersion??1;
+  const named=fiction?[]:G.atYear(M.ChronicleLives,year,version);
   const partition=fiction?{year,total:pack.population.total,background:pack.population.total-current,distinctPersonModel:current,activatedOrdinary:current,reservedHistorical:0,unactivatedLocal:totalSlots-current,distantBackground:pack.population.total-totalSlots,
     regional:[{region:'author-world',total:pack.population.total,activatedOrdinary:current,unactivatedLocal:totalSlots-current,outerCohort:pack.population.total-totalSlots,reservedHistorical:0}],source:'作者设定 · 虚构世界，不是地球人口'}:G.partition(year,totalSlots,current,named);
   const modeled=all('SELECT model FROM influence WHERE world=? AND day<=? ORDER BY day DESC,event_id DESC LIMIT 100',id,r.s.day).map(x=>JSON.parse(x.model));
-  return {population:partition,historicalCandidateCount:fiction?null:People.countAt(year),historicalCandidateStatus:'仅名录生卒时间候选，不参与人口重复计算或个人影响结算',namedDocumented:named.map(p=>({id:p.id,name:p.name,scopes:p.documentedScopes})),
+  return {population:partition,historicalRegistryVersion:fiction?null:version,historicalCandidateCount:fiction?null:People.countAt(year),historicalCandidateStatus:'仅名录生卒时间候选，不参与人口重复计算或个人影响结算',namedDocumented:named.map(p=>({id:p.id,name:p.name,scopes:p.documentedScopes})),
    localExposure:exposureStats(id,r.s.day),corridor:corridorView(id,r,partition),defaultDistantEdge:partition?G.edge('disconnected',partition.distantBackground,r.s.config.seed,'no-route',-1):null,
    pendingEdges:query('SELECT count(*) AS n FROM influence WHERE world=? AND day>?',id,r.s.day).n+query("SELECT count(*) AS n FROM courier_hops WHERE world=? AND status='pending'",id).n,recentEdges:modeled,
    note:'本地按稳定身份去重；远端和旧事件仍只有每事件暴露量，不可相加为唯一人数。名人范围为实际史料记录，未设任意覆盖百分比。'}
@@ -229,7 +230,7 @@ function openStore(file){
   while(true){
    const hop=query("SELECT * FROM courier_hops WHERE world=? AND status='pending' AND due_day<=? ORDER BY due_day,courier_id,step LIMIT 1",id,r.s.day);
    if(!hop)break;
-   const edge=Corridor.edges[hop.step],year=Chronicle.yearAt(r.s.config,hop.due_day),source=Corridor.nodes.find(n=>n.id===edge.to),base=G.partition(year,totalSlots,0,G.atYear(M.ChronicleLives,year));
+   const edge=Corridor.edges[hop.step],year=Chronicle.yearAt(r.s.config,hop.due_day),source=Corridor.nodes.find(n=>n.id===edge.to),base=G.partition(year,totalSlots,0,G.atYear(M.ChronicleLives,year,r.s.config.historicalRegistryVersion??1));
    const current=Corridor.view(r.s.config,year,base);
    if(!edgeOpen(id,edge.id)||!current.available){
     run("UPDATE courier_hops SET status='blocked' WHERE world=? AND courier_id=? AND step=?",id,hop.courier_id,hop.step);
@@ -518,6 +519,6 @@ function openStore(file){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput(version===1||version===2,'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

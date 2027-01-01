@@ -3,6 +3,7 @@ const {createHash}=require('node:crypto');
 const hyde=require('./data/world-population.json');
 const verifiedScopes=require('./verified-scopes.cjs');
 const attestations=require('./attestations.cjs');
+const extendedScopes=require('./extended-scopes.cjs'),registryVersion=2;
 // Small selection of relevant dated factual estimates, in millions, from
 // US Census Bureau Historical Estimates of World Population (summary).
 // A single reported value does not mean zero uncertainty. The central
@@ -126,21 +127,21 @@ function domestic(lives){
   windows:p.milestones.map(m=>({from:m.year,to:m.year,role:m.role,geography:m.place,channel:/皇帝|高帝|王廷|太祖/.test(m.role)?'政权及已载事务':/使|丞相|尚书|司徒|太师|仆射|侍中/.test(m.role)?'行政、建议及已载任务':/将|军|守臣|郡守/.test(m.role)?'地方或所属组织': '已记录的人物经历',evidence:{work:m.source.work,locator:m.source.locator,precision:m.month?'month':'year'}})),
   caution:'仅按已载事件与职位识别渠道，日期之间不假定驻地、权限或影响人数。'}));
 }
-function registry(lives){return [...domestic(lives),...foreign.map(f=>({id:f.id,name:f.name,baseRegion:/egy-|carthage-|numidia-|ayyubid/.test(f.id)?'Africa':/rome-|byz-|ottoman/.test(f.id)?'Europe':'Asia',windows:[{from:f.from,to:f.to,role:f.role,geography:f.geography,channel:f.channel,evidence:f.evidence}],caution:f.caution})),...verifiedScopes,...attestations]}
-function atYear(lives,year){
- return registry(lives).map(p=>{
+function registry(lives,version=registryVersion){if(version!==1&&version!==2)throw Error('Unsupported historical registry');return [...domestic(lives),...foreign.map(f=>({id:f.id,name:f.name,baseRegion:/egy-|carthage-|numidia-|ayyubid/.test(f.id)?'Africa':/rome-|byz-|ottoman/.test(f.id)?'Europe':'Asia',windows:[{from:f.from,to:f.to,role:f.role,geography:f.geography,channel:f.channel,evidence:f.evidence}],caution:f.caution})),...verifiedScopes,...attestations,...(version===2?extendedScopes:[])]}
+function atYear(lives,year,version=registryVersion){
+ return registry(lives,version).map(p=>{
   const windows=p.windows.filter(w=>w.from<=year&&year<=w.to);
   return {...p,documentedScopes:windows,active:windows.length>0}
  }).filter(p=>p.active)
 }
-function coverage(lives,starts){
- const rows=registry(lives),groups=Object.entries(starts).map(([era,[start]])=>{
+function coverage(lives,starts,version=registryVersion){
+ const rows=registry(lives,version),groups=Object.entries(starts).map(([era,[start]])=>{
   const end=ordinal(start)+100;return {era,start,cells:regions.map(region=>{
    const found=rows.filter(p=>p.baseRegion===region&&p.windows.some(w=>ordinal(w.to)>=ordinal(start)&&ordinal(w.from)<=end));
    return {region,persons:found.length,attestations:found.filter(p=>p.windows.some(w=>w.evidence?.kind==='documented-attestation'&&ordinal(w.to)>=ordinal(start)&&ordinal(w.from)<=end)).length,
     channels:[...new Set(found.flatMap(p=>p.windows.filter(w=>ordinal(w.to)>=ordinal(start)&&ordinal(w.from)<=end).map(w=>w.channel)))].sort()}
   })}
  });
- return {persons:rows.length,attestedPersons:attestations.length,groups,meaning:'活动记录覆盖矩阵不是人口统计；空白表示尚无本项目已核证记录，不代表当地没有人物。'};
+ return {registryVersion:version,persons:rows.length,attestedPersons:rows.filter(p=>p.windows.some(w=>w.evidence?.kind==='documented-attestation')).length,groups,meaning:'活动记录覆盖矩阵不是人口统计；空白表示尚无本项目已核证记录，不代表当地没有人物。'};
 }
-module.exports={anchors,hyde,base,censusComparison,partition,edge,localEdge,registry,atYear,tradeRoutes,coverage};
+module.exports={registryVersion,anchors,hyde,base,censusComparison,partition,edge,localEdge,registry,atYear,tradeRoutes,coverage};

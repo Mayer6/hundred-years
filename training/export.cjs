@@ -13,7 +13,7 @@ function build(){
    const seed=seedBase+e*100+i*5+j,s=Sim.create(config({era:eras[e],seed,role:['merchant','artisan','poor','official','ruler'][j]}));
    Sim.act(s,'observe','');if(j%2)Sim.act(s,'work','');Sim.advance(s,j*30+(i%4)*15);
    const row=story(s,rules,p,e);
-   row.split=split;row.group=p.id;row.input.dimension='historical-context-with-fictional-event';row.input.population=G.base(row.input.year);row.input.documentedScopeIds=G.atYear(ChronicleLives,row.input.year).map(x=>x.id);
+   row.split=split;row.group=p.id;row.input.dimension='historical-context-with-fictional-event';row.input.population=G.base(row.input.year);row.input.historicalRegistryVersion=s.config.historicalRegistryVersion;row.input.documentedScopeIds=G.atYear(ChronicleLives,row.input.year,s.config.historicalRegistryVersion).map(x=>x.id);
    all[split].push(row)
   }
  }
@@ -29,7 +29,7 @@ function build(){
  return all;
 }
 function exportTo(out){
- fs.mkdirSync(out,{recursive:true});const data=build(),manifest={version:1,created:'deterministic',splits:{},licensePolicy:'Original patterns and fact summaries. No copied modern novel or screenplay text.'};
+ fs.mkdirSync(out,{recursive:true});const data=build(),manifest={version:2,historicalRegistryVersion:G.registryVersion,created:'deterministic',splits:{},licensePolicy:'Original patterns and fact summaries. No copied modern novel or screenplay text.'};
  for(const [name,rows] of Object.entries(data)){
   const text=rows.map(row=>JSON.stringify(row)).join('\n')+'\n';fs.writeFileSync(path.join(out,name+'.jsonl'),text);
   manifest.splits[name]={rows:rows.length,sha256:createHash('sha256').update(text).digest('hex')};

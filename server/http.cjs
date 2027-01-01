@@ -35,8 +35,8 @@ function createServer(file){
    if(req.method==='GET'&&u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(lab)}
    if(req.method==='GET'&&u.pathname==='/v1/world-packs')return json(200,[require('../worlds/history-example.json'),require('../worlds/fiction-example.json'),require('../worlds/myth-example.json'),require('../worlds/author-example.json')]);
    if(req.method==='GET'&&u.pathname==='/v1/transition-model')return json(200,require('../training/transition.cjs').report());
-   if(req.method==='GET'&&u.pathname==='/v1/historical-figures')return json(200,store.figures());
-   if(req.method==='GET'&&u.pathname==='/v1/historical-coverage')return json(200,require('./global.cjs').coverage(require('./model.cjs').ChronicleLives,require('./model.cjs').starts));
+   if(req.method==='GET'&&u.pathname==='/v1/historical-figures')return json(200,store.figures(num('version',undefined)));
+   if(req.method==='GET'&&u.pathname==='/v1/historical-coverage'){const version=num('version',require('./global.cjs').registryVersion);checkInput(version===1||version===2,'未知历史人物名录版本');return json(200,require('./global.cjs').coverage(require('./model.cjs').ChronicleLives,require('./model.cjs').starts,version))}
    if(req.method==='GET'&&u.pathname==='/v1/historical-candidates')return json(200,People.search({year:num('year',undefined),occupation:u.searchParams.get('occupation')??undefined,q:u.searchParams.get('q')??'',offset:num('offset',0),limit:num('limit',50)}));
    if(req.method==='GET'&&parts.length===3&&parts[0]==='v1'&&parts[1]==='historical-candidates'){const p=People.person(parts[2]);return p?json(200,p):json(404,{error:'人物不存在'})}
    if(req.method==='GET'&&u.pathname==='/health')return json(200,{ok:true,mode:'local-world-lab',storage:'SQLite WAL',sqliteVersion:store.sqlite.version});

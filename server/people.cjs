@@ -35,7 +35,7 @@ function data(){
   }
  }
  if(wdCount!==wd.rows)throw Error('Wikidata catalog count mismatch');
- for(const p of [...require('./attestations.cjs'),...require('./verified-scopes.cjs')])if(p.qid&&byId.has(p.qid))byId.get(p.qid).documentedScopeId=p.id;
+ for(const p of [...require('./attestations.cjs'),...require('./verified-scopes.cjs'),...require('./extended-scopes.cjs')])if(p.qid&&byId.has(p.qid))byId.get(p.qid).documentedScopeId=p.id;
  const sorted=[...byId.values()].sort((a,b)=>a.birthYear-b.birthYear||Number(a.qid.slice(1))-Number(b.qid.slice(1)));
  const deltas=new Map(),counts=new Map();
  for(const p of sorted){const from=ordinal(p.birthYear),to=ordinal(p.deathYear)+1;deltas.set(from,(deltas.get(from)||0)+1);deltas.set(to,(deltas.get(to)||0)-1)}
