@@ -247,11 +247,21 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     const {id,name,type,text}=inbox.shift();quietUntil=time+2.35;
     return {id,name,type,text}
   }
+  let reacting='';
   function speak(a,type,text,pose='talk',seconds=3.1,priority=1){
     const f=a.f;
     f.line=text;a.speech=time+seconds+.65;a.lineDay=s.day;
     if(pose){a.gesture=pose;a.poseUntil=time+seconds;f.pose=pose}
     if(priority)queue(a,type,text,priority);
+    // Only record a concrete resident response. Range and visibility
+    // errors return plain UI hints and never enter this branch.
+    if(reacting&&(type===reacting||reacting==='explain'&&type==='guard'&&pose==='bow'||
+       reacting==='follow'&&type==='farewell')&&typeof Research!=='undefined'&&Research.active){
+      const sky=typeof localWeather==='function'?localWeather(s,hour):rain?'rain':'sun';
+      const reaction=reacting==='follow'?(type==='farewell'?2:pose==='talk'?0:5):
+       reacting==='bump'?(f.job===3?8:7):undefined;
+      Research.npc(s,f,reacting,sky,hour,reaction);reacting=''
+    }
     return text
   }
   function hold(a,duration,focus=camera){
@@ -889,6 +899,11 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     return speak(a,'help',line,'give',3.4,requested?0:2)
   }
   function signal(type,cam,who){
+    const prior=reacting;reacting=type;
+    try{return respondToSignal(type,cam,who)}
+    finally{reacting=prior}
+  }
+  function respondToSignal(type,cam,who){
     if(s.dead||s.day>=Sim.END)return '';
     if(validPos(cam))camera=cam;
     const p=camera;
@@ -1260,7 +1275,12 @@ function makeResidents({folks,s,recollections,buildings=[],walls=[],trees=[],col
     }
     if(familiar>=7&&D<4.4&&time>=a.hello){
       a.lastGreeting=time;a.hello=time+32;hold(a,1.92);
-      speak(a,'greet',language()?(familiar>=24?'老朋友，近来一切都好？':'又碰面了，慢走啊。'):'朝你笑了笑，挥手问候。','wave',1.9,1)
+      const prior=typeof Research==='undefined'||!Research.active?null:
+       Research.greeting(f,typeof localWeather==='function'?localWeather(s,hour):rain?'rain':'sun',hour,a.u);
+      const gesture=prior||([2,3,8].includes(f.job)&&a.u<.31?'bow':'wave');
+      const sound=language()?(familiar>=24?'老朋友，近来一切都好？':'又碰面了，慢走啊。'):
+       gesture==='bow'?'向你拱了拱手。':gesture==='talk'?'笑着同你打了声招呼。':'朝你笑了笑，挥手问候。';
+      speak(a,'greet',sound,gesture,1.9,1)
     }else if(f.job===0&&D<4&&f.intent==='work'&&time>6&&a.arrived){
       a.lastGreeting=time;
       speak(a,'market',language()?['看一看新到的布匹！','今日的谷子，粒粒饱满。','秤在这里，买卖公平。'][a.id%3]:'摊主朝你招了招手。','wave',2.4,1)

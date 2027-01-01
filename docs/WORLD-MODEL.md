@@ -58,6 +58,14 @@
 | [traveler-mesh-test](../tests/traveler-mesh-test.cjs) | 近远景网格、材质、UV、表情、衣缝、骨骼和重复构造 |
 | [traveler-journey-test](../tests/traveler-journey-test.cjs) | 角色视角、步行、第一人称、恢复、试玩隔离和市场实例化 |
 
+## 经同意的群体统计
+
+研究版游戏通过独立的[研究站](./RESEARCH.md)学习有限的条件分布。输入只含四种游戏分类计数。数据按周汇总，不保留逐人历史或对话。服务端拟合代码在 [worker/index.js](../server/worker/index.js)，客户端限制在 [research.js](../src/core/research.js)。无网络、无达到门槛的预测或响应格式错误时，原有本地规则仍可完整运行。
+
+在陌生人提出新请求时，居民会先判断语言、关系、冲突、天气与当地条件。居民允许给出建议时，模型可以在当前职业能说、当前角色做得到的行动里提供一个常见候选。危机、饥饿、受伤、避雨和追逐优先。熟悉的街坊也可在主动打招呼时参考同类居民的常见手势。输入只来自有实际应答的玩家互动，避免让模拟器自己生成的问候循环变成训练样本。模型的结果不写入经济状态，不能改变任何正式评分或历史事实。
+
+示例见[离线拟合与居民决策测试](../tests/research-model-test.cjs)。测试用合成计数触发一条植树建议，再用缺粮、受伤、夜晚和下雨验证优先级。服务器不调用大语言模型，也没有百万个独立的生成式推理实例。
+
 ## 可拓展方向
 
-若后续引入本地语言模型，可将附近人物实际看见的内容、已知记忆和规则准许的行动发送给同一推理服务。所有建议需要经过引擎验证并记录结果，不能让生成文本直接增改库存、死亡或历史年表。当前只用本地确定性规则。有关记忆与规划的研究可参考 [Generative Agents](https://research.google/pubs/generative-agents-interactive-simulacra-of-human-behavior/)，大规模社会仿真可参考 [AgentSociety](https://arxiv.org/abs/2502.08691)。两项研究的模型和数据均未打包进本游戏。
+若后续引入本地语言模型，可将附近人物实际看见的内容、已知记忆和规则准许的行动发送给同一推理服务。所有建议需要经过引擎验证并记录结果，不能让生成文本直接增改库存、死亡或历史年表。当前对话使用本地意图规则和受约束的统计建议。有关记忆与规划的研究可参考 [Generative Agents](https://research.google/pubs/generative-agents-interactive-simulacra-of-human-behavior/)，大规模社会仿真可参考 [AgentSociety](https://arxiv.org/abs/2502.08691)。两项研究的模型和数据均未打包进本游戏。

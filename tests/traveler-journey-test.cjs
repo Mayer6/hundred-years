@@ -5,7 +5,9 @@ for(const [hash,mode,place] of [['#traveler',2,'西市'],['#market',2,'东市'],
  const saved=new Map([['hundred-years/v1/auto','unchanged']]);
  const e=make({hash,saved}),a=e.app;
  assert(a.state&&a.demo&&a.state.known);assert.equal(a.state.config.mode,'body');
- assert.equal(a.state.config.avatar,'yao');
+ assert.equal(a.state.config.avatar,'custom');
+ assert(a.TravelerProfile.valid(a.state.config.character));
+ assert.equal(a.state.config.character.age,a.state.age);
  const base=e.snapshot(),view=a.TravelerView;
  assert.equal(view.mode,mode);assert(view.modern());
  assert.equal(a.level.city.locate(a.cam.x,a.cam.z).name,place);
@@ -18,7 +20,7 @@ for(const [hash,mode,place] of [['#traveler',2,'西市'],['#market',2,'东市'],
   assert.equal(actors.filter(o=>o.onlyShadow).length,view.mode?0:1);
   for(const m of actors){
    assert(m.pose.every(Number.isFinite)&&m.expression.every(Number.isFinite));
-   assert(m.mesh.key.startsWith('avatar:yao:'))
+   assert(m.mesh.key.startsWith('avatar:custom:'))
   }
   if(view.mode){
    assert(f.camera.travelerCamera);assert.equal(f.camera.travelerX,a.cam.x);assert.equal(f.camera.travelerZ,a.cam.z);

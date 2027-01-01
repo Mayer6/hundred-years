@@ -191,6 +191,25 @@ const NeighborhoodConversation=(()=>{
     if(rel.offer)return say('我这里能帮上一点忙。你若愿意，我们细说。');
     if(c.wet)return say('先到屋檐下避一阵雨，雨小了再走。');
     if(c.night)return say('这会儿天黑，先歇一歇。若得赶路，带盏灯。');
+    const possible=typeof Research==='undefined'?null:Research.suggestion(s,c.job);
+    if(possible){
+      const hints={
+        trade:'近来赶集的人多。若还留得下自家的口粮，不妨去市上换几文钱。',
+        work:'不妨问问坊里有没有短工。有一顿饭，还能多认得几个人。',
+        organize:'一户人手不够，何不约几户轮着守望？',
+        farm:'田垄那头有人在挑种。不妨划块小田试一季，收成好再多种些。',
+        irrigate:'试田有了，水能不能进田才是下个难处。先去看看沟渠吧。',
+        plant:'雨后河岸容易坍。趁眼下有工夫，去岸上栽几棵树吧。',
+        teach:'只你一个人会，忙得过来么？招几个学徒试试。',
+        learn:'先把乡音听熟。往后进门问价、求人办事，就容易多了。',
+        petition:'有了成效就把前后收成记清楚，再去请里正作个见证。',
+        relief:'手里有余粮的话，先照应近处断炊的人家。',
+        craft:'整天用的农具最知道哪里费力，去问问匠人，兴许能改一改。',
+        rest:'你脸色不大好。坐下歇一歇，别硬撑着赶路。',
+        explore:'往郊外走一趟吧。认清路，以后也知道去哪里找吃的。'
+      };
+      if(hints[possible])return say(hints[possible])
+    }
     if(!s.counts?.farm)return c.publicPlace('田垄','不妨去看看试田。');
     if(!s.irrigation)return say('既然开了试田，可以想想怎么把水引进来。');
     if(s.adoption<30)return say('手里的办法若真管用，就教给附近几户人家。');

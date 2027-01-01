@@ -87,6 +87,7 @@ const peopleAtlas=(()=>{
     (ordinary&&state.chronicle&&!state.dead&&state.day+2<=Sim.END?'<div class="wpSub">'+
      btn('deliver:relief:'+f.id,'送粮 · 2 粮','chip',state.food<2)+btn('deliver:school:'+f.id,'送书 · 3 钱','chip',state.coins<3)+'</div>'+
      '<small>送到这户人家，路上需 2 天。</small>':'')+
+    (typeof Workbench==='undefined'?'':Workbench.actorControl(f))+
     '<div class="paSwitch">'+action('pick',f.id-1,'‹ 上一人','paLink',f.id===0)+
     action('pick',f.id+1,'下一人 ›','paLink',f.id===COUNT-1)+'</div></section>'
  }

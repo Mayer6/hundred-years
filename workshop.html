@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f2ee">
+<meta name="referrer" content="no-referrer">
+<title>多视图工坊 · 百年行旅</title>
+<link rel="stylesheet" href="src/ui/workshop.css?v=0.9.0">
+<link rel="stylesheet" href="src/ui/reference-views.css?v=0.9.0">
+</head>
+<body>
+<main>
+ <header>
+  <a href="./index.html" id="exit" aria-label="回到游戏"><b class="stamp">行</b><span>百年行旅<small>HUNDRED YEARS</small></span></a>
+  <div class="title"><h1>多视图工坊</h1><span>NPC　/　3D</span></div>
+  <nav aria-label="制作工具">
+   <a href="./studio.html" id="studioLink">穿越者造型</a>
+   <button id="sample">试用五视图</button>
+   <button id="how">使用说明</button>
+   <button id="done" class="accent" hidden>返回游戏</button>
+  </nav>
+ </header>
+ <div class="workspace">
+  <section class="viewport" aria-label="模型预览">
+   <canvas id="preview" tabindex="0" aria-label="三维预览，拖动旋转，滚轮缩放，按 Shift 拖动平移"></canvas>
+   <div class="hud"><span class="indicator" id="display">模型预览</span><span id="orientation">0°　1.0×</span></div>
+   <div id="intro" class="intro">
+    <svg viewBox="0 0 172 130" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+     <path opacity=".5" d="M2 101L79 125L170 101L82 78Z M12 90L11 30L57 17L57 77Z M155 90V30L111 17V76Z"/>
+     <path d="M22 79L21 60L25 49L32 44L28 39L28 34L31 29L36 28L40 32L40 38L37 43L46 48L48 67 M139 76L140 56L132 48L130 42L133 40L132 36L129 31L123 31L119 35L119 42L124 45L122 50L117 56L116 64"/>
+     <g stroke-width="1.6"><path d="M86 13L66 19L62 42L72 64L86 74L100 64L110 42L106 19Z M66 19L77 31H95L106 19 M62 42L77 39L86 50L95 39L110 42 M77 31V39L72 64L86 60L100 64L95 39V31 M86 13V50L81 53H91L86 50 M59 105L59 90L65 84L77 79L77 69M95 69V79L108 84L115 90V105L87 114L59 105 M77 79L86 89L95 79 M86 89V114 M65 84L72 92L59 105M108 84L100 92L115 105"/></g>
+    </svg>
+    <h2>从平面图开始塑造角色</h2>
+    <p>放入正面和侧面全身图，或试用内置五视图。</p>
+    <button class="accent" id="try">生成示例人物</button>
+   </div>
+   <div class="overlay" id="overlay" hidden>
+    <strong id="phase"></strong><progress id="progress" max="100" value="0"></progress><button id="cancel">取消</button>
+   </div>
+   <div class="displayTools" id="materials" role="group" aria-label="材质" hidden>
+    <button data-mode="color" aria-pressed="true">着色</button><button data-mode="raw">原色</button><button data-mode="clay">素模</button><button data-mode="wire">线框</button>
+   </div>
+   <div id="tools" class="toolbar" hidden>
+    <div role="group" aria-label="模型角度">
+     <button data-angle="0">正面</button><button data-angle="90">左侧</button><button data-angle="180">背面</button><button data-angle="-90">右侧</button><button data-angle="33">斜侧</button>
+    </div>
+    <div><button id="rotate" aria-pressed="false">自转</button><button id="reset">复位</button><button id="shot">留影</button></div>
+   </div>
+   <div class="notice" id="notice" role="status" hidden></div>
+  </section>
+  <aside class="sources" aria-label="图片校准">
+   <div class="sourceContent"><div id="refs"></div>
+    <button class="link muted" id="clearAll">清空本机工作台</button>
+    <p class="muted"><b>仅在本机处理</b>　请使用有权使用的成年角色设定图。图片与拟合模型不会发送到研究站。</p>
+   </div>
+   <div class="sticky"><button id="generate" class="accent" disabled>生成三维模型</button></div>
+  </aside>
+  <aside class="details" aria-label="细化与应用">
+   <div class="rail" id="controlTabs" role="group" aria-label="模型操作"><button data-tab="sculpt" aria-pressed="true">比例</button><button data-tab="brush">雕刻</button><button data-tab="install">应用与导出</button></div>
+   <div class="detailScroll">
+    <section id="sculpt">
+     <div class="sectionHead"><h2>轮廓与比例</h2><button id="standard" class="link">恢复默认</button></div>
+     <label class="field">网格精度<select id="resolution">
+       <option value="96">96　·　草稿</option><option value="144">144　·　标准</option>
+       <option value="208" selected>208　·　精细</option><option value="288">288　·　高精</option><option value="320">320　·　最高</option>
+      </select></label>
+     <div id="controls"></div>
+     <label class="sw"><input type="checkbox" id="strict">严格按全部轮廓求交</label>
+     <label class="sw"><input type="checkbox" id="projection" checked>高清参考图投影</label>
+     <p class="muted" id="projectionInfo">只影响当前预览，导出与应用可另行烘焙贴图。</p>
+     <button id="next" class="secondary">指定居民或导出模型　→</button>
+    </section>
+    <section id="brush" hidden>
+     <div class="sectionHead"><h2>局部雕刻</h2><button id="backToView" class="link">回到旋转</button></div>
+     <p class="muted" id="brushHint">生成模型或载入造型包后，可直接在三维表面拖动笔刷。</p>
+     <div id="brushButtons" role="group" aria-label="局部雕刻模式">
+      <button data-brush="drag">推拉</button><button data-brush="smooth">抹平</button>
+      <button data-brush="inflate">外扩</button><button data-brush="deflate">内收</button>
+     </div>
+     <label class="range" for="brushSize">笔刷半径<output id="radiusText">36 mm</output><input id="brushSize" type="range" min="6" max="150" step="1" value="36"></label>
+     <label class="range" for="brushStrength">力度<output id="strengthText">55%</output><input id="brushStrength" type="range" min="5" max="100" step="1" value="55"></label>
+     <label class="sw"><input type="checkbox" id="mirror">左右对称编辑</label>
+     <div class="pair brushHistory"><button id="undo" disabled>撤销</button><button id="redo" disabled>恢复</button></div>
+     <p class="muted" id="brushStatus" role="status"></p>
+     <details class="more">
+      <summary>怎样修改局部形状</summary>
+      <p>选一个笔刷，直接在模型表面拖动。滚轮放大，按住空格旋转，右键或 Shift 拖动平移。触屏用单指雕刻，双指缩放，结束后点「回到旋转」。</p>
+      <p>Ctrl / ⌘ + Z 撤销，按住 Shift 可恢复。局部雕刻会保留贴图和三角形连接。重新生成会换掉当前网格，请先导出造型包。</p>
+     </details>
+     <button id="brushNext" class="secondary">指定居民或导出模型　→</button>
+    </section>
+    <section id="install" hidden>
+     <div id="npcFields"><div class="sectionHead"><h2>当地角色库</h2><span class="muted" id="count"></span></div>
+     <p id="scope" class="muted"></p>
+     <label class="field">选择居民<select id="resident"></select></label>
+     <div class="binding" id="binding"></div>
+     <div class="pair" id="manage" hidden><button id="reopen">载入造型</button><button id="remove">恢复原貌</button></div>
+     </div>
+     <label class="field">本机造型名<input id="label" maxlength="32" value="旅人行装" autocomplete="off"></label>
+     <label class="field">贴图与导出<select id="texture"><option value="0">轻量 · 顶点色</option><option value="1024">烘焙 · 1K 贴图</option><option value="2048" selected>烘焙 · 2K 贴图</option></select></label>
+     <button id="apply" class="accent" disabled>应用到此人</button>
+     <button id="asPlayer" class="secondary" disabled>用作我的本体</button>
+     <p id="applied" role="status" class="muted"></p>
+     <h2>导出模型</h2>
+     <div class="pair"><button id="glb" disabled>GLB 模型</button><button id="obj" disabled>OBJ 顶点色</button></div>
+     <div class="pair"><button id="pack" disabled>保存造型包</button><button id="import">读造型包</button></div>
+     <p id="exportTip" class="muted">.hylook 可跨设备导入本游戏。GLB 与 OBJ 均为米制静态网格，OBJ 只保留顶点色。分享文件前请确认你愿意公开其中的外观。</p>
+     <input id="files" type="file" accept=".hylook,application/octet-stream" hidden>
+    </section>
+    <section id="results">
+     <h2>生成结果</h2>
+     <dl id="metrics"></dl>
+     <p id="report" class="muted">尚未生成模型。正侧两面相差 90° 时，轮廓最容易对齐。</p>
+    </section>
+   </div>
+  </aside>
+ </div>
+ <dialog id="guide">
+  <div class="sectionHead"><h2>制作一个可入世的角色</h2><button id="closeHelp" aria-label="关闭使用说明">×</button></div>
+  <ol>
+   <li>使用同一成年角色相同站姿的正面与侧面图。人物要完整，背景尽量纯净，也可以用一张横排五视图。支持 PNG、JPEG、WebP。</li>
+   <li>检查每张图的角度、头顶与脚底。左侧面鼻尖朝画面右边为 +90°。用「剪影」检查发丝、手脚与背包，缺失处可补回。</li>
+   <li>生成后拖动旋转，滚轮缩放，按住 Shift 拖动平移。可用素模和线框检查表面，再调比例或校准参考图重新生成。</li>
+   <li>在「雕刻」页选择推拉、抹平、外扩或内收，在模型表面微调局部。需要修正两侧时启用左右对称。重新生成会清除局部雕刻。</li>
+   <li>想自己穿成这个角色，可在「应用与导出」中选择「用作我的本体」。模型只保存在本机，换设备时请一起携带 .hylook 备份。</li>
+   <li>从游戏的居民对话、众生名册或菜单打开工坊，选定当世居民并应用。造型只绑定该次开局的这一代人。导出造型包可在其他设备恢复。</li>
+  </ol>
+  <p>重建使用多视图轮廓交集。凹陷、遮挡和姿态差异需要人工修正，精度受原图限制。行走和转头在游戏中近似驱动，导出的模型没有骨骼。所有参考图都留在本机。</p>
+ </dialog>
+ <dialog id="confirmDialog"><h2 id="question"></h2><p id="explain"></p><div class="pair"><button id="noop">取消</button><button id="yes" class="accent">确认</button></div></dialog>
+</main>
+<script src="src/core/math.js?v=0.9.0"></script>
+<script src="src/core/traveler-profile.js?v=0.9.0"></script>
+<script src="src/core/resident-data.js?v=0.9.0"></script>
+<script src="src/characters/traits.js?v=0.9.0"></script>
+<script src="src/characters/generations.js?v=0.9.0"></script>
+<script src="src/core/npc-costumes.js?v=0.9.0"></script>
+<script src="src/core/local-avatar.js?v=0.9.0"></script>
+<script src="src/ui/reference-views.js?v=0.9.0"></script>
+<script src="src/characters/visual-hull.js?v=0.9.0"></script>
+<script src="src/graphics/view-projection.js?v=0.9.0"></script>
+<script src="src/characters/sculpt-brush.js?v=0.9.0"></script>
+<script src="src/graphics/mesh-preview.js?v=0.9.0"></script>
+<script src="src/ui/workshop.js?v=0.9.0"></script>
+</body>
+</html>

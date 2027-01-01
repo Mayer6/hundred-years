@@ -13,7 +13,7 @@ const face=Function(source(['core/math','graphics/geometry','characters/crowd','
  'characters/portrait','characters/facial-rig'])+'\nreturn {makeFaceBind,bakeFaceLayer,faceMotionGLSL,hash}')();
 const makeRenderer=Function('Map','location','matchMedia','Stream','faceMotionGLSL','makeFaceBind',
  'bakeFaceLayer','innerWidth','innerHeight','devicePixelRatio',
- source(['core/math','graphics/geometry','graphics/atmosphere','graphics/textures',
+ source(['core/math','core/npc-costumes','graphics/geometry','graphics/atmosphere','graphics/textures',
  'graphics/traveler-materials','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics',
  'graphics/foot-contact','graphics/crowd-stream','graphics/portraits','characters/humans',
  'graphics/renderer'])+'\nreturn renderer');

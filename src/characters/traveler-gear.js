@@ -1,7 +1,7 @@
 'use strict';
 // Field kit for the 1.74 m traveller. Coordinates in metres. The panels and
 // embroidery share the same parametric torso as the garment underneath.
-function buildTravelerGear(g,detail=1){
+function buildTravelerGear(g,detail=1,appearance=null){
  const hi=detail>.72, D=(a,b)=>hi?a:b;
  const {PI,sin,cos,sqrt,pow,abs,sign,exp,hypot,min,max}=Math,tw=2*PI;
  const orig=g.material,originalBone=g.bone,mat=m=>g.material=m;
@@ -13,7 +13,12 @@ function buildTravelerGear(g,detail=1){
   bell=x=>exp(-x*x),signed=(x,p)=>sign(x)*pow(abs(x),p),
   seq=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n,i));
  const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
- const red='#a2282d',shadow='#60202a',berry='#851f26',trim='#4a2427',silk='#ddc7ac',
+ const palette=[
+  ['#a2282d','#60202a','#851f26','#4a2427'],['#205f5d','#133338','#184743','#123033'],
+  ['#365681','#253551','#253f63','#192b40'],['#845447','#4b3231','#664239','#3b2823'],
+  ['#5b3f68','#38273e','#493054','#302039'],['#343337','#19191d','#232327','#1c1c1e']
+ ];
+ const [red,shadow,berry,trim]=palette[appearance?.coat||0],silk='#ddc7ac',
   hide='#27272b',black='#19191d',welt='#363439',sole='#17171a',cloth='#4c4a40',olive='#565345',
   tape='#444236',tapeEdge='#35342b',steel='#aca69a',gun='#635f56',stud='#898474',thread='#8a8067';
  // Each patch is evaluated once per vertex. Across the periodic edge,
@@ -137,6 +142,14 @@ function buildTravelerGear(g,detail=1){
   grid(D(22,12),D(4,2),(u,t)=>collar(u,t,-.003),silk,s>0);
   pipe(D(18,9),u=>collar(u,1,-.001),.0018,'#c7bfb2');
   pipe(D(8,4),u=>collar(0,u),.0016,trim);
+  if(appearance?.detail===1)return;
+  if(appearance?.detail===2){
+   for(const n of [-1,1]){
+    pipe(D(34,15),t=>C(.065+.104*t,.5+.31*t+n*.019,.0035),.00196,n===1?silk:steel);
+    pipe(D(34,15),t=>C(.07+.12*t,.44+.31*t+n*.006,.0033),.00088,silk)
+   }
+   return
+  }
   // A forked spray of satin-stitched blossom. Each petal follows the cloth
   // rather than lying in a plane across the bust.
   mat(2);
@@ -573,6 +586,6 @@ function buildTravelerGear(g,detail=1){
   g.bone=s<0?1:2;sleeve(s);glove(s);
   g.bone=s<0?3:4;boot(s)
  }
- g.bone=0;waist();pack();
+ g.bone=0;waist();if(!appearance||appearance.pack)pack();
  mat(orig);g.bone=originalBone
 }

@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../src');
 const read=file=>fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const modules=['core/math','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
+const modules=['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
   'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
   'characters/humans','characters/attire','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
   'scenes/harbor','scenes/wilderness','scenes/world'];
@@ -22,7 +22,7 @@ const scripts=modules.map(read).join('\n')+`
  }
 `+read('game');
 const nil=()=>{},clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
-function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=false}={}){
+function make({hash='',saved=new Map(),consent=true,width=1600,height=900,coarse=false,ready=false}={}){
  const elements=new Map(),handlers={},style={},ctx=new Proxy({},{get:(o,k)=>o[k]||nil});
  const el=id=>{
   if(!elements.has(id)){
@@ -45,10 +45,11 @@ function make({hash='',saved=new Map(),width=1600,height=900,coarse=false,ready=
  };
  const document={hidden:false,createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
  const window={innerWidth:width,innerHeight:height,ready,matchMedia:()=>({matches:coarse}),addEventListener:(k,h)=>handlers[k]=h};
- const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
+ if(consent&&!saved.has('hundred-years/research/consent-v1'))saved.set('hundred-years/research/consent-v1','yes.01020304a1b2c3d4');
+ const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
  const app=Function('performance','advanceWall','location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
-  return {Sim,TravelerView,Chronicle,PalaceChronicle,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
+  return {Sim,TravelerView,TravelerProfile,NPCCostumes,LocalAvatar,AvatarLibrary,Research,Workbench,StudyPanel,checkConfig,Chronicle,PalaceChronicle,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
     get state(){return state},get level(){return level},get cam(){return cam},get modal(){return modal},get demo(){return demo},
     get nav(){return nav},get person(){return conversation},get goal(){return goal},get ops(){return ops},get t(){return elapsed},
     get hour(){return hour},get busy(){return busy},get speed(){return speed},

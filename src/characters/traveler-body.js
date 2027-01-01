@@ -81,7 +81,9 @@ function travelerTorsoPoint(y,theta){return travelerSurface.point(y,theta)}
 // All detail is modelled with cross sections and per-vertex pigments.
 // Only visible skin is generated. The athletic top and two cut-and-sewn
 // panels of shorts form the opaque torso and pelvic surfaces themselves.
-function buildTravelerBody(g,detail=1){
+function buildTravelerBody(g,detail=1,appearance=null){
+ const covered=!!appearance&&(appearance.frame===1||appearance.wear!==0);
+ const sport=appearance?.wear===2;
  const {PI,sin,cos,abs,sqrt,round,exp,min,max,hypot,sign}=Math,T=2*PI;
  const {point,profile,bell,ramp,ease}=travelerSurface;
  const fine=detail>.72,num=(hi,lo)=>fine?hi:lo;
@@ -94,7 +96,7 @@ function buildTravelerBody(g,detail=1){
    (max(0,min(255,round(g)))<<8)+max(0,min(255,round(b)))).toString(16).slice(1);
  const skin=(light=0,red=0,cool=0)=>rgb(237+light+red-2*cool,193+light-red*.66-cool,175+light-red*.68+cool);
  const slate=(bright=0,edge=0)=>rgb(38+bright+edge,37+bright+edge*.17,40+bright-edge*.55);
- const sage=(bright=0)=>rgb(101+bright,104+bright*.98,93+bright*.89);
+ const sage=(bright=0)=>sport?rgb(53+bright,54+bright*.94,59+bright*.91):rgb(101+bright,104+bright*.98,93+bright*.89);
  // Evaluate a surface only once per vertex. Derivatives use the final
  // shaped grid, shared across the longitude seam and mirrored halves.
  function grid(nx,ny,mat,fn,pigment,reverse=false,loop=false,checkFold=false){
@@ -160,6 +162,7 @@ function buildTravelerBody(g,detail=1){
  const neckline=a=>{
   const v=cos(a),u=abs(sin(a)),back=v<0;
   const shoulder=(back?1.398:1.352)+(back?.034:.080)*ramp(.025,.79,u);
+  if(covered)return mix(1.398,back?1.429:1.415+.014*u,ramp(.07,.64,abs(v)));
   return mix(1.374,shoulder,ramp(.03,.58,abs(v)))
  };
  const abdominalPoint=(u,v)=>{
@@ -175,7 +178,18 @@ function buildTravelerBody(g,detail=1){
   return skin(-shadow+1.6*tendon-53*pocket-3.1*f*bell(x/.009)*bell((y-1.20)/.071),
    2.7*f*bell((y-1.11)/.051)+11*pocket,.88*ramp(.093,.126,a))
  }
- grid(num(116,52),num(50,22),1,abdominalPoint,middleColor,false,true);
+ if(!covered)grid(num(116,52),num(50,22),1,abdominalPoint,middleColor,false,true);
+ else{
+  // Folds gathered at the belt and seams that follow the torso.
+  const tucked=(u,v,d=0)=>{
+   const a=u*T,y=mix(1.042-.009*cos(a),band(a)+.003,v);
+   const ripples=.0026*sin(27*v+1.55*sin(a*3)+.65*cos(a))*bell((v-.28)/.28)
+    +.00125*cos(15*v-5*a)+.0012*sin(a*13+v*1.64);
+   return roundBody(y,a,d+.0024+(.0062*bell((v-.46)/.39)+ripples)*sin(PI*v))
+  };
+  grid(num(116,52),num(50,22),2,tucked,(u,v)=>sage(-13*bell(v/.17)+2*sin(15*v-5*u*T)-6*bell((v-1)/.08)),false,true);
+  for(const u of [.25,.75])cord(t=>tucked(u,t,.0009),num(27,12),.00093,slate(8));
+ }
  grid(num(112,48),num(42,20),1,(u,v)=>{
   const a=T*u,y=v<.43?mix(neckline(a)-.002,1.443,v/.43):mix(1.443,1.56,(v-.43)/.57);
   return point(y,a)
@@ -293,6 +307,19 @@ function buildTravelerBody(g,detail=1){
  };
  for(const side of sides){
   g.bone=side<0?3:4;
+  if(covered){
+   const pant=(u,v,offset=0)=>{
+    const a=T*u,p=legs(side,a,v),y=p[1],s=sin(a),f=cos(a);
+    const pleat=(.0029*cos(135*y+1.8*s)+.0017*sin(194*y+3.12*f))*bell((y-.57)/.067);
+    const boot=.0032*cos(158*y-2.42*f)*bell((y-.454)/.051);
+    const dr=offset+(.0045+pleat+boot+.00148*sin(13*a+8*y))*ramp(.391,.465,y)*(1-ramp(.86,.951,y));
+    return [p[0]+side*dr*s,y,p[2]+dr*f]
+   };
+   grid(num(68,32),num(104,49),2,(u,v)=>pant(u,v),(u,v,[x,y,z])=>
+    slate((sport?8:1)+3.4*cos(u*T)-3*bell((y-.43)/.039)+2.5*sin(y*86+u*8)),side<0,true);
+   for(const u of [.231,.258])cord(t=>pant(u,.167+t*.818,.0009),num(61,24),.0011,slate(sport?29:12));
+   continue
+  }
   grid(num(72,30),num(121,46),1,(u,v)=>legs(side,T*u,v),(u,v,[x,y,z])=>{
    const a=u*T,s=sin(a),f=cos(a),front=max(0,f),rear=max(0,-f);
    const inside=max(0,-s),h=hemline(s,f),knee=bell((y-.596)/.034)*front**2;

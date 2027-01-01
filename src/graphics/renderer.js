@@ -30,6 +30,7 @@ function renderer(canvas){
  uniform vec4 pos; uniform float size;
  uniform float motion,clock,fold,wheelAngle;
  ${travelerMotionGLSL}
+ ${visitorMotionGLSL}
  vec3 tilt(vec3 p){
   if(motion==1.||motion==8.){
    float a=motion==8.?wheelAngle:clock*.284;
@@ -43,8 +44,11 @@ function renderer(canvas){
   if(motion==7.)skinHuman(v,norm);
   if(motion==9.){
    v=travelerExpression(v,boneId);
+   v=trShape(v,surfaceType,norm);
    travelerPosition(v,norm,boneId,clock);
+   v*=trBuild.x;
   }
+  if(motion==10.)visitorPosition(v,norm,boneId,clock);
   if(motion==5.){
    // Bring both hands and the lamp back from nearby walls. The upper
    // sleeves interpolate to stationary shoulders. Feet stay in place.
@@ -88,10 +92,11 @@ function renderer(canvas){
  vec3 toLight(vec3 v,float width,float rangeZ){vec3 l=sun;vec3 r=normalize(cross(l,vec3(0,1,0)));vec3 u=cross(r,l);
  return vec3(dot(v,r)/width,dot(v,u)/width,-dot(v,l)/rangeZ);}
  `;
- const depth=program(local+`void main(){
+ const depth=program(local+`out vec2 cardUV;flat out float card;void main(){
+  cardUV=chartUV;card=motion==9.?surfaceType:0.;
   vec3 nn;vec3 P=worldPos(nn);
   gl_Position=vec4(closePass>.5?toLight(P-faceCentre,.48,1.25):toLight(P-center,28.,88.),1.);
- }`,`void main(){}`);
+ }`,`in vec2 cardUV;flat in float card;${travelerCutoutGLSL}\n void main(){trCut(card,cardUV);}`);
  const main=program(local+`uniform vec3 eye,rightV,upV,front;
  uniform float aspect,focal;
  out vec3 N,C,P,L,localPoint,closeLight;out vec2 surfaceUV;flat out float material,chart;
@@ -115,12 +120,36 @@ function renderer(canvas){
  function dispose(m){
   for(const buf of [m.b,m.mat,m.rig,m.uv,m.samples])if(buf)gl.deleteBuffer(buf);
   if(m.delta)gl.deleteTexture(m.delta);
+  if(m.outfit)gl.deleteTexture(m.outfit);
   gl.deleteVertexArray(m.vao)
+ }
+ function applyDye(mesh,atlas,shader){
+  const slot=11;
+  gl.uniform1f(shader.useCostume,atlas&&mesh.uv?1:0);
+  gl.uniform1i(shader.costumeMap,atlas&&mesh.uv?slot:3);
+  if(!atlas||!mesh.uv)return;
+  gl.activeTexture(gl.TEXTURE0+slot);
+  if(!mesh.outfit){
+   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+   const {width,height,pixels}=atlas;
+   const levels=1+Math.floor(Math.log2(width));
+   gl.texStorage2D(gl.TEXTURE_2D,levels,gl.RGBA8,width,height);
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.generateMipmap(gl.TEXTURE_2D);mesh.outfit=tex;mesh.bytes+=Math.ceil(width*height*16/3)
+  }else gl.bindTexture(gl.TEXTURE_2D,mesh.outfit);
+  gl.activeTexture(gl.TEXTURE0)
  }
  function mesh(key,gen){
   if(cache.has(key)){const m=cache.get(key);m.seen=tick;return m}
-  const g=new Geometry(123);gen(g);
-  return upload(key,new Float32Array(g.data),g.types?new Uint8Array(g.types):null,g.bones?new Uint8Array(g.bones):null,g.uvs?new Float32Array(g.uvs):null)
+  const modern=key.startsWith('avatar:custom:')||key.startsWith('avatar:yao:');
+  const n=key.includes(':face:')?(key.includes(':0.')?915000:475000):key.includes(':gear:')?300000:375000;
+  const g=modern?new PackedGeometry(key.endsWith('H')?n:146000):new Geometry(123);gen(g);
+  const typed=(a,T)=>a==null?null:a instanceof T?a:new T(a);
+  return upload(key,typed(g.data,Float32Array),typed(g.types,Uint8Array),typed(g.bones,Uint8Array),typed(g.uvs,Float32Array))
  }
  // Reserve space before allocation. Rapid paging can generate many meshes
  // between two periodic sweeps, particularly for locally opened files.
@@ -250,15 +279,18 @@ function renderer(canvas){
       const surface=o.fur?3:o.timber?2:o.female?1:0;
       gl.uniform4f(shader.phenotype,o.identity||0,o.maturity||0,o.complexion||0,surface)
      }
-     gl.uniform1f(shader.category,o.mesh.key==='peaks'?-2:o.flat?-1:o.traveler?3:o.portrait?2:o.person?1:0)
+     if(o.costume)applyDye(o.mesh,o.wardrobe,shader);
+     gl.uniform1f(shader.category,o.mesh.key==='peaks'?-2:o.flat?-1:o.costume?o.selfCamera?5:4:o.traveler?3:o.portrait?2:o.person?1:0)
     }
     const id=o.mesh.key;
-    const motion=o.traveler?9:o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait||o.poseWithSpeaker?3:id.startsWith('lod:town:boat')?4:0;
+    const motion=o.costume?10:o.traveler?9:o.angle!==undefined?8:o.joints?7:id.startsWith('lod:farm:')?6:o.hands?5:o.wheel?1:id.startsWith('lod:foliage')||id.startsWith('tree')?2:o.portrait||o.poseWithSpeaker?3:id.startsWith('lod:town:boat')?4:0;
     if(o.joints){
      gl.uniform1f(shader.streetAffect,o.affect||0);
      gl.uniformMatrix4fv(shader['joints[0]'],false,o.joints)
     }
+    if(motion===10)gl.uniform4fv(shader.visitorPose,o.visitorPose);
     if(motion===9){
+     applyTravelerIdentity(gl,shader,o.appearance);
      gl.uniform4fv(shader.travelerPose,o.pose);gl.uniform4fv(shader.trExpression,o.expression)
     }
     if(motion===8)gl.uniform1f(shader.wheelAngle,o.angle);
@@ -296,6 +328,7 @@ function renderer(canvas){
   gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);gl.disable(gl.DEPTH_TEST);prepare(sky);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);prepare(main);gl.uniform3f(main.eye,x,y,z);
   bank.bind(main);
+  gl.uniform1i(main.costumeMap,3);
   gl.uniform1i(main.portraitShadow,closeMap?9:0);
   gl.uniform1f(main.moonlit,camera.moonlit?1:0);
   gl.uniform1i(main.atlas,0);gl.uniform1f(main.texel,1/shadowSize);
@@ -358,5 +391,10 @@ function renderer(canvas){
   const fresh=cache;cache=previous;clear();cache=fresh;
   return next
  }
- return {mesh,crowd,portrait:portraits.request,render,clear,stage}
+ function dropOutfit(key){
+  if(!key.startsWith('actor:outfit:'))return;
+  const old=cache.get(key);if(!old)return;
+  dispose(old);cache.delete(key)
+ }
+ return {mesh,crowd,portrait:portraits.request,render,clear,stage,lookup,dropOutfit}
 }

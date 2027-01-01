@@ -1,0 +1,1 @@
+{"name":"hundred-years-research","private":true,"type":"module","scripts":{"test":"node --no-warnings tests.mjs"}}

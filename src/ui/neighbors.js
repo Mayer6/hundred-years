@@ -409,6 +409,7 @@ const guideView=(()=>{
   const stats=ai.stats();
   if(!stats.guide||stats.guide.id!==f.id){$('answerAction').innerHTML=note(esc(msg));return}
   closePanel();$('toast').hidden=true;
+  Research.npc(state,f,'ask',localWeather(state),hour);
   reflect(stats);socialView.announce(f,msg,4.5,'guide',2);hud()
  }
  function reflect(stats){

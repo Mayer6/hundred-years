@@ -58,6 +58,7 @@ const worldPanel=(()=>{
   let html='<div class="wpOverview"><section class="wpHero">'+skyArt(sky,h)+
    '<div class="wpAir"><small>'+esc((travel?.name||s.config.place)+' · '+mode)+'</small><strong>'+sky.temperature+'°</strong>'+
    '<span>'+sky.wind+'　·　降水倾向 '+sky.chance+'%</span></div></section><div class="wpForecast">'+forecast+'</div></div>';
+  html+=StudyPanel.advice(s);
   if(!w)html+=note('旧版旅程沿用原计分与天气。可查阅史料和模拟人口，改史请另开新旅程。');
   if(skyMode!=='auto')html+=note('正在使用手动天色。预报和作物仍看模拟天气。')+chip('sky:auto','恢复随日历变化');
   const court=PalaceChronicle.windowFor(s);
