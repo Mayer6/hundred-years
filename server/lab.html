@@ -16,7 +16,7 @@
 <div class="row"><button data-move="left">←</button><button data-move="forward">↑</button><button data-move="back">↓</button><button data-move="right">→</button><button id="see">观察</button><button id="wait">一天后</button><button id="month">一月后</button></div>
 <div class="row"><button id="talk">与选中人物攀谈</button><button id="farm">开试田</button><button id="trade">市集售粮</button><button id="relief">开仓赈济（本坊）</button><button id="aid">给选中住户送粮</button><button id="sync">同步</button><button id="fork">从当前分叉</button><button id="stories">查看故事</button></div>
 <div class="row"><button id="showPoints">历史节点</button><select id="pastPoint" aria-label="已保存历史节点" hidden></select><button id="pastFork" hidden>从所选节点分叉</button></div><small id="pointNote"></small>
-<p id="selected"></p><div class="relax-panel" id="relaxPanel">
+<p id="selected"></p><div id="commitmentPanel" class="relax-card" hidden></div><div class="relax-panel" id="relaxPanel">
 <h3>百年日常 · 实验地块</h3><small>同一时间线、同一口粮；无签到、可随时离开。</small>
 <div class="relax-card"><b>河边垂钓</b><div class="pond" aria-label="浮漂水面"><span class="float" id="bobber" data-drift="none"></span></div><small id="fishText"></small><div class="row"><button id="cast">抛竿</button><button data-reel="left">← 左收</button><button data-reel="center">↑ 中收</button><button data-reel="right">右收 →</button><button id="cancelFish">收空竿</button></div></div>
 <div class="relax-card"><b>小小田园</b><div class="bed" id="gardenBed" aria-label="作物生长状态"></div><small id="gardenText"></small><div class="row"><button id="sow">播种</button><button id="water">浇水</button><button id="grow">等到成熟</button><button id="harvest">收获</button><button id="clearPlot">清理</button></div></div></div><div class="relax-card" id="courierPanel"><b>托付商路消息</b><small id="courierText"></small><div class="row"><button id="sendCourier">一钱 · 托付市价消息</button><button id="controlRoute" hidden>假设关闭高昌至碎叶</button></div><small id="courierStatus"></small></div><div id="authorStories"></div><div id="storyPreview"></div><h3>持续人口记录</h3><div id="people"></div></section>
@@ -28,14 +28,23 @@ function info(t){$('status').textContent=t}
 async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){info(e.message)}finally{busy=false}}
 const base=()=>'/v1/worlds/'+world.id;
 async function load(id){selected=null;$('pastPoint').hidden=true;$('pastFork').hidden=true;$('pointNote').textContent='';Object.assign(camera,{x:0,z:3,yaw:0});$('storyPreview').replaceChildren();world=await api('/v1/worlds/'+id);$('worldId').value=id;$('world').style.display='block';await refresh()}
-async function refresh(){const region=Number($('region').value),offset=Number($('offset').value);world=await api(base()+'?region='+region);scene=await api(base()+'/scene?region='+region+'&offset='+offset);const records=await api(base()+'/contacts?limit=50');render(records)}
+async function refresh(){const region=Number($('region').value),offset=Number($('offset').value);world=await api(base()+'?region='+region);scene=await api(base()+'/scene?region='+region+'&offset='+offset);const records=await api(base()+'/contacts?limit=50');const commitments=await api(base()+'/commitments'+(selected?'?personId='+encodeURIComponent(selected):''));render(records);renderCommitments(commitments)}
 async function command(body){
  const cmd={commandId:crypto.randomUUID(),expectedRevision:world.revision,...body};
  world=await api(base()+'/commands',cmd);const e=world.effect;
- const text=e.kind==='story-choice'?'故事选择已记录。':e.kind==='relax'?e.memo:e.kind==='sight'?'见到 '+e.visible.length+' 人，新增 '+e.created+' 条身份记录。':e.kind==='aid'?'已送两份口粮，人物记录已更新。':e.kind==='talk'?'交谈结束，预计 '+e.queued+' 户内消息等待传递。'+(e.modeledTopic?' 对方'+e.modeledTopic+'。':''):e.kind==='wait'||e.kind==='clock'?'时间已推进。':'行动已结算。';
+ const text=e.kind==='commitment'?({promised:'只记录约定，未扣口粮。',declined:'暂不答应，不扣口粮。',fulfilled:'已兑现约定，送去两份口粮。',explained:'已当面说明，不扣口粮。'}[e.status]||'约定已更新。'):e.kind==='story-choice'?'故事选择已记录。':e.kind==='relax'?e.memo:e.kind==='sight'?'见到 '+e.visible.length+' 人，新增 '+e.created+' 条身份记录。':e.kind==='aid'?'已送两份口粮，人物记录已更新。':e.kind==='talk'?'交谈结束，预计 '+e.queued+' 户内消息等待传递。'+(e.modeledTopic?' 对方'+e.modeledTopic+'。':''):e.kind==='wait'||e.kind==='clock'?'时间已推进。':'行动已结算。';
  info(text+(e.delivered?' 已送达 '+e.delivered+' 条消息。':''));await refresh()
 }
 const map=$('map'),ctx=map.getContext('2d'),X=x=>250+x*17,Y=z=>45-z*15;
+function renderCommitments(data){
+ const panel=$('commitmentPanel');panel.replaceChildren();panel.hidden=!data.offer&&!data.items.length;
+ if(panel.hidden)return;
+ const title=document.createElement('b');title.textContent='与街坊的约定';panel.append(title);
+ const statusNames={promised:'约定中',declined:'暂不答应',fulfilled:'已兑现',explained:'已说明',overdue:'已过期，可说明',unavailable:'对象或玩家已无法赴约'};
+ const choice=(personId,promiseId,c,row)=>{const b=document.createElement('button');b.textContent=c.label;b.disabled=c.available===false||world.state.dead||selected!==personId;b.onclick=()=>task(()=>command({kind:'commitment',personId,promiseId,choice:c.id,offset:scene.offset,camera}));row.append(b)};
+ if(data.offer){const p=document.createElement('p');p.textContent=data.offer.title+'。最早第 '+data.offer.earliestDay+' 日，约定在第 '+data.offer.dueDay+' 日前完成。答应不扣粮，也可拒绝。';panel.append(p);const row=document.createElement('div');row.className='row';for(const c of data.offer.choices)choice(data.offer.personId,data.offer.id,c,row);panel.append(row)}
+ for(const item of data.items){const p=document.createElement('p');p.textContent=item.title+' · '+statusNames[item.status]+' · 第 '+item.dueDay+' 日前。';panel.append(p);if(item.options.length){const row=document.createElement('div');row.className='row';for(const c of item.options)choice(item.personId,item.id,c,row);panel.append(row)}}
+}
 function relaxRender(){
  const a=world.relax,f=a.fish,g=a.garden,p=g.plot;
  $('bobber').dataset.drift=f.active?f.drift:'none';
@@ -76,7 +85,10 @@ $('fork').onclick=()=>task(async()=>{const copy=await api(base()+'/forks',{expec
 $('showPoints').onclick=()=>task(async()=>{const result=await api(base()+'/points?limit=100');const sel=$('pastPoint');sel.replaceChildren();for(const p of result.points){const o=document.createElement('option');o.value=String(p.revision);o.textContent='版本 '+p.revision+' · 第 '+p.day+' 日';sel.append(o)}sel.hidden=false;$('pastFork').hidden=false;$('pointNote').textContent='已记录 '+result.total+' 个版本点；显示最近 '+result.points.length+' 个，选择其中一点开启独立时间线。';});
 $('pastFork').onclick=()=>task(async()=>{const fromRevision=Number($('pastPoint').value);const copy=await api(base()+'/forks',{expectedRevision:world.revision,fromRevision,commandId:crypto.randomUUID(),label:'历史版本 '+fromRevision});await load(copy.id);info('已从版本 '+fromRevision+' 建立独立分支，原世界保留。')});
 $('stories').onclick=()=>task(async()=>{const items=await api(base()+'/stories?region='+scene.region);$('storyPreview').replaceChildren();for(const item of items){const h=document.createElement('h4');h.textContent=item.output.title;const p=document.createElement('p');p.textContent=item.output.prompt+' '+item.output.reason;$('storyPreview').append(h,p);
- const model=item.modelPreview;if(model){const names={farm:'种植',work:'做工',explore:'探索',irrigate:'修水渠',relief:'赈济',craft:'手作',teach:'授业',rest:'休息',observe:'观察',organize:'互助',trade:'交易',petition:'议事',plant:'植树',abstain:'暂不参与'},m=document.createElement('small');m.textContent='实验模型建议：生计 '+(names[model.ranking.survival[0]?.action]||'无')+' · 公益 '+(names[model.ranking.community[0]?.action]||'无')+'。仅建议，不自动结算。';$('storyPreview').append(m)}}});
+ const names={farm:'种植',work:'做工',explore:'探索',irrigate:'修水渠',relief:'赈济',craft:'手作',teach:'授业',rest:'休息',observe:'观察',organize:'互助',trade:'交易',petition:'议事',plant:'植树',abstain:'暂不参与'};
+ const help=document.createElement('small');help.textContent='按当前世界状态试算，尚未执行。以下选项没有唯一正确的人生选择。';$('storyPreview').append(help);
+ for(const c of item.output.choices){const line=document.createElement('p');line.textContent=(names[c.action]||c.action)+(c.available&&c.effect?' · 天数 '+c.effect.day+' · 口粮 '+(c.effect.food>0?'+':'')+c.effect.food+' · 钱 '+(c.effect.coins>0?'+':'')+c.effect.coins:' · '+(c.reason||'暂不可选'));$('storyPreview').append(line)}
+ }});
 $('resume').onclick=()=>task(()=>load($('worldId').value.trim()));
 $('see').onclick=()=>task(()=>command({kind:'sight',region:scene.region,offset:scene.offset,camera}));
 $('wait').onclick=()=>task(()=>command({kind:'wait',days:1}));$('month').onclick=()=>task(()=>command({kind:'wait',days:30}));

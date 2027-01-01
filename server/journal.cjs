@@ -13,7 +13,8 @@ const tables={
  local_exposure_receipts:['event_id','kind','region','person_id'],
  couriers:['courier_id'],
  courier_hops:['courier_id','step'],
- corridor_controls:['edge_id']
+ corridor_controls:['edge_id'],
+ commitments:['promise_id']
 };
 const derived=new Set(['last_day','age','active_current','alive','health','assets','activity']);
 function createJournal(db){

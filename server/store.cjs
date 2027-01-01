@@ -3,7 +3,7 @@ const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('nod
 const G=require('./global.cjs');
 const People=require('./people.cjs');
 const Relax=require('./relax.cjs');
-const Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs');
+const Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs'),Commitments=require('./commitments.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
@@ -39,6 +39,8 @@ function openStore(file){
  CREATE TABLE IF NOT EXISTS courier_hops(world TEXT NOT NULL REFERENCES worlds(id), courier_id TEXT NOT NULL, step INTEGER NOT NULL, edge_id TEXT NOT NULL, from_node TEXT NOT NULL,to_node TEXT NOT NULL,depart_day INTEGER NOT NULL,due_day INTEGER NOT NULL,status TEXT NOT NULL,arrival_day INTEGER,exposure INTEGER,population_base INTEGER,PRIMARY KEY(world,courier_id,step),FOREIGN KEY(world,courier_id) REFERENCES couriers(world,courier_id));
  CREATE INDEX IF NOT EXISTS courier_hop_due ON courier_hops(world,status,due_day);
  CREATE TABLE IF NOT EXISTS corridor_controls(world TEXT NOT NULL REFERENCES worlds(id), edge_id TEXT NOT NULL, enabled INTEGER NOT NULL, changed_day INTEGER NOT NULL,PRIMARY KEY(world,edge_id));`);
+ db.exec(`CREATE TABLE IF NOT EXISTS commitments(world TEXT NOT NULL REFERENCES worlds(id),promise_id TEXT NOT NULL,person_id TEXT NOT NULL,slot INTEGER NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,created_day INTEGER NOT NULL,earliest_day INTEGER NOT NULL,due_day INTEGER NOT NULL,updated_day INTEGER NOT NULL,closed_day INTEGER,PRIMARY KEY(world,promise_id),FOREIGN KEY(world,person_id) REFERENCES residents(world,person_id));
+ CREATE INDEX IF NOT EXISTS commitments_person ON commitments(world,person_id,status);`);
  // Additive prototype schema migration; the original identity rows are untouched.
  const columns=new Set(db.prepare('PRAGMA table_info(residents)').all().map(c=>c.name));
  const worldColumns=new Set(db.prepare('PRAGMA table_info(worlds)').all().map(c=>c.name));
@@ -280,6 +282,72 @@ function openStore(file){
   }
   return queued
  }
+ function nearbyResident(id,r,command){
+  const resident=query('SELECT * FROM residents WHERE world=? AND person_id=? AND first_seen_day IS NOT NULL',id,command.personId);
+  checkInput(resident,'尚未见过这个人',409);
+  const target=r.society.person(resident.slot);
+  checkInput(target?.personId===resident.person_id,'人物已离开当前世代',409);
+  const offset=command.offset??0,c=M.camera(command.camera);
+  const actor=M.visible(r,target.region,offset,c).find(a=>a.id===target.personId);
+  checkInput(actor&&Math.hypot(actor.x-c.x,actor.z-c.z)<=4,'需靠近本人并看向他',409);
+  return {resident,target}
+ }
+ function commitmentView(id,r,personId){
+  const filter=personId===undefined?'':' AND person_id=?',params=personId===undefined?[id]:[id,personId];
+  const items=all('SELECT * FROM commitments WHERE world=?'+filter+' ORDER BY created_day DESC,promise_id LIMIT 200',...params).map(p=>{
+   const available=!r.s.dead&&r.s.food>=Commitments.terms.grain&&M.populationIdentityAt(r.s.config.seed,p.slot,Math.min(Sim.END,r.s.day+Commitments.terms.deliveryDays))?.personId===p.person_id&&!Sim.cost(r.s,'deliver','relief/'+p.slot);
+   return {id:p.promise_id,personId:p.person_id,status:p.status,createdDay:p.created_day,earliestDay:p.earliest_day,dueDay:p.due_day,updatedDay:p.updated_day,closedDay:p.closed_day,
+    title:Commitments.terms.title,options:Commitments.options(p,r.s.day,available)}
+  });
+  let offer=null;
+  if(personId!==undefined){
+   const person=query('SELECT * FROM residents WHERE world=? AND person_id=?',id,personId);
+   const current=person&&r.society.person(person.slot)?.personId===person.person_id;
+   offer=Commitments.offer(r.s.day,person,items[0],current,!r.s.dead)
+  }
+  return {items,offer,note:'这是一件可自由拒绝、兑现或说明的约定。世界不会自动扣除粮食。'}
+ }
+ function chooseCommitment(id,r,eventKey,command){
+  checkInput(Object.keys(command).every(k=>['kind','personId','promiseId','choice','offset','camera'].includes(k))&&typeof command.personId==='string'&&command.promiseId===Commitments.idFor(command.personId)&&['accept','decline','fulfil','explain'].includes(command.choice),'约定选择无效');
+  checkInput(!r.s.dead,'此生已尽，不能再作约定',409);
+  const {resident,target}=nearbyResident(id,r,command);
+  let p=query('SELECT * FROM commitments WHERE world=? AND promise_id=?',id,command.promiseId);
+  const choice=command.choice,beforeFood=r.s.food,day=r.s.day,T=Commitments.terms;
+  if(choice==='accept'||choice==='decline'){
+   const offer=Commitments.offer(day,resident,p,true,true);checkInput(offer,'没有可选的新约定',409);
+   const status=choice==='accept'?'promised':'declined';
+   run('INSERT INTO commitments VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,command.promiseId,target.personId,target.id,T.kind,status,day,offer.earliestDay,offer.dueDay,day,choice==='decline'?day:null);
+   remember(id,target.personId,eventKey,'promise-'+choice,day,choice==='accept'?'约好下次见面带两份口粮；尚未交付':'玩家暂不答应；尊重其选择');
+   return {kind:'commitment',promiseId:command.promiseId,personId:target.personId,status,foodDelta:0}
+  }
+  checkInput(p&&p.person_id===target.personId&&['promised','overdue'].includes(p.status),'此约定已结清或没有成立',409);
+  if(choice==='explain'){
+   run("UPDATE commitments SET status='explained',updated_day=?,closed_day=? WHERE world=? AND promise_id=?",day,day,id,p.promise_id);
+   remember(id,target.personId,eventKey,'promise-explain',day,'玩家当面说明无法兑现；没有扣除口粮');
+   return {kind:'commitment',promiseId:p.promise_id,personId:target.personId,status:'explained',foodDelta:0}
+  }
+  checkInput(p.status==='promised'&&day>=p.earliest_day&&day+T.deliveryDays<=p.due_day,'尚未到约定日或无法在期限内完成，可当面说明',409);
+  checkInput(M.populationIdentityAt(r.s.config.seed,target.id,day+T.deliveryDays)?.personId===p.person_id,'约定对象的世代将改变，不能把口粮交给继任者',409);
+  checkInput(!Sim.cost(r.s,'deliver','relief/'+target.id),'目前口粮或时间不足，可以当面说明',409);
+  // One exact rule preview, not model approximation. Avoid recording a
+  // successful handover if the player cannot complete the actual delivery.
+  const preview=structuredClone(r.s);Sim.act(preview,'deliver','relief/'+target.id);checkInput(!preview.dead,'目前无法安全完成这次交付，可以当面说明',409);
+  appendOp(id,r,'deliver','relief/'+target.id);
+  run("UPDATE commitments SET status='fulfilled',updated_day=?,closed_day=? WHERE world=? AND promise_id=?",r.s.day,r.s.day,id,p.promise_id);
+  run('UPDATE residents SET aid_count=aid_count+1 WHERE world=? AND person_id=?',id,target.personId);
+  remember(id,target.personId,eventKey,'promise-fulfil',r.s.day,'玩家兑现之前的约定，送来两份口粮');enrich(id,r,target);
+  const edge=influenceEvent(id,r,eventKey,'aid',target.region);
+  return {kind:'commitment',promiseId:p.promise_id,personId:target.personId,status:'fulfilled',foodDelta:r.s.food-beforeFood,deliveryGrain:T.grain,edge}
+ }
+ function settleCommitments(id,r){
+  for(const p of all("SELECT * FROM commitments WHERE world=? AND status IN ('promised','overdue')",id)){
+   const current=M.populationIdentityAt(r.s.config.seed,p.slot,r.s.day)?.personId===p.person_id;
+   if(!current||r.s.dead){
+    const at=Math.min(r.s.day,!current?M.populationIdentityAt(r.s.config.seed,p.slot,p.created_day).exitDay:Infinity,r.s.dead?r.s.deathDay??r.s.day:Infinity);
+    run("UPDATE commitments SET status='unavailable',updated_day=?,closed_day=? WHERE world=? AND promise_id=?",at,at,id,p.promise_id)
+   }else if(p.status==='promised'&&r.s.day>p.due_day)run("UPDATE commitments SET status='overdue',updated_day=? WHERE world=? AND promise_id=?",p.due_day+1,id,p.promise_id)
+  }
+ }
  function mutate(id,body){
   checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&typeof body.commandId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(body.commandId)&&integer(body.expectedRevision,0,100000000),'命令ID或版本无效');
   // Idempotency ignores expectedRevision for a retry, but not the command.
@@ -319,6 +387,8 @@ function openStore(file){
    }else if(command.kind==='act'){
     checkInput(['observe','work','eat','rest','farm','irrigate','teach','relief','explore','craft','plant','organize','petition','trade'].includes(command.action),'不支持的世界行动');
     appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
+   }else if(command.kind==='commitment'){
+    effect=chooseCommitment(id,r,eventKey,command);
    }else if(command.kind==='courier'){
     effect=dispatchCourier(id,r,eventKey,command);
    }else if(command.kind==='corridor-control'){
@@ -351,7 +421,7 @@ function openStore(file){
     const still=r.society.person(resident.slot);
     effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
    }else checkInput(false,'未知命令');
-   const delivered={...deliverDue(id,r),...settleCouriers(id,r)};refresh(id,r);r.revision=revision;
+   const delivered={...deliverDue(id,r),...settleCouriers(id,r)};settleCommitments(id,r);refresh(id,r);r.revision=revision;
    run('UPDATE worlds SET revision=?,hour=?,state_hash=? WHERE id=?',revision,r.hour,signature(r),id);
    const result={...snapshot(id,r,command.region??0),effect:{...effect,...delivered}};
    run('INSERT INTO commands VALUES(?,?,?,?,?,?)',id,revision,commandId,requestHash,JSON.stringify(command),JSON.stringify(result));
@@ -406,7 +476,7 @@ function openStore(file){
    const known=q.get(id,a.id);return {...a,seen:known?.first_seen_day!=null,detailLevel:known?.detail_level??0,heardCount:known?.heard_count??0,lastHeardDay:known?.last_heard_day??null,edgeExposure:known?knownExposure(id,a.id,r.s.day):null}
   })};
  }
- function stories(id,region=0){
+ function stories(id,region=0,diagnostic=false){
   const r=get(id);checkInput(integer(region,0,999),'地区无效');
   const {patterns,story}=require('../training/story-patterns.cjs'),selectedPatterns=r.s.config.worldPack?r.s.config.worldPack.storyPatterns.map(id=>patterns.find(p=>p.id===id)):patterns,record=Chronicle.current(r.s,true);
   if(!selectedPatterns.length)return [];
@@ -415,9 +485,10 @@ function openStore(file){
   const ids=[...new Set([selectedPatterns.some(p=>p.id===match)?match:null,selectedPatterns[offset].id,selectedPatterns[(offset+7)%selectedPatterns.length].id].filter(Boolean))];
   return ids.map(id=>{
    const result=story(r.s,M,patterns.find(p=>p.id===id),region);
-   return {...result,modelPreview:require('../training/transition.cjs').recommend(r.s,region,result.output.choices)}
+   return {...result,preview:{source:'exact-rule-snapshot',executed:false,revision:r.revision},...(diagnostic?{modelPreview:require('../training/transition.cjs').recommend(r.s,region,result.output.choices)}:{})}
   })
  }
+ function commitments(id,personId){const r=get(id);checkInput(personId===undefined||/^n\d{1,6}g\d{1,2}$/.test(personId),'人物ID无效');return commitmentView(id,r,personId)}
  function audit(id,limit=100,offset=0){
   get(id);checkInput(integer(limit,1,200)&&integer(offset,0,100000000),'分页无效');
   return all('SELECT revision,command_id,body,result FROM commands WHERE world=? ORDER BY revision LIMIT ? OFFSET ?',id,limit,offset).map(x=>({revision:x.revision,id:x.command_id,command:JSON.parse(x.body),effect:JSON.parse(x.result).effect}));
@@ -427,6 +498,6 @@ function openStore(file){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

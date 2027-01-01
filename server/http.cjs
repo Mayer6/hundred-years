@@ -43,7 +43,8 @@ function createServer(file){
    if(req.method==='GET'&&action==='exposures')return json(200,store.exposure(id,num('region',undefined)));
    if(req.method==='GET'&&action==='contacts')return json(200,store.contacts(id,num('limit',50),num('offset',0)));
    if(req.method==='GET'&&action==='scene')return json(200,store.scene(id,num('region',0),num('offset',0)));
-   if(req.method==='GET'&&action==='stories')return json(200,store.stories(id,num('region',0)));
+   if(req.method==='GET'&&action==='stories')return json(200,store.stories(id,num('region',0),u.searchParams.get('diagnostic')==='1'));
+   if(req.method==='GET'&&action==='commitments')return json(200,store.commitments(id,u.searchParams.get('personId')??undefined));
    if(req.method==='GET'&&action==='audit')return json(200,store.audit(id,num('limit',100),num('offset',0)));
    return json(404,{error:'路径不存在'})
   }catch(e){

@@ -10,7 +10,7 @@ const fixture=require('../training/models/transition-ridge-v1.json');
  async function req(u,body){const r=await fetch(base+u,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert(r.ok);return r.json()}
  assert.deepEqual(await req('/v1/transition-model'),report);
  for(const body of [{era:'tang',seed:990001,role:'artisan'},{pack:require('../worlds/myth-example.json'),seed:1090001,role:'poor'}]){
-  const world=await req('/v1/worlds',body),route='/v1/worlds/'+world.id,stories=await req(route+'/stories?region=3');assert(stories.length>=2);
+  const world=await req('/v1/worlds',body),route='/v1/worlds/'+world.id,normal=await req(route+'/stories?region=3'),stories=await req(route+'/stories?region=3&diagnostic=1');assert(normal.every(s=>s.preview.source==='exact-rule-snapshot'&&s.preview.executed===false&&!s.modelPreview));assert(stories.length>=2);
   for(const story of stories){const preview=story.modelPreview;assert(preview);assert.equal(preview.modelId,report.id);const actions=story.output.choices.filter(c=>c.available).map(c=>c.action).sort();
    for(const style of ['survival','community']){assert.deepEqual(preview.ranking[style].map(x=>x.action).sort(),actions);assert(preview.ranking[style].some(x=>x.action==='abstain'))}
    assert(preview.predictions.every(r=>Object.values(r.estimatedDelta).every(Number.isFinite)));
