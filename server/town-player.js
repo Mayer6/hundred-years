@@ -28,7 +28,7 @@ async function setupRender(){
 
 }
 function formatTime(hour){const sec=Math.round(hour*3600)%86400;return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':')}
-function hud(){const s=worldData.state;el('timeControl').hidden=sceneData?.terrain.scheduleVersion!==1;el('stats').textContent=worldData.calendarYear+'年 · 第'+worldData.day+'日 '+formatTime(worldData.hour)+'　口粮 '+s.food+'　钱 '+s.coins+'　已见 '+worldData.population.seen+'　'+(sceneData?.weather.label??'');el('worldId').value=worldData.id}
+function hud(){const s=worldData.state;el('timeControl').hidden=![1,2].includes(sceneData?.terrain.scheduleVersion);el('stats').textContent=worldData.calendarYear+'年 · 第'+worldData.day+'日 '+formatTime(worldData.hour)+'　口粮 '+s.food+'　钱 '+s.coins+'　已见 '+worldData.population.seen+'　'+(sceneData?.weather.label??'');el('worldId').value=worldData.id}
 async function sync(force=false){sceneData=await api(base()+'/scene?region=0');if(force||renderHash!==worldData.stateHash)await setupRender();hud()}
 async function load(id){renderReady=false;worldData=await api('/v1/worlds/'+id);if(worldData.render.scene!=='authoritative-town'){worldData=null;throw Error('此编号不是城坊实验时间线')}
  selected=null;focus='';await sync(true);el('setup').hidden=true;el('controls').hidden=false;el('actions').hidden=false;el('controls').style.display='grid';el('actions').style.display='flex';
@@ -77,7 +77,7 @@ document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListene
 function button(text,fn,disabled=false){const b=document.createElement('button');b.textContent=text;b.disabled=disabled;b.onclick=fn;return b}
 function panel(title){const d=el('panelContent');d.replaceChildren();const h=document.createElement('h3');h.textContent=title;d.append(h);el('panel').hidden=false;return d}
 function showPeople(){focus='people';const d=panel('视线内街坊');const sorted=[...sceneData.actors].sort((a,b)=>Math.hypot(a.x-sceneData.player.x,a.z-sceneData.player.z)-Math.hypot(b.x-sceneData.player.x,b.z-sceneData.player.z));
- for(const a of sorted){const b=button(a.name+' · '+a.job+(a.schedule?.destination?' · '+({home:'在家中',outbound:'前往',work:'在',return:'从此返回'})[a.schedule.phase]+a.schedule.destination:'')+' · '+Math.hypot(a.x-sceneData.player.x,a.z-sceneData.player.z).toFixed(1)+'m',()=>{selected=a.id;toast('已选 '+a.name);el('panel').hidden=true;focus=''});d.append(b)}}
+ for(const a of sorted){const b=button(a.name+' · '+a.job+(a.schedule?.destination?' · '+(a.schedule.phase==='home'?'在家中':({outbound:'前往',work:'在',return:'从',blocked:'暂时无法前往'})[a.schedule.phase]+a.schedule.destination+(a.schedule.phase==='return'?'返回':'')).trim():'')+' · '+Math.hypot(a.x-sceneData.player.x,a.z-sceneData.player.z).toFixed(1)+'m',()=>{selected=a.id;toast('已选 '+a.name);el('panel').hidden=true;focus=''});d.append(b)}}
 async function showPromises(){focus='promises';const data=await api(base()+'/commitments'+(selected?'?personId='+encodeURIComponent(selected):'')),d=panel('街坊的约定');
  const choose=(personId,promiseId,c)=>button(c.label,()=>task(async()=>{await command({kind:'commitment',personId,promiseId,choice:c.id});await showPromises()}),c.available===false||selected!==personId);
  if(data.offer){const p=document.createElement('p');p.textContent=data.offer.title+'。答应不预扣口粮。';d.append(p);for(const c of data.offer.choices)d.append(choose(data.offer.personId,data.offer.id,c))}
@@ -107,7 +107,7 @@ el('create').onclick=()=>task(async()=>load((await api('/v1/worlds',{era:'tang',
 el('resume').onclick=()=>task(()=>load(el('worldId').value.trim()));el('inspect').onclick=()=>showPeople();el('closePanel').onclick=()=>{el('panel').hidden=true;focus=''};
 el('talk').onclick=()=>task(async()=>{if(!selected){showPeople();return}await command({kind:'talk',personId:selected})});
 el('wait').onclick=()=>task(()=>command({kind:'wait',days:1}));el('promises').onclick=()=>task(showPromises);
-function showTime(){focus='time';const d=panel('世界时钟 · '+formatTime(sceneData.hour));const info=document.createElement('p');info.textContent='当前城坊有 '+sceneData.terrain.plannedRoutes+' 条试运行日程。仅观察到的时刻登记接触；跳过的时间不会虚构相遇。';d.append(info);
+function showTime(){focus='time';const d=panel('世界时钟 · '+formatTime(sceneData.hour));const info=document.createElement('p');info.textContent='当前城坊有 '+sceneData.terrain.plannedRoutes+' 条试运行日程。'+(sceneData.terrain.blockedRoutes?'另有 '+sceneData.terrain.blockedRoutes+' 条暂时受阻。':'')+'仅观察到的时刻登记接触；跳过的时间不会虚构相遇。';d.append(info);
  for(const [label,seconds] of [['+1秒',1],['+10秒',10],['+1分钟',60],['+1小时',3600]])d.append(button(label,()=>task(async()=>{await command({kind:'clock',seconds});showTime()})));
  const now=Math.round(sceneData.hour*3600),next=(7*3600+45*60-now+86400)%86400;if(next)d.append(button('到次个晨间出发时刻',()=>task(async()=>{await command({kind:'clock',seconds:next});showTime()})));
 }

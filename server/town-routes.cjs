@@ -6,7 +6,7 @@ const jobs=new Map([['织工','织坊'],['商贩','东市布棚'],['陶工','东
 const id=(x,z)=>(x+BOUND)*SIDE+z+BOUND;
 const point=k=>({x:Math.floor(k/SIDE)-BOUND,z:k%SIDE-BOUND});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-function plan(level,positions,people,allowed,spawn){
+function plan(level,positions,people,allowed,spawn,appointments=null){
  const fixed=new Set(positions.map(p=>id(p.x,p.z))),reserved=new Set(),cache=new Map(),paths=new Map();
  const walkable=(x,z,start)=>{
   if(x< -BOUND||x>BOUND||z< -BOUND||z>BOUND)return false;
@@ -16,7 +16,7 @@ function plan(level,positions,people,allowed,spawn){
   return cache.get(k)
  };
  const groups=new Map();
- for(let slot=0;slot<positions.length;slot++){
+ if(!appointments)for(let slot=0;slot<positions.length;slot++){
   const p=people[slot],siteName=jobs.get(p.job),site=level.sites.find(s=>s.name===siteName);
   if(p.age<18||!site)continue;const home=positions[slot],d=distance(home,site);if(d<6||d>30)continue;
   if(!groups.has(siteName))groups.set(siteName,[]);groups.get(siteName).push({slot,home,site,dist:d});
@@ -41,15 +41,36 @@ function plan(level,positions,people,allowed,spawn){
   for(const p of route)reserved.add(id(p.x,p.z));
   paths.set(slot,{slot,destination:site.name,length:route.length-1,route});
  };
+ // V2: the original allocation belongs to the person, not the slot.
+ // Keep appointment order so unrelated arrivals cannot evict an incumbent.
+ // Replan only the journey, never silently move an incumbent to another job.
+ if(appointments){
+  const currentById=new Map(people.map((p,slot)=>[p.personId,{p,slot}]));
+  for(const a of appointments){
+   const current=currentById.get(a.personId);
+   if(!current||current.p.age<18||current.p.job!==a.job)continue;
+   const {slot}=current,home=positions[slot],site=level.sites.find(s=>s.name===a.destination);
+   if(site)attempt({slot,home,site});
+   if(!paths.has(slot))paths.set(slot,{slot,destination:a.destination,blocked:true,reason:site?'route-obstructed':'workplace-unavailable'});
+  }
+  return paths;
+ }
  let rounds=0;while(paths.size<MAX_ROUTES&&rounds<16&&[...groups.values()].some(a=>a.length)){
   for(const batch of groups.values()){if(paths.size>=MAX_ROUTES)break;if(batch.length)attempt(batch.shift())}rounds++
  }
  return paths
 }
+function assign(paths,people){
+ return [...paths.values()].map(p=>Object.freeze({personId:people[p.slot].personId,job:people[p.slot].job,destination:p.destination}));
+}
 function position(path,home,person,hour,weather){
  const idle={...home,facing:(person.seed%6283)/1000,schedule:{phase:'stationary',moving:false}};
  if(!path)return idle;
  if(person.age<18)return idle; // route slot is not inherited by a child
+ if(path.blocked){
+  const s=Math.round(hour*3600),depart=7*3600+45*60+(person.seed%120)+(weather.sky==='rain'?180:0),leave=17*3600+10*60+(person.seed%180);
+  return {...idle,schedule:{phase:s>=depart&&s<leave?'blocked':'home',moving:false,destination:path.destination,reason:path.reason,departSecond:depart,returnSecond:leave}};
+ }
  const s=Math.round(hour*3600),speed=weather.sky==='rain'?1:1.25,travel=path.length/speed,depart=7*3600+45*60+(person.seed%120)+(weather.sky==='rain'?180:0),leave=17*3600+10*60+(person.seed%180);
  let pos=0,phase='home',moving=false,reverse=false;
  if(s>=depart&&s<depart+travel){pos=(s-depart)*speed;phase='outbound';moving=true}
@@ -60,4 +81,4 @@ function position(path,home,person,hour,weather){
  return {x:+(a.x+(b.x-a.x)*f).toFixed(4),z:+(a.z+(b.z-a.z)*f).toFixed(4),facing,
   schedule:{phase,moving,destination:path.destination,speedMps:speed,routeMeters:path.length,departSecond:depart,returnSecond:leave,progressMeters:+pos.toFixed(4)}}
 }
-module.exports={plan,position,MAX_ROUTES,STEP};
+module.exports={plan,assign,position,MAX_ROUTES,STEP};

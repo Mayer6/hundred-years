@@ -396,7 +396,7 @@ function openStore(file){
     checkInput(integer(command.days,1,Math.min(3600,Sim.END-r.s.day)),'推演天数无效');
     appendOp(id,r,'wait',command.days);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='clock'){
-    const precise=isTown(r)&&r.s.config.townScheduleVersion===1&&Object.keys(command).every(k=>['kind','seconds'].includes(k))&&integer(command.seconds,1,86400);
+    const precise=isTown(r)&&[1,2].includes(r.s.config.townScheduleVersion)&&Object.keys(command).every(k=>['kind','seconds'].includes(k))&&integer(command.seconds,1,86400);
     checkInput(precise||Object.keys(command).every(k=>['kind','hours'].includes(k))&&integer(command.hours,1,8640),'时间跨度无效');
     const sum=Math.round(r.hour*3600)+(precise?command.seconds:command.hours*3600),days=Math.floor(sum/86400);checkInput(r.s.day+days<=Sim.END&&r.s.day<Sim.END,'百年边界',409);
     if(days)appendOp(id,r,'wait',days);r.hour=r.s.day===Sim.END?0:(sum%86400)/3600;
@@ -442,7 +442,7 @@ function openStore(file){
     const still=r.society.person(resident.slot);
     effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
    }else checkInput(false,'未知命令');
-   if(isTown(r)&&r.s.config.townScheduleVersion===1&&['wait','clock'].includes(command.kind)&&!r.s.dead){
+   if(isTown(r)&&[1,2].includes(r.s.config.townScheduleVersion)&&['wait','clock'].includes(command.kind)&&!r.s.dead){
     // Only the final, explicitly observed instant counts; skipped hours
     // do not invent encounters with everybody who passed while unseen.
     const current=pose(id);

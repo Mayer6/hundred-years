@@ -11,7 +11,7 @@ const loaded=['rooms','harbor','forest','market','portrait','farm','wards','monu
 const code=sources.map(s=>fs.readFileSync(path.join(__dirname,'../src',s+'.js'),'utf8')).join('\n');
 const factory=Function(code+`\nconst sceneSet=new Set(${JSON.stringify(loaded)}),Stream={loaded:key=>sceneSet.has(key),request:key=>sceneSet.has(key),nearby:()=>[]};return {world,Sim};`)();
 const stub={mesh(key){return {key,count:0}}};
-const cache=new WeakMap(),baselineCache=new Map();
+const cache=new WeakMap(),baselineCache=new Map(),appointmentCache=new Map();
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const bound=48,spawn={x:0,z:13.5,y:1.6,yaw:0,pitch:0,focal:1.44,aspect:1.5};
 function allowed(level,x,z){return Math.abs(x)<=bound&&Math.abs(z)<=bound&&!level.river(x,z)&&!level.collides(x,z,0)}
@@ -38,9 +38,26 @@ function layout(r){
  for(let i=0;i<shuffled.length;i++)if(!shuffled[i]){const p=spare.pop();if(!p)throw Error('Town plan lacks safe positions');shuffled[i]=p}
  const metadata={wallCount:level.walls.length,items:level.items.length,sites:level.sites,hash:digest({walls:level.walls,sites:level.sites}),region:0,bound,source:'现有长安城市布局与同一个碰撞/遮挡程序；历史地图是项目已有推定，不是全部遗址实测。'};
  const positions=shuffled.slice(0,1000),scheduleVersion=r.s.config.townScheduleVersion??0;
- const people=scheduleVersion===1?positions.map((_,i)=>r.society.person(i)):null;
- const paths=scheduleVersion===1?Routes.plan(level,positions,people,allowed,spawn):new Map();
- const val={key,level,viewState,positions,metadata:scheduleVersion?{...metadata,scheduleVersion,plannedRoutes:paths.size}:metadata,events,paths,people};cache.set(r,val);return val
+ const people=scheduleVersion===1||scheduleVersion===2?positions.map((_,i)=>r.society.person(i)):null;
+ let appointments=null;
+ if(scheduleVersion===2){
+  appointments=appointmentCache.get(baselineKey);
+  if(!appointments){
+   // The creation contract is immutable, reproducible from the stored seed,
+   // and independent of the current roster, camera, date, or load order.
+   const initial=require('./model.cjs').runtime(r.s.config);
+   try{
+    const initialLevel=factory.world(stub,structuredClone(initial.s));
+    const initialPeople=base.map((_,i)=>initial.society.person(i));
+    appointments=Object.freeze(Routes.assign(Routes.plan(initialLevel,base,initialPeople,allowed,spawn),initialPeople));
+    appointmentCache.set(baselineKey,appointments);if(appointmentCache.size>8)appointmentCache.delete(appointmentCache.keys().next().value);
+   }finally{initial.society.dispose()}
+  }
+ }
+ const paths=people?Routes.plan(level,positions,people,allowed,spawn,appointments):new Map();
+ const blocked=[...paths.values()].filter(p=>p.blocked).length;
+ const scheduleMetadata=scheduleVersion===2?{scheduleVersion,plannedRoutes:paths.size-blocked,appointments:appointments.length,blockedRoutes:blocked,inactiveAppointments:appointments.length-paths.size}:scheduleVersion===1?{scheduleVersion,plannedRoutes:paths.size}:{};
+ const val={key,level,viewState,positions,metadata:{...metadata,...scheduleMetadata},events,paths,people,appointments};cache.set(r,val);return val
 }
 function actors(r,pose,M){
  const l=layout(r),{level,positions}=l,result=[],weather=M.Chronicle.weather(r.s.config,r.s.day,6,0);
