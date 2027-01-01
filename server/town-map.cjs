@@ -1,6 +1,7 @@
 'use strict';
 // Reuse the actual existing game geometry planner rather than inventing
 // an independent map. CPU-only metadata factory never builds GPU buffers.
+const Routes=require('./town-routes.cjs');
 const fs=require('node:fs'),path=require('node:path'),{createHash}=require('node:crypto');
 const sources=['core/math','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
   'characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue',
@@ -36,15 +37,18 @@ function layout(r){
  const spare=shuffle(pool(level),r.s.config.seed).filter(p=>!used.has(p.x+'/'+p.z));
  for(let i=0;i<shuffled.length;i++)if(!shuffled[i]){const p=spare.pop();if(!p)throw Error('Town plan lacks safe positions');shuffled[i]=p}
  const metadata={wallCount:level.walls.length,items:level.items.length,sites:level.sites,hash:digest({walls:level.walls,sites:level.sites}),region:0,bound,source:'现有长安城市布局与同一个碰撞/遮挡程序；历史地图是项目已有推定，不是全部遗址实测。'};
- const val={key,level,viewState,positions:shuffled.slice(0,1000),metadata,events};cache.set(r,val);return val
+ const positions=shuffled.slice(0,1000),scheduleVersion=r.s.config.townScheduleVersion??0;
+ const people=scheduleVersion===1?positions.map((_,i)=>r.society.person(i)):null;
+ const paths=scheduleVersion===1?Routes.plan(level,positions,people,allowed,spawn):new Map();
+ const val={key,level,viewState,positions,metadata:scheduleVersion?{...metadata,scheduleVersion,plannedRoutes:paths.size}:metadata,events,paths,people};cache.set(r,val);return val
 }
 function actors(r,pose,M){
- const {level,positions}=layout(r),result=[];
+ const l=layout(r),{level,positions}=l,result=[],weather=M.Chronicle.weather(r.s.config,r.s.day,6,0);
  for(let slot=0;slot<positions.length;slot++){
-  const at=positions[slot];if(Math.hypot(at.x-pose.x,at.z-pose.z)>30)continue;
-  const p=r.society.person(slot),genome=M.ContactWorld.genome(p.seed,p.personId,p.female),appearance=M.ContactWorld.shape(genome,p.age);
-  result.push({id:p.personId,slot:p.id,name:p.name,region:0,household:p.household,age:p.age,job:p.job,activity:p.activity,visualSeed:p.seed,facing:(p.seed%6283)/1000,
-   x:at.x,z:at.z,traits:{height:appearance.heightCm/100},appearance,genome});
+  const p=l.people?.[slot]??r.society.person(slot),at=Routes.position(l.paths.get(slot),positions[slot],p,r.hour,weather);if(Math.hypot(at.x-pose.x,at.z-pose.z)>30)continue;
+  const genome=M.ContactWorld.genome(p.seed,p.personId,p.female),appearance=M.ContactWorld.shape(genome,p.age);
+  result.push({id:p.personId,slot:p.id,name:p.name,region:0,household:p.household,age:p.age,job:p.job,activity:p.activity,visualSeed:p.seed,facing:at.facing,
+   x:at.x,z:at.z,...(l.metadata.scheduleVersion?{schedule:at.schedule}:{}),traits:{height:appearance.heightCm/100},appearance,genome});
  }
  return result
 }
@@ -55,11 +59,12 @@ function scene(r,pose,M){
   terrain:{type:'authoritative-town',historicalMap:false,...l.metadata},player:pose,nearbyCount:list.length,actors:list.filter(a=>visibleIds.includes(a.id)),visibleIds}
 }
 function visible(r,pose,M){const f=scene(r,pose,M),ids=new Set(f.visibleIds);return f.actors.filter(a=>ids.has(a.id))}
-function move(r,pose,command){
+function currentPositions(r,M){const l=layout(r);if(!l.metadata.scheduleVersion)return l.positions;const w=M.Chronicle.weather(r.s.config,r.s.day,6,0);return l.positions.map((p,i)=>Routes.position(l.paths.get(i),p,l.people[i],r.hour,w))}
+function move(r,pose,command,M){
  const {dx,dz,yaw,pitch,aspect}=command;
  const math=(n,min,max)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max;
  if(!math(dx,-1.8,1.8)||!math(dz,-1.8,1.8)||Math.hypot(dx,dz)>1.8+1e-6||!math(yaw,-Math.PI*4,Math.PI*4)||!math(pitch,-1.55,1.55)||!math(aspect,.3,3))throw Object.assign(Error('移动或视角超出范围'),{status:400});
- const {level:l,positions}=layout(r),n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),next={...pose,yaw,pitch,aspect},hits=[];
+ const {level:l}=layout(r),positions=currentPositions(r,M??require('./model.cjs')),n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12)),next={...pose,yaw,pitch,aspect},hits=[];
  for(let i=1;i<=n;i++){
   const target={x:pose.x+dx*i/n,z:pose.z+dz*i/n};
   if(!allowed(l,target.x,target.z)||positions.some(p=>Math.hypot(target.x-p.x,target.z-p.z)<.62&&Math.hypot(target.x-p.x,target.z-p.z)<Math.hypot(pose.x-p.x,pose.z-p.z))){hits.push(target);break}
@@ -68,4 +73,4 @@ function move(r,pose,command){
  return {next,blocked:hits.length>0,distance:Math.hypot(next.x-pose.x,next.z-pose.z)}
 }
 function renderState(r){const l=layout(r);return {state:l.viewState,events:l.events,geometry:l.metadata,loaded};}
-module.exports={spawn,layout,scene,visible,move,renderState,loaded};
+module.exports={spawn,layout,scene,visible,move,renderState,loaded,currentPositions,actors};

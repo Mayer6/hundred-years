@@ -32,7 +32,7 @@ function config(body){
  checkInput(Object.hasOwn(starts,era)&&integer(seed,0,0xffffffff)&&['merchant','artisan','ruler','poor','official','wild','random'].includes(role),'开局参数无效');
  checkInput(body.sceneMode===undefined||body.sceneMode==='town'&&era==='tang','当前真实城坊实验仅支持唐初');
  const [year,place,environment]=starts[era];
- return {era,year,place,environment,seed,role,...(body.sceneMode?{sceneMode:body.sceneMode}:{}),lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,historicalRegistryVersion:require('./global.cjs').registryVersion,
+ return {era,year,place,environment,seed,role,...(body.sceneMode?{sceneMode:body.sceneMode,townScheduleVersion:1}:{}),lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,historicalRegistryVersion:require('./global.cjs').registryVersion,
   weights:Object.values(Sim.weights).map(v=>Math.round(v*100))};
 }
 function runtime(c,ops=[],hour=9){

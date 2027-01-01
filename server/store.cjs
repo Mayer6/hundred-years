@@ -388,7 +388,7 @@ function openStore(file){
    }else if(command.kind==='move'){
     checkInput(isTown(r)&&!r.s.dead,'仅在城坊实验中可以移动',409);
     checkInput(Object.keys(command).every(k=>['kind','dx','dz','yaw','pitch','aspect'].includes(k)),'移动参数无效');
-    const {next,blocked,distance}=Town().move(r,pose(id),command);
+    const {next,blocked,distance}=Town().move(r,pose(id),command,M);
     run('UPDATE world_camera SET x=?,z=?,y=?,yaw=?,pitch=?,focal=?,aspect=? WHERE world=?',next.x,next.z,next.y,next.yaw,next.pitch,next.focal,next.aspect,id);
     const actors=Town().visible(r,next,M);let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600),eventKey);
     effect={kind:'move',blocked,distance,visible:actors.map(a=>a.id),created};
@@ -396,9 +396,10 @@ function openStore(file){
     checkInput(integer(command.days,1,Math.min(3600,Sim.END-r.s.day)),'推演天数无效');
     appendOp(id,r,'wait',command.days);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='clock'){
-    checkInput(integer(command.hours,1,8640),'时间跨度无效');
-    const sum=r.hour+command.hours,days=Math.floor(sum/24);checkInput(r.s.day+days<=Sim.END&&r.s.day<Sim.END,'百年边界',409);
-    if(days)appendOp(id,r,'wait',days);r.hour=r.s.day===Sim.END?0:sum%24;
+    const precise=isTown(r)&&r.s.config.townScheduleVersion===1&&Object.keys(command).every(k=>['kind','seconds'].includes(k))&&integer(command.seconds,1,86400);
+    checkInput(precise||Object.keys(command).every(k=>['kind','hours'].includes(k))&&integer(command.hours,1,8640),'时间跨度无效');
+    const sum=Math.round(r.hour*3600)+(precise?command.seconds:command.hours*3600),days=Math.floor(sum/86400);checkInput(r.s.day+days<=Sim.END&&r.s.day<Sim.END,'百年边界',409);
+    if(days)appendOp(id,r,'wait',days);r.hour=r.s.day===Sim.END?0:(sum%86400)/3600;
    }else if(command.kind==='story-choice'){
     checkInput(Object.keys(command).every(k=>['kind','eventId','choiceId','region'].includes(k))&&integer(command.region,0,999)&&typeof command.eventId==='string'&&typeof command.choiceId==='string','故事选项参数无效');
     const chosen=Events.select(r.s,Sim,command.eventId,command.choiceId,command.region),before={food:r.s.food,coins:r.s.coins,day:r.s.day};
@@ -441,6 +442,14 @@ function openStore(file){
     const still=r.society.person(resident.slot);
     effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
    }else checkInput(false,'未知命令');
+   if(isTown(r)&&r.s.config.townScheduleVersion===1&&['wait','clock'].includes(command.kind)&&!r.s.dead){
+    // Only the final, explicitly observed instant counts; skipped hours
+    // do not invent encounters with everybody who passed while unseen.
+    const current=pose(id);
+    checkInput(!Town().currentPositions(r,M).some(p=>Math.hypot(p.x-current.x,p.z-current.z)<.62),'该时刻有人在当前位置，请先移步',409);
+    const actors=Town().visible(r,current,M);let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600+1e-6),eventKey);
+    effect={...effect,visible:actors.map(a=>a.id),created};
+   }
    const delivered={...deliverDue(id,r),...settleCouriers(id,r)};settleCommitments(id,r);refresh(id,r);r.revision=revision;
    run('UPDATE worlds SET revision=?,hour=?,state_hash=? WHERE id=?',revision,r.hour,signature(r),id);
    const result={...snapshot(id,r,command.region??0),effect:{...effect,...delivered}};
