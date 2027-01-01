@@ -42,3 +42,9 @@ v0.1 的轮廓指标不代表真实感。新后端可从**已标定的多视角�
 - 验收：`quality_gate.py` 在已标定相机的**真实渲染**上分别查轮廓、实际深度、局部眼/鼻/口颜色和两套光照；错误五官/光照负例即使轮廓相同也不能通过。 `python test_rgbd.py` 可复验解析RGB-D和负例逻辑。此工具只给静态技术检验结果，永远不自称人物、原画、真实动作和用户美术验收通过。
 - 真实头部技术样本：见 `VALIDATION_RGBD.json`。Infinite Scan by Lee Perry-Smith，CC BY 3.0，Morgan McGuire / Guedis Cardenas 格式转换，Keijiro Takahashi 适配，[原公开包](https://github.com/keijiro/InfiniteScan)。由真实授权扫描网格生成标定 RGB-D 视图作隔离技术原型，18输入3留出；未使用真人身份作为游戏NPC，未发布扫描或产物。224³高模约54.6万三角面仍需LOD和骨骼。不同于直接从真实相机照片或单张AI原画生成三维真人。
 - 仍未完成：原画真实侧/背视角、摄像机/尺度/相对深度与可信深度标定、拟合可动标准拓扑、真实服饰结构、表情/行走动作和用户视觉批准。
+
+## v0.3 实验：单幅原画对既有蒙皮骨架的有限约束配准
+- `fit_rig.py` 输入原有标准 GLB、同一静止网格上实际射线相交的具名脸部观测 JSON（`groups` 含各点的 `point: [x,y,z]` 和 `face: [i,j,k]`）、参考图 Vision 点位 JSON。先验证点确实位于源模型对应三角面，稳健估计相机，按单幅轮廓与五官约束做有界平滑局部变形。单幅相对深度不作为真实米制坐标。中性对称与眼眶保护避免追逐单张姿态和拉坏眼睛；眼球、衣物、头发和骨骼权重不改。当前限定单个共享顶点、无 morph targets 的蒙皮 GLB；非通用 Maya/UE 导入器。
+- `python fit_rig.py base.glb mesh_hits.json reference-landmarks.json candidate.glb` 输出候选及 `candidate.fit.json`，仅位置和法线缓冲允许变化；越界三角、翻面、应变和局部奇异变形拒绝。控制点留出检验仍然是拟合内的观察，不是最终真实渲染分数。
+- 必须用渲染器实际加载候选与原网格，在同机位重新识别五官。 `python fit_render_gate.py reference.json before-render.json after-render.json observation.json --before-camera before-render-report.json --after-camera after-render-report.json` 独立评价对齐两瞳孔的相对距离（最低15%观察误差下降，不允许眼区域明显倒退）；即使通过也只是送审的技术门，不等同真实感或用户批准。 `python test_fit_rig.py` 使用非人脸简化控制点验证有界变形及负例。
+- 本地实际单图试验见 VALIDATION_RIG_FIT.json，69骨、4条动画数据及真实WebGL行走头骨位置采样、纹理/权重/鞋与衣装数据保持。初次无眼保护的方案虽然实际识别误差下降约30%，眼睛形变不自然，明确弃用。保护后实际独立观察仅约5.9%下降，未达技术观察门，更未过写实美术。不得发布试验人物、不用用户未确认参考图替换现有NPC。
