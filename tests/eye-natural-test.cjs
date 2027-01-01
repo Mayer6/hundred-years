@@ -3,7 +3,7 @@
 // sclera, iris and the surrounding skin to a small depth target. It catches
 // holes, a stare caused by oversized sclera and irises visible at full blink.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const root=['../src','../dev81/src'].map(x=>path.join(__dirname,x)).find(x=>fs.existsSync(path.join(x,'characters/natural-head.js')));
+const root=path.resolve(__dirname,'../src');
 const read=id=>fs.readFileSync(path.join(root,id+'.js'),'utf8');
 const {make,Sink,Profile,expression}=Function(['core/math','graphics/geometry','graphics/packed-geometry','core/traveler-profile',
  'characters/cropped-hair','characters/natural-head','graphics/traveler-materials'].map(read).join('\n')+
@@ -11,7 +11,7 @@ const {make,Sink,Profile,expression}=Function(['core/math','graphics/geometry','
 const {sin,sqrt,abs,max,min,hypot,pow,floor,ceil,exp,sign}=Math;
 const clamp=(v,a=0,b=1)=>max(a,min(b,v)),bell=(x,d)=>exp(-(x*x)/(d*d));
 const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
-const radius=6.79,centre=31.35,halfWidth=14.9665;
+const radius=6.12,centre=30.95,halfWidth=14.9665;
 const valid=[[],[],[],[],[],[6],[6],[1,8],[1,8],[1,8],[7]];
 // Positions are in millimetres above the chin. This CPU mirror follows
 // the rig's upper arc, lower arc and proximity falloff, without lighting.
@@ -21,7 +21,7 @@ function pose(x,y,z,bone,blink,gaze){
  const q=clamp((abs(x)-31.52)/halfWidth,-1,1);
  const f=max(.000001,1-q*q),e=abs(q)**5,a=pow(f,.709-.141*e),line=117.08+.26*side;
  if(bone===6){
-  const dx=x-(side*centre+.103),dy=y-line-.72;
+  const dx=x-(side*centre+.103),dy=y-line-.45;
   const w=1-smooth(2.3,radius,hypot(dx,dy));
   x+=gaze*w;z+=.16*w-dx*gaze*w*.034
  }
@@ -99,7 +99,7 @@ function validate(detail,frame){
    if(f===6){
     assert.ok(u[cx]>=0&&u[cx]<=1&&u[cx+1]>=0&&u[cx+1]<=1);
     const X0=x-(u[cx]-.5)*2*radius,Y0=y-(u[cx+1]-.5)*2*radius;
-    radiusError=max(radiusError,abs(X0-sign(x)*centre-.103),abs(Y0-117.8-sign(x)*.26))
+    radiusError=max(radiusError,abs(X0-sign(x)*centre-.103),abs(Y0-117.53-sign(x)*.26))
    }
   }
  }
@@ -121,6 +121,6 @@ function validate(detail,frame){
  console.log('PASS natural eyes, '+(detail>.74?'high':'low')+' / frame '+frame+', '+triangles+
   ' triangles. Iris fraction '+open.map(e=>(e.iris/(e.white+e.iris)).toFixed(3)).join(', ')+'.')
 }
-assert.match(expression,/trCoif\.y<\.5\?\.00679:/);
+assert.match(expression,/trCoif\.y<\.5\?\.00612:/);
 assert.match(expression,/floorLid/);
 validate(.5,1);validate(1,0);

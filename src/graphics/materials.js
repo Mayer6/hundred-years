@@ -1,6 +1,42 @@
 'use strict';
 // Shader library. RGB is authored in display space by the model builders.
 // Actors are lit in linear space, with independent diffuse and specular lobes.
+// Geometry built before the material attributes uses stable palette colours.
+// The GLSL compares the full key after indexing, so an unlisted pigment can
+// never alias an entry. One 1 KiB constant table avoids a long expression
+// with short-circuit branches in a large fragment program.
+const scenePalette=(()=>{
+ const table=new Uint32Array(256);
+ function swatches(tag,values){
+  for(const value of values){
+   const index=Math.imul(value^(value>>>11),0xf0aee55f)>>>24;
+   if(table[index])throw Error('场景材质颜色冲突。');
+   table[index]=value|(tag<<24)
+  }
+ }
+ // Exact pigments from the valley, the bridge and the capital road kits.
+ swatches(1,[0xa97042,0xae7547]);
+ swatches(4,[0x889859,0x90a363,0x94a673]);
+ swatches(7,[0x908574,0x8c8477,0x817d6f,0x90846f,0x908979,0xbaa588,0xad9370]);
+ swatches(3,[0xd6b67e,0xc9a571,0xcfab78,0xc4ac82,0xc6a679,0xccb280,0xc09970,0xb59870,
+  0xd1b786,0xc99b62,0xbc8f59,0xc3a578,0xc6b58f,0xac8051,0x8a6b45,0x9d925c]);
+ swatches(2,[0xe1c394,0xdbbb8d,0xe3c99c,0xd7b98b,0xbc9162,0xd2b38a,0xd7b887,0xdac193]);
+ // Timber, pillars and frames. A brown colour alone is not a wood tag.
+ swatches(9,[0x8b5935,0x986341,0x94543a,0x855638,0x67432d,0x4a3026,0x935836,0xa36b3e,
+  0x965c37,0x885839,0x573927,0x76452d,0x593726,0x845234,0x915636,0x795034,0x935038,
+  0x54362a,0xa87242,0x95613e,0x855234,0x6f432c,0x48342a,0x774832,0xac784b,0x593b2a,
+  0x795037,0x6a3728,0x803c2c,0x913e29,0x6e412e,0x8f2f24,0x6d4329,0xa43533,0x764431]);
+ // For the seeded tone() variants store successive channel differences.
+ const shades=(...colors)=>colors.map(rgb=>{
+  const r=rgb>>>16,g=(rgb>>>8)&255,b=rgb&255;
+  return ((r-g)<<8)|(g-b)
+ });
+ swatches(10,shades(0xac7952,0xb38f64));
+ swatches(11,shades(0xac9e87,0xafa791));
+ swatches(12,shades(0xecd2a0,0xd4ae7f,0xdcbe91,0xeee1c3,0xdfd6bf,0xc8a374,0xffe7ae,0xdfc197,
+  0xe6c69b,0xb39b7d,0xdac098,0xceab7e));
+ return Array.from(table,x=>x+'u').join(',')
+})();
 const materialLibrary=`
 uniform highp sampler2D faceTint,faceNormal,detailTint,detailNormal,worldTint,worldNormal;
 uniform highp sampler2DShadow portraitShadow;
@@ -114,6 +150,18 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
     tint+=vec3(.012,-.004,-.007)*(malar+.5*nose);
     base*=1.+fade*tint;
     base*=vec3(1.004,1.021,1.019);
+    if(realReady>.5){
+     // The authored head chart is 190 x 277 mm, the same scale as the
+     // two masked albedo tiles. Remove their individual DC tint so a
+     // change of lighting or complexion does not become a change of face.
+     bool female=phenotype.w>.5;
+     vec4 skinDetail=realColor(baseUV,female?7.:8.,false);
+     vec3 mean=(female?vec3(147.68,146.90,142.91):vec3(137.07,135.38,131.91))/255.;
+     vec3 detail=clamp(skinDetail.rgb-mean,vec3(-.15),vec3(.15));
+     vec3 variation=mix(vec3(dot(detail,vec3(.2126,.7152,.0722))),detail,.59);
+     float strength=fade*skinDetail.a*(1.-smoothstep(1.9,6.8,d));
+     base*=1.+.64*strength*variation;
+    }
     // A broader cheek highlight and a sharper lipid lobe on the nose.
     rough=normalMap.b+.045*maturity-.027*tZone+.039*(island-.5);
     ao=mix(1.,normalMap.a,.74);
@@ -185,6 +233,25 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
    if(!metal)n=basisNormal(n,U,normalMap.xy,(hair?.31:silk?.3:.49)*attenuation);
    ao=mix(1.,normalMap.a,attenuation*.72);
    if(!silk&&!metal)rough=normalMap.b;
+   if(realReady>.5&&fabric){
+    // The same bind coordinates travel with a walking or seated actor.
+    // The plain, dark shoe upper is the only unlabelled leather surface.
+    // Keep the sheen and embroidered pattern of silk, even at close range.
+    bool leather=!silk&&local.y<.117&&abs(local.x)<.19&&base.r<.48;
+    vec2 weave=plane*(leather?vec2(3.7,3.2):vec2(3.65,4.08))+vec2(randomKey,.55*randomKey);
+    float tile=leather?5.:4.;
+    vec3 dyed=realColor(weave,tile,true).rgb;
+    vec4 relief=realRelief(weave,tile,true);
+    float footprint=max(length(dFdx(weave)),length(dFdy(weave)));
+    float blend=attenuation*(1.-smoothstep(.017,.072,footprint))*(silk?.31:1.);
+    // The two scans have different mean slope, roughness and AO. Apply
+    // only local variation on top of the original cloth response.
+    vec2 slope=relief.xy+(leather?vec2(.0614,.0597):vec2(.002,.0017));
+    base*=clamp(1.+(dyed-.502)*(leather?1.22:2.07)*blend,.74,1.25);
+    n=realMaterialNormal(n,P,weave,slope,(leather?.66:1.03)*blend);
+    rough+=blend*(relief.b-(leather?.6413:.7163))*.74;
+    ao*=clamp(1.+blend*(relief.a-(leather?.3675:.7726))*.29,.89,1.045);
+   }
    if(hair&&onChart){
     rough=max(.432,rough)+.091*(1.-fibreMask);
     gloss*=.53+.21*fibreMask;
@@ -323,8 +390,58 @@ vec3 renderActor(vec3 base,vec3 N0,vec3 e,float d,float farShadow){
  vec3 mapped=result/(1.+.263*result);
  return pow(max(vec3(.0001),mapped*1.152),vec3(.454545));
 }
-vec3 sceneMaterial(inout vec3 n,vec3 C0,vec2 uv,float d){
+// Read the authored colour before applying any noise or lighting. Ground,
+// upright plaster and straight-cut timber have different eligibility rules.
+// ES fragment integers otherwise default to mediump on some GPUs.
+const highp uint sceneKeys[256]=uint[256](${scenePalette});
+int sceneTag(highp uint key){
+ highp uint sampleKey=sceneKeys[((key^(key>>11u))*0xf0aee55fu)>>24u];
+ return (sampleKey&0xffffffu)==key?int(sampleKey>>24u):0;
+}
+float sceneTile(vec3 n,vec3 raw,float y){
+ highp uvec3 c=uvec3(floor(clamp(raw,0.,1.)*255.+.5));
+ highp uint rgb=(c.r<<16u)|(c.g<<8u)|c.b;
+ int tag=sceneTag(rgb);
+ if(tag==9&&max(max(abs(n.x),abs(n.z)),abs(n.y))>.973)return 0.;
+ // Seeded brightness variations preserve the two channel differences.
+ int shade=sceneTag(((c.r-c.g)<<8u)|(c.g-c.b));
+ if(n.y>.84&&y<.19&&y>-.08){
+  if(tag==1||shade==10&&abs(y-.045)<.003)return 0.;
+  if(tag==4)return 3.;
+  if(tag==3)return 2.;
+  if(tag==7||shade==11&&c.r>=150u&&c.r<193u)return 6.;
+ }
+ // The cream lamp panel and one bolt of silk in the market have the
+ // same channel differences as plaster but need to keep their own finish.
+ if(abs(n.y)<.22&&(tag==2||shade==12&&c.r>=157u)&&rgb!=0xf4dca3u&&rgb!=0xdcc290u)return 1.;
+ return -1.;
+}
+vec3 sceneMaterial(inout vec3 n,vec3 C0,vec2 uv,float d,out float rough){
  vec3 base=C0;
+ rough=-1.;
+ if(realReady>.5&&category> -1.5){
+  float id=sceneTile(n,C,P.y);
+  if(id>=0.){
+   bool plank=id==0.,plaster=id==1.,dirt=id==2.,grass=id==3.;
+   // Longitudinal details run along uprights, across bridges and down
+   // floorboards. Projection is world-locked, including the distant city.
+   vec2 q=plank?(abs(n.y)>.67?uv:uv.yx)*vec2(.55,.605):
+          uv*(grass?.49:dirt?.53:plaster?.82:.34);
+   vec3 tint=realColor(q,id,true).rgb-.502;
+   vec4 detail=realRelief(q,id,true);
+   float fade=1.-smoothstep(12.,41.,d);
+   float footprint=max(length(dFdx(q)),length(dFdy(q)));
+   fade*=1.-smoothstep(.024,.102,footprint);
+   float luma=dot(tint,vec3(.2126,.7152,.0722));
+   float gain=plank?(C.r>C.g*1.95?.56:.90):plaster?2.9:grass?1.15:dirt?1.63:1.43;
+   base*=clamp(1.+mix(vec3(luma),tint,plank?.38:grass?.47:.69)*gain*fade,.57,1.32);
+   vec2 slope=detail.xy+(plank?vec2(.0903,.081):vec2(.002));
+   n=realMaterialNormal(n,P,q,slope,(plank?.53:plaster?.75:grass?.50:.83)*fade);
+   rough=mix(.78,clamp(detail.b,.31,.97),fade);
+   float contact=(detail.a-(grass?.74:plank?.93:dirt?.90:.95))*.53;
+   return base*clamp(1.+contact*fade,.77,1.07);
+  }
+ }
  bool timber=C0.r>C0.g*1.19&&C0.b<C0.r*.76&&C0.r<.8;
  bool fieldGrass=C0.g>=C0.r&&C0.g>C0.b*1.17;
  bool floorStone=n.y>.69&&P.y<.58&&!fieldGrass&&!(timber&&P.y>.035);

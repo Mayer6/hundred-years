@@ -3,10 +3,10 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
- <meta name="theme-color" content="#e7e4e2">
+ <meta name="theme-color" content="#f7f5f0">
  <meta name="referrer" content="no-referrer">
  <title>穿越者造型 · 百年行旅</title>
- <link rel="stylesheet" href="src/ui/studio.css?v=0.9.0">
+ <link rel="stylesheet" href="src/ui/studio.css?v=0.9.1">
 </head>
 <body>
  <main>
@@ -22,19 +22,37 @@
   <section id="stage" aria-label="3D 造型与光照">
    <canvas id="model" tabindex="0" aria-label="穿越者三维模型，左右拖动转身，滚轮拉近或拉远"></canvas>
    <div id="loading" role="status"><span id="progress">正在裁制行装</span><progress id="meter" max="6" value="0"></progress></div>
-   <div class="stageTools"><button id="toggleEditor" aria-expanded="true">收起面板</button><span id="tech" aria-live="polite"></span></div>
+   <div class="stageTools"><button id="toggleEditor" aria-expanded="true" aria-controls="customizer">收起面板</button><span id="tech"></span></div>
    <div id="stageNames"></div>
+   <div id="directPoints" role="group" aria-label="拖动脸部控制点" hidden></div>
+   <div id="directHint" role="status" hidden></div>
+   <div id="focusTools" hidden>
+    <button type="button" id="direct" aria-pressed="false" aria-controls="directPoints" title="拖动控制点调整左右两侧。拖动空白处转身。">直接捏脸</button>
+    <button type="button" id="living" aria-label="自然眨眼与视线" aria-pressed="true" title="切换自然眨眼和视线。微调与留影会暂时静止。"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12 Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M4 3 20 21"/></svg><span>动态</span></button>
+    <button type="button" id="compare" aria-pressed="false" aria-label="对比调整前的脸" title="在同一角度和光照下，对比本次初始脸型" disabled>对比</button>
+   </div>
    <div id="failure" role="alert" hidden><h2>三维展厅未能开启</h2><p id="reason"></p><a href="./index.html">回到游戏</a></div>
   </section>
   <aside id="customizer" aria-label="角色定制">
-   <section class="editTop"><div><span class="mini">TRAVELER　/　01</span><h1>穿越者造型</h1></div>
-    <button id="randomize"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" transform="rotate(12 12 12)"/><path d="M8 7h.2M12 12h.2M16 17h.2"/></svg>随机</button></section>
-   <div id="methods" aria-label="调整类别" role="group"></div>
-   <div id="sliders"></div>
+   <section class="editTop">
+    <h1>穿越者造型</h1>
+    <div class="history" role="group" aria-label="编辑历史">
+     <button id="undoEdit" type="button" aria-label="撤销上一次修改" aria-keyshortcuts="Control+Z Meta+Z" title="撤销 · Ctrl / ⌘ Z" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5 3.5 10.5 9 16M4 10.5h10a6 6 0 0 1 6 6V19"/></svg></button>
+     <button id="redoEdit" type="button" aria-label="重做上一次修改" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" title="重做 · Ctrl / ⌘ Shift Z" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 5.5 5.5L15 16m5-5.5H10a6 6 0 0 0-6 6V19"/></svg></button>
+    </div>
+    <button id="randomize" type="button" title="随机生成整套人物，保留画风"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" transform="rotate(12 12 12)"/><path d="M8 7h.2M12 12h.2M16 17h.2"/></svg>整套随机</button>
+   </section>
+   <div id="methods" aria-label="调整类别" role="tablist"></div>
+   <div class="sectionTools">
+    <span id="sectionTitle"></span>
+    <button type="button" id="varyGroup" title="只随机当前页，保留其他调整">局部随机</button>
+    <button type="button" id="defaults">重置本页</button>
+   </div>
+   <div id="sliders" role="tabpanel" tabindex="0"></div>
    <div class="files">
     <div><button id="previous">上次造型</button><button id="importCard">导入卡</button><button id="exportCard">导出卡</button></div>
     <input id="openCard" type="file" accept=".json,application/json" hidden>
-    <p>角色卡保存在本机。模型、姓名和精细参数不上传。</p>
+    <p>角色卡留在本机。姓名、模型和精细参数不上传。</p>
    </div>
   </aside>
   </div>
@@ -51,21 +69,23 @@
    </div>
    <div class="hint"><span id="degree">拖动转身　·　滚轮缩放</span><button id="reset">复位</button></div>
   </footer>
-  <div id="status" aria-live="polite"></div>
+  <div id="status" aria-live="polite" role="status"></div>
  </main>
- <script src="src/core/math.js?v=0.9.0"></script>
- <script src="src/core/traveler-profile.js?v=0.9.0"></script>
- <script src="src/graphics/packed-geometry.js?v=0.9.0"></script>
- <script src="src/graphics/geometry.js?v=0.9.0"></script>
- <script src="src/graphics/traveler-materials.js?v=0.9.0"></script>
- <script src="src/characters/traveler-body.js?v=0.9.0"></script>
- <script src="src/characters/traveler-gear.js?v=0.9.0"></script>
- <script src="src/characters/traveler-head.js?v=0.9.0"></script>
- <script src="src/characters/cropped-hair.js?v=0.9.0"></script>
- <script src="src/characters/natural-head.js?v=0.9.0"></script>
- <script src="src/graphics/portrait-film.js?v=0.9.0"></script>
- <script src="src/graphics/character-stage.js?v=0.9.0"></script>
- <script src="src/ui/creator.js?v=0.9.0"></script>
- <script src="src/ui/studio.js?v=0.9.0"></script>
+ <script src="src/core/math.js?v=0.9.1"></script>
+ <script src="src/core/traveler-profile.js?v=0.9.1"></script>
+ <script src="src/graphics/packed-geometry.js?v=0.9.1"></script>
+ <script src="src/graphics/geometry.js?v=0.9.1"></script>
+ <script src="src/graphics/real-materials.js?v=0.9.1"></script>
+ <script src="src/graphics/traveler-materials.js?v=0.9.1"></script>
+ <script src="src/characters/traveler-body.js?v=0.9.1"></script>
+ <script src="src/characters/traveler-gear.js?v=0.9.1"></script>
+ <script src="src/characters/traveler-head.js?v=0.9.1"></script>
+ <script src="src/characters/cropped-hair.js?v=0.9.1"></script>
+ <script src="src/characters/natural-head.js?v=0.9.1"></script>
+ <script src="src/graphics/portrait-film.js?v=0.9.1"></script>
+ <script src="src/graphics/character-stage.js?v=0.9.1"></script>
+ <script src="src/ui/creator.js?v=0.9.1"></script>
+ <script src="src/ui/face-handles.js?v=0.9.1"></script>
+ <script src="src/ui/studio.js?v=0.9.1"></script>
 </body>
 </html>

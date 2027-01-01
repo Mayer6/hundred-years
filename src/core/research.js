@@ -15,17 +15,39 @@ const Research=(()=>{
  const bounds=(v,m)=>Number.isSafeInteger(v)&&v>=0&&v<=m;
  const valid=r=>Array.isArray(r)&&r.length===7&&bounds(r[0],3)&&r.slice(1,6).every((v,i)=>bounds(v,ranges[r[0]][i]))&&bounds(r[6],4)&&r[6]>0;
  const key=r=>r.slice(0,6).join('.');
- const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
+ // Missing and inaccessible records must never be treated as equivalent.
+ const unreadable=Symbol('storage unavailable');
+ const read=k=>{try{return localStorage.getItem(k)}catch{return unreadable}};
  const write=(k,v)=>{try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch{return false}};
  // A local consent epoch distinguishes a withdrawn page from a new
  // consent in another tab. It never leaves the browser or indexes a player.
  const yes=x=>typeof x==='string'&&/^yes\.[a-f0-9]{16}$/.test(x);
- let grant=read(permission),allowed=yes(grant),active=false,epoch=0,ctrl=null,flight=null,last='待提交',timer=0;
+ // If the shared store becomes inaccessible, keep a tab-local veto on
+ // that grant across reloads whenever session storage remains available.
+ const veto='hundred-years/research/retired-v1';
+ let retired=null,channel=null;
+ try{const id=window.sessionStorage?.getItem(veto);if(yes(id))retired=id}catch{}
+ function remember(id){
+  retired=yes(id)?id:null;
+  try{
+   if(retired)window.sessionStorage?.setItem(veto,retired);
+   else window.sessionStorage?.removeItem(veto)
+  }catch{}
+ }
+ let grant=read(permission),allowed=yes(grant)&&grant!==retired,active=false,epoch=0,ctrl=null,flight=null,last='待提交',timer=0;
  let uncertain=0,model=null,stored=true,onlineModel=false,failures=0,persistent=allowed,revoked=null,erased=true;
+ let cleanup='',loadedAt=0;
+ function notifyStop(){
+  const stopped=epoch;
+  if(revoked)Promise.resolve().then(()=>{if(!allowed&&epoch===stopped)revoked()})
+ }
  function permitted(){
-  if(allowed&&persistent&&read(permission)!==grant){
-   withdraw(true);
-   if(revoked)Promise.resolve().then(()=>{if(!allowed)revoked()})
+  if(allowed&&persistent){
+   const current=read(permission);
+   if(current!==grant){
+    withdraw(true,current);
+    notifyStop()
+   }
   }
   return allowed
  }
@@ -105,32 +127,85 @@ const Research=(()=>{
   if(!store()){restore();return false}
   buffered=[];return true
  }
- if(allowed)restore();else erased=write(queue,null)&&!read(queue);
+ if(allowed){if(retired)remember(null);restore()}
+ else if(retired&&grant===retired){
+  // A previous stop could not confirm erasure. Never restore that queue.
+  stored=false;erased=false;cleanup='blocked'
+ }
+ else if(grant===unreadable){
+  // An unreadable permission does not authorize touching an existing queue.
+  stored=false;erased=false;cleanup='unavailable'
+ }else{
+  const rows=read(queue);
+  if(rows===unreadable){stored=false;erased=false;cleanup='unavailable'}
+  else if(rows){
+   erased=write(queue,null)&&!read(queue);
+   if(!erased)cleanup='blocked'
+  }
+ }
  function approve(){
   if(permitted())return;
   const old=read(permission);
-  // A new consent must not resurrect old, unsubmitted counts.
-  const isolate=!erased||!yes(old);
-  // Only attach persistent storage after a verifiably clean handoff.
-  // Denied storage still permits an isolated, memory-only play session.
-  const clean=!isolate||(write(queue,null)||write(queue,''))&&!read(queue);
+  // Another page may already have a newer grant. Join only on a fresh
+  // explicit choice. Never erase its queue, or reuse a retired grant.
+  const reuse=yes(old)&&old!==retired&&grant!==unreadable;
+  const clean=old!==unreadable&&(reuse||(!yes(old)||old===retired)&&
+   (write(queue,null)||write(queue,''))&&!read(queue));
   data=fresh();buffered=[];
-  grant=clean&&!isolate?old:'yes.'+Array.from(crypto.getRandomValues(new Uint32Array(2)),v=>v.toString(16).padStart(8,'0')).join('');
-  allowed=true;persistent=clean&&write(permission,grant)&&read(permission)===grant;
-  stored=persistent;erased=clean
+  grant=reuse?old:'yes.'+Array.from(crypto.getRandomValues(new Uint32Array(2)),v=>v.toString(16).padStart(8,'0')).join('');
+  allowed=true;persistent=clean&&(reuse||write(permission,grant))&&read(permission)===grant;
+  stored=persistent;erased=clean&&(!retired||persistent);
+  if(erased){cleanup='';remember(null)}
  }
  function stop(){
   active=false;epoch++;ctrl?.abort();ctrl=null;flight=null;clearTimeout(timer);timer=0
  }
- function withdraw(fromOtherPage=false){
+ function withdraw(fromOtherPage=false,current=read(permission),relay=true){
+  // Visibility, storage events and the deferred UI callback can observe the
+  // same stop. Keep the first result, including a failed verification.
+  if(fromOtherPage&&!allowed)return erased;
+  const previous=persistent?grant:retired??grant;
   stop();allowed=false;data=fresh();buffered=[];model=null;onlineModel=false;failures=0;last='已停止';
-  persistent=false;stored=false;uncertain=0;
-  if(fromOtherPage||yes(read(permission))&&read(permission)!==grant){erased=true;return true}
-  const consentGone=write(permission,null)||write(permission,'no');
-  const binsGone=write(queue,null)||write(queue,'');
-  erased=consentGone&&binsGone&&!yes(read(permission))&&!read(queue);
+  persistent=false;stored=false;uncertain=0;loadedAt=0;
+  remember(previous);
+  // Same-origin pages can still stop when a denied write prevents a
+  // storage event. Relay only the retired local grant, never any counts.
+  if(!fromOtherPage&&relay&&yes(previous)){
+   try{channel?.postMessage(previous)}catch{}
+  }
+  if(current===unreadable){
+   cleanup='unavailable';erased=false;return false
+  }
+  if(yes(current)&&current!==previous){
+   // A newer opt-in belongs to another page. Its data is not ours to erase.
+   cleanup='changed';erased=false;return false
+  }
+  if(!fromOtherPage){
+   if(current!==null&&!write(permission,null))write(permission,'no');
+   const after=read(permission);
+   if(after===unreadable){cleanup='unavailable';erased=false;return false}
+   if(yes(after)&&after!==previous){cleanup='changed';erased=false;return false}
+   if(!write(queue,null))write(queue,'')
+  }
+  const consent=read(permission),rows=read(queue);
+  erased=consent!==unreadable&&rows!==unreadable&&!yes(consent)&&!rows;
+  cleanup=erased?'removed':consent===unreadable||rows===unreadable?'unavailable':
+   yes(consent)&&consent!==previous?'changed':'blocked';
+  if(erased)remember(null);
   return erased
  }
+ try{
+  if(typeof window.BroadcastChannel==='function'){
+   channel=new window.BroadcastChannel('hundred-years-research-stop-v1');
+   channel.onmessage=event=>{
+    if(!allowed||!persistent||event.data!==grant)return;
+    // A sibling with access can finish the requested cleanup. Re-check
+    // the live epoch before touching shared storage, and never echo.
+    const current=read(permission);
+    withdraw(current!==grant,current,false);notifyStop()
+   }
+  }
+ }catch{}
  function schedule(ms){
   if(!allowed||!active||timer||typeof window.fetch!=='function')return;
   timer=setTimeout(()=>{timer=0;void flush()},ms)
@@ -312,10 +387,12 @@ const Research=(()=>{
    // may see the same ticket. The server consumes it at most once.
    await submit(version);
    if(!active||!allowed||version!==epoch)return;
-   if(!onlineModel||refresh){
+   // Refresh on an ordinary sync after five minutes. No extra heartbeat,
+   // wall-clock field or token is added to any contribution.
+   if(!onlineModel||refresh||Date.now()-loadedAt>=300000){
     const m=parseModel(await request('model',null,version));
     if(epoch!==version||!m)throw Error('bad model');
-    model=m;onlineModel=true;
+    model=m;onlineModel=true;loadedAt=Date.now();
     if(!data.bins.length&&!data.pending&&last!=='统计已合并'&&last!=='上次凭据已过期')last='已连接'
    }
    failures=0
@@ -341,6 +418,15 @@ const Research=(()=>{
   const p=lookup(2,eras.indexOf(s.config.era),difficulty(Sim.score(s)),2+phase);
   if(!p)return null;
   return {band:range(p[0]),confidence:p[1]}
+ }
+ function commonAward(s){
+  if(!s.known&&!s.dead&&s.day!==Sim.END)return null;
+  const p=lookup(2,eras.indexOf(s.config.era),difficulty(Sim.score(s)),1);
+  if(!p||!p[0]||!achievements[p[0]])return null;
+  // The comparison covers the era, not the current year. Hide
+  // succession outcomes and historical titles before the finale.
+  if(p[0]>=18&&p[0]<=24&&s.day!==Sim.END&&!s.achievements.includes(achievements[p[0]]))return null;
+  return {name:p[0]===26?'增产里程碑':achievements[p[0]],confidence:p[1]}
  }
  function appearance(p){
   const v=TravelerProfile.group(p);if(!v)return null;
@@ -368,10 +454,10 @@ const Research=(()=>{
  }
  function status(){
   const waiting=review().length;
-  return {allowed:permitted(),active,stored,persistent,erased,last,uncertain,waiting,
+  return {allowed:permitted(),active,stored,persistent,erased,cleanup,last,uncertain,waiting,
    predictions:model?.map(m=>m.size)||[0,0,0,0],working:!!flight,onlineModel}
  }
- return {permission,queue,approve,activate,stop,withdraw,flush,status,before,play,npc,shape,forecast,expect,outcome,suggestion,greeting,valid,parseModel,review,insight,appearance,
+ return {permission,queue,approve,activate,stop,withdraw,flush,status,before,play,npc,shape,forecast,expect,outcome,suggestion,greeting,valid,parseModel,review,insight,commonAward,appearance,
   permitted,onRevoke(fn){revoked=fn},
   get allowed(){return allowed},get active(){return active}}
 })();

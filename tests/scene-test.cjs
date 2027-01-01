@@ -5,16 +5,20 @@ const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const html=read('index.html'),game=read('src/game.js');
 for(const [,cmd] of html.matchAll(/data-do="(\w+)/g))assert(game.includes("case '"+cmd+"':")||cmd==='sound',cmd);
-const sources=['core/math','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','graphics/packed-geometry','characters/cropped-hair','characters/natural-head','graphics/portrait-film','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
+const sources=['core/math','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','graphics/packed-geometry','characters/cropped-hair','characters/natural-head','graphics/portrait-film','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','audio/breathe','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer',
   'characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue',
   'scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market',
   'scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world'];
-const modules=fs.readdirSync(path.join(root,'src'),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()
+// Texture carriers are checked against a strict data-only grammar and
+// per-file digests in real-material-test.cjs. No executable module belongs there.
+assert.deepEqual(fs.readdirSync(path.join(root,'src/textures')).sort(),
+ ['color-1.js',...Array.from({length:8},(_,i)=>'normal-'+(i+1)+'.js')]);
+const modules=fs.readdirSync(path.join(root,'src'),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()&&entry.name!=='textures'
  ?fs.readdirSync(path.join(root,'src',entry.name)).filter(file=>file.endsWith('.js')).map(file=>entry.name+'/'+file.slice(0,-3))
  :entry.name==='game.js'?['game']:[]);
-const tools=['ui/studio','ui/creator','ui/workshop','ui/avatar-library','ui/workbench','ui/research-panel',
+const tools=['ui/studio','ui/face-handles','ui/creator','ui/workshop','ui/avatar-library','ui/workbench','ui/research-panel',
  'characters/portrait-worker','characters/crowd-worker','characters/hull-worker','core/stream','game',
- 'ui/reference-views','characters/visual-hull','characters/hull-atlas','characters/sample-views','characters/sculpt-brush',
+ 'ui/reference-views','characters/visual-hull','characters/hull-atlas','characters/sample-views','characters/sculpt-brush','characters/jaw-fit',
  'graphics/mesh-preview','graphics/view-projection'];
 assert.deepEqual(modules.sort(),[...sources,...tools,'core/research'].sort(),'All runtime modules must be covered by the dependency scan');
 const sheets=['studio.html','workshop.html','src/ui/studio.css','src/ui/additions.css','src/ui/theme.css','src/ui/reference-views.css','src/ui/workshop.css'];

@@ -2,17 +2,17 @@
 
 在唐初的坊市醒来，你可以先问织工怎样去渡口，也可以接下她递来的活。街坊会记下你的举动。一百年后，再看看自己的选择给这座城留下了什么。
 
-**[在线试玩](https://mayer6.github.io/hundred-years/)**　·　[完整离线包](https://github.com/Mayer6/hundred-years/archive/refs/heads/main.zip)　·　[版本记录](https://github.com/Mayer6/hundred-years/releases)　·　[MIT 许可](./LICENSE)
+**[在线试玩](https://mayer6.github.io/hundred-years/)**　·　[完整离线包](https://github.com/Mayer6/hundred-years/archive/refs/heads/main.zip)　·　[版本记录](https://github.com/Mayer6/hundred-years/releases)　·　[代码许可](./LICENSE)　·　[材质来源与 CC0 许可](./docs/ASSET-SOURCES.md)
 
-**发展方向：** [五维多元宇宙](docs/WORLD-MULTIVERSE.md) · [贡献世界与故事](CONTRIBUTING.md) · [世界模型训练语料](training/README.md)。在线主分支为研究版 v0.9.0；以下开发合流候选未完成写实验收。
+**发展方向：** [五维多元宇宙](docs/WORLD-MULTIVERSE.md) · [贡献世界与故事](CONTRIBUTING.md) · [世界模型训练语料](training/README.md)。在线主分支为研究版 v0.9.1；以下开发合流候选未完成写实验收。
 
-**研究版参与说明**　进入游戏前须先同意提交四类游戏内统计。不同意可以使用本地工坊和导出已有存档。离线同意后可断网游玩，联网时自动同步。研究站只接收居民互动、玩法结果、得分成就及游戏预设造型分档，不接收姓名、照片、拟合模型、存档、对话或设备标识。网络服务商仍会处理建立连接所需的信息。可在菜单查看待交内容、撤回参与并保留本机进度。详见[参与说明与字段表](./docs/RESEARCH.md)和[公开接收站](https://hundred-years-research.grittychart3.chatgpt.site/)。
+**研究版参与说明**　进入游戏前须先同意提交四类游戏内统计。不同意可以使用本地工坊和导出已有存档。离线同意后可断网游玩，联网时自动同步。研究站只接收居民互动、玩法结果、得分成就及游戏预设造型分档，不接收姓名、照片、拟合模型、存档、对话或设备标识。网络服务商仍会处理建立连接所需的信息。可在菜单查看待交内容、群体推演的覆盖范围，或撤回参与并保留本机进度。详见[参与说明与字段表](./docs/RESEARCH.md)和[公开接收站](https://hundred-years-research.grittychart3.chatgpt.site/)。
 
-## 直接体验 v0.9.0
+## 直接体验 v0.9.1
 
 | 想从哪里开始 | 可以试试 |
 | --- | --- |
-| [随机角色与捏脸](https://mayer6.github.io/hundred-years/studio.html) | 调整姓名、身高、五官、发型与衣装，选「使用角色」带入开局。角色卡可单独保存或导入。 |
+| [随机角色与捏脸](https://mayer6.github.io/hundred-years/studio.html) | 从六种组合脸型开始。点「直接捏脸」拖动五官，或用 46 项参数、肤色与瞳色细调。点「使用角色」带入开局。 |
 | [多视图工坊](https://mayer6.github.io/hundred-years/workshop.html#example) | 先检查内置五视图，再放入自己的正面与侧面图。生成后可在模型上直接雕刻，将结果交给居民或用作自己的身穿本体。 |
 | [红黑夹克 · 写实特写](https://mayer6.github.io/hundred-years/studio.html#reference-face) | 拖动转身，滚轮推近或拉远。在自然、微笑和沉静中切换。选择五视图，一次查看同一模型的正面、两侧、背面和斜侧面。 |
 | [身穿长安 · 西市](https://mayer6.github.io/hundred-years/#traveler) | 以回望视角登场。按 N 看近照，再按一次回到第一人称，按 O 保存无界面留影。 |
@@ -26,10 +26,15 @@
 
 ### 选择或制作自己的角色
 
+[捏脸操作与旧卡升级](./docs/FACE-STUDIO.md) · [正面精调](https://mayer6.github.io/hundred-years/studio.html#reference-face) · [正面、斜侧和侧面同看](https://mayer6.github.io/hundred-years/studio.html#reference-trio) · [五个视角](https://mayer6.github.io/hundred-years/studio.html#reference-five)
+
+- 在「面部 → 直接捏脸」中拖动眉峰、眼睛、嘴角或下巴。从正面调整宽度和位置，转向侧面调整鼻尖、唇部或下巴的前凸。按住 Shift 微调，Esc 取消当前拖动。可在同样光线下对比调整前后、撤销、重做或只随机某一组。姓名、肤色、眼睛颜色和穿着可分别保留。
+
 - 在「自定开局 → 身穿」中选择每局随机生成的现代本体、自定角色卡、工坊模型或当世衣装。魂穿保留本地宿主和隐藏身份规则。角色名可以不填，入世时会生成。老存档继续使用当时的角色。
-- [角色展厅](./studio.html)与游戏复用同一套三维网格。写实与动漫使用不同头部模型，发型、发色、眼形、脸型、肤色和穿搭可分别调整。程序角色支持眼睑、视线与表情。可导出 3200 × 1600 五视图及 1536 × 2048 单幅 PNG。画质受浏览器和设备能力限制，未使用扫描或电影制作资产。
+- [角色展厅](./studio.html)与游戏复用同一套三维网格。写实与动漫使用不同头部模型，发型、发色、眼形、脸型、肤色和穿搭可分别调整。程序角色支持眼睑、视线与表情。可导出 3200 × 1600 五视图及 1536 × 2048 单幅 PNG。写实皮肤加入局部色彩变化，衣装增加布纹和皮革细节。程序模型可活动五官，画质受浏览器和设备能力限制。
 - [多视图工坊](./workshop.html)支持两到五幅图，能自动切分横排设定图、分离背景、对齐头脚、擦除或补回蒙版。生成后可旋转检查、调节比例、局部推拉和抹平，或用左右镜像同时修正两侧。支持 1K / 2K 贴图、GLB、OBJ 及本机造型包。原图不出本机。
 - 选择「应用与导出 → 用作我的本体」后可带入开局。想改某位居民，从对话、众生名册或菜单打开工坊。居民造型只影响当地这代人的可见外观。远方名册绑定的造型在对应人出现时显示，不会把百万个模型同时载入。
+- 工坊内更换参考图后仍可导出先前雕刻好的模型。打开带贴图的成品造型包，可在「雕刻」里尝试修整下颌接缝，切换前后版本对照。
 - 工坊通过正交剪影估计体积。源图姿态、透视或光线不一致时可能出现接缝、遮挡或贴图拉伸。模型的眼睛与嘴部细节主要由贴图表示，行走与手势是近似驱动。自动生成的工坊模型没有独立面部骨骼。高质量近照建议使用多角度一致、无夸张透视的角色全身图。
 
 [身穿造型和跨设备迁移](./docs/PLAYER-AVATAR.md) · [居民工坊与文件格式](./docs/NPC-WORKSHOP.md) · [轮廓重建算法](./docs/VISUAL-HULL.md) · [数据和训练规则](./docs/RESEARCH.md)
@@ -78,7 +83,7 @@
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-本作使用 HTML、CSS、原生 JavaScript、GLSL 和 Web Audio。默认网格、贴图、动作和环境声由代码在本机生成，不需要外部模型、图像、音乐、字体或 CDN。人物采用程序化三维造型。「写实」使用相同的人物种子和另一套比例、材质及光照。两个风格都没有使用扫描资产。
+本作使用 HTML、CSS、原生 JavaScript、GLSL 和 Web Audio。基础网格、面部细节、动作和环境声由代码在本机生成。写实角色与部分长安街景还使用随包分发的[两张 CC0 材质图集](./docs/ASSET-SOURCES.md)。展厅和实际街景按需加载，工坊模型保留自己的贴图。浏览器无法读取图集时，仍可用基础材质游玩。动画和绘制不需要外部资产服务、字体或 CDN。
 
 ## 操作
 
@@ -168,13 +173,14 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | [src/characters](./src/characters/) | 第一人称身体、人群、职业对话、个人记忆、世代、交通及街头事件 |
 | [src/graphics](./src/graphics/) | WebGL 2、几何体、材质烘焙、光影、景深、表情和缓存 |
 | [src/audio](./src/audio/) | 风、水、脚步、马蹄及可选的本地中文语音 |
+| [src/textures](./src/textures/) | 随包的 CC0 材质数据，由街景和角色展厅按需读取 |
 | [src/ui](./src/ui/) | 标题、试玩、问话、街坊、角色卡、参与设置和造型工坊 |
 | [src/game.js](./src/game.js) | 输入、菜单、镜头、存档与回放 |
 | [server](./server/) | 研究站的固定字段校验、按周计数和分类估计，独立于前端运行 |
 
 进入世界时加载三维管线。远近使用三档街景人物和独立的交谈特写。场景脚本按需要载入，几何缓冲随距离和使用情况回收。HTTP 下两个工作线程分别处理街景人物和特写表情，本地文件模式在主线程分帧构建。树木、房间与港口按地块和距离更新。
 
-GPU 在设备上生成面部、细节与环境三组共享贴图。精细档的面部贴图最高为 2048 × 2048，包含底色、法线、粗糙度、遮蔽与纹理遮罩。皮肤、发丝、虹膜、嘴唇、金属、织物采用不同着色。日月阴影、近景脸部阴影、脚底接触阴影与火光分开计算。角色的色斑、肤色、年龄差异由种子和材质共同控制。写实特写按深度与屏幕投影估算皮肤散射范围。动漫特写采用分层明暗、局部腮红、瞳孔和虹膜分区、细线眉睫、各向异性的发束高光与按深度提取的轮廓。
+GPU 在设备上生成面部、细节与环境三组共享贴图。写实风格另有两张 1536 × 1536 图集，为木板、泥灰、土路、草地、麻布、皮革、石地和脸部增加细节。皮肤只借用色彩变化，保留程序生成的眼唇、五官动画和微表面起伏。这些通用材质不代表历史实测。精细档的面部贴图最高为 2048 × 2048，包含底色、法线、粗糙度、遮蔽与纹理遮罩。皮肤、发丝、虹膜、嘴唇、金属、织物采用不同着色。日月阴影、近景脸部阴影、脚底接触阴影与火光分开计算。角色的色斑、肤色、年龄差异由种子和材质共同控制。写实特写按深度与屏幕投影估算皮肤散射范围。动漫特写采用分层明暗、局部腮红、瞳孔和虹膜分区、细线眉睫、各向异性的发束高光与按深度提取的轮廓。
 
 [人物参数](./src/characters/traits.js)控制五官和瞳色。[发式](./src/characters/coiffure.js)和[卫士甲胄](./src/characters/armour.js)用同一组控制点生成远近不同精度的网格。[行走模型](./src/characters/humans.js)与[交谈模型](./src/characters/portrait.js)读取同一套参数。[衣饰](./src/characters/attire.js)随躯干运动。[发饰](./src/graphics/portraits.js)在特写中使用带阻尼的摆动近似。[人物着色](./src/graphics/illustration.js)和[镜头处理](./src/graphics/optics.js)都在 WebGL 2 中实时完成。
 
@@ -197,11 +203,13 @@ node --no-warnings server/tests.mjs
 
 也可以单独运行 `node tests/ward-journey-test.cjs` 检查街坊互动与世代分叉，或运行 `node tests/stream-endurance.cjs --worker` 检查带工作线程的场景切换。长时间测试使用模拟 WebGL 句柄跟踪 10,000 帧的缓冲分配与释放。它不能测出实际 GPU 占用和帧率。声音测试使用本地语音接口替身。
 
+`node tests/face-fields-test.cjs` 验证旧卡、新版面部参数和百年评分。`node tests/studio-interactions-test.cjs` 验证直接捏脸、撤销、眨眼、对比和图片导出。`node --no-warnings tests/research-journey-test.cjs` 用合成数据和内存 SQLite 验证离线、联网重试、合并、拟合与撤回。
+
 额外测试覆盖角色分布、旧档兼容、工坊蒙版、可见面拾取、模型与纹理文件往返、存储额度、撤回同意、跨标签同步、计分去重及训练后居民对白。详见[研究站验证](./server/README.md)。单测与研究站内存测试均不提交在线样本。
 
 ## License
 
-[MIT](./LICENSE)。代码与程序化模型一同开放。
+项目代码与程序化模型按 [MIT](./LICENSE) 开放。随包材质图集按 [CC0-1.0](./docs/ASSET-SOURCES.md) 提供。自行导入的照片、手绘图、造型包等仍由各自的权利人决定如何使用。
 
 An offline, first-person historical sandbox with a 100-year counterfactual simulation. Extract the complete archive and open `index.html` in a WebGL 2 browser. Keep the `src/` directory alongside it. The interface is in Simplified Chinese.
 

@@ -160,6 +160,15 @@ async function integration(){
  const pair=[0,90].map(a=>alignedFrame(fresh(sheet(1),a),192));
  refs.load(pair);assert.deepEqual(log.at(-1),[2,true]);
  assert.deepEqual(refs.frames(192),pair);assert.throws(()=>refs.frames(4096));
+ const restore=refs.checkpoint();
+ click('tool','erase');motion('pointerdown',.5,.5);motion('pointerup',.54,.5);
+ assert.notDeepEqual(refs.frames(192),pair);input('angle',-12);click('mirror');
+ click('slot',1);click('remove');assert.equal(refs.frames(192).length,1);
+ restore();assert.deepEqual(refs.frames(192),pair);
+ click('tool','frame');motion('pointerdown',.37,.12);motion('pointerup',.58,.779);
+ assert.notDeepEqual(refs.frames(192),pair);
+ restore();assert.deepEqual(refs.frames(192),pair);
+ refs.reset();assert.equal(refs.frames().length,0);restore();assert.deepEqual(refs.frames(192),pair);
  assert.throws(()=>refs.load([...pair,{width:-1}]));
  assert.deepEqual(refs.frames(192),pair);assert.throws(()=>refs.load(Array(6).fill(pair[0])));
  const demo=refs.frames(192)[0];demo.pixels.fill(0);assert.deepEqual(refs.frames(192),pair);

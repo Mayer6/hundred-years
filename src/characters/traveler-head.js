@@ -95,7 +95,10 @@ function buildTravelerHead(g,detail=1,appearance=null){
   const row=[sample(1),sample(2),sample(3)];
   sections.set(key,row);return row
  }
- const eyeX=31.52,eyeY=117.08,eyeW=17.32;
+ // Profiled characters have a common rig in both versions of the editor.
+ // Keep the unprofiled original, including its seeded hair stream, intact.
+ const portrait=!!appearance;
+ const eyeX=31.52,eyeY=117.08,eyeW=portrait?15.914:17.32;
  const level=x=>eyeY+.26*sat(x/25,-1,1),lipY=48.72;
  // Cross sections supply the cranial volume. The lateral cheek plane,
  // orbital socket, alar cartilage, lip pads and chin have separate fields.
@@ -171,12 +174,23 @@ function buildTravelerHead(g,detail=1,appearance=null){
    return [x,h,depth,lighten(tone,-.098*(1-k)),.5+x/192,(h+15)/277]
   },side>0,true)
  }
+ const faceDye=(x,h)=>color(x,h,Math.asin(sat(x/section(h)[0],-.999,.999)));
+ const soften=(n,m,t)=>unit([mix(n[0],m[0],t),mix(n[1],m[1],t),mix(n[2],m[2],t)]);
+ const surface=(x,h)=>unit([front(x-.42,h)-front(x+.42,h),front(x,h-.42)-front(x,h+.42),.84]);
  // Eyelids, globe, iris and the wet line share a common aperture, from
  // canthus to canthus. A radial cornea chart is separate from the sclera.
  for(const side of [-1,1]){
   const line=eyeY+side*.26,cx=side*(eyeX-.17)+.103,cy=line+.72;
+  // Keep these two rim equations in sync with the card blink in travelerExpressionGLSL.
   function eye(q){
-   const f=1-q*q,arc=max(.000001,f)**.752;
+   const f=1-q*q,arc=max(.000001,f)**(portrait?.705-.112*abs(q)**5:.752);
+   if(portrait){
+    const x=side*(eyeX+q*eyeW);
+    const guide=line-.113+1.046*q+.178*sin(q*1.89)-.391*bell(q+.82,.238)+.29*bell(q-.61,.32);
+    const hi=guide+arc*(5.844-.768*q-.442*q*q-1.452*bell(q+.774,.248)+.062*side);
+    const lo=guide-arc*(4.939+.808*q-.646*q*q+.212*bell(q-.183,.377)-.059*side)+.384*arc*smooth(.24,.98,q);
+    return {x,hi,lo,arc}
+   }
    const x=side*(eyeX+q*eyeW),slope=1.46*q+.168*sin(q*1.87);
    const center=line+slope-.066*f-.237*bell(q+.74,.235)+.31*bell(q-.82,.225);
    const hi=center+arc*(6.68-1.031*q-.472*q*q-.522*bell(q+.74,.232));
@@ -185,24 +199,43 @@ function buildTravelerHead(g,detail=1,appearance=null){
   }
   function globe(x,h){
    const q=(x*side-eyeX)/eyeW;
+   if(portrait){
+    const dx=(x-cx)*side,dy=h-cy;
+    const apex=front(x,line)+.214+1.524*(1-q*q)+2.539*bell(dx,11.38);
+    const lens=.351*dx*bell(dx,10.45)*bell(dy,13.19);
+    const depth=apex+lens-.034*sq(dy-.889*q)-.0028*sq(dx)*sq(dy/8);
+    const outer=front(x,h)+.128,d=depth-outer;
+    return outer+.5*(d+sqrt(d*d+.092))
+   }
    const cornea=.463*bell(x-cx,9.3)*bell(h-cy,8.67);
    return front(x,h)+.664+2.89*(1-q*q)-.0266*sq(h-line-1.45*q)+cornea
   }
   const rim=L(48,20);
+  const q0=portrait?u=>.99942*sin((u-.5)*PI):u=>(u*2-1)*.997;
+  const optical=portrait?(n,u,v,p)=>{
+   const dx=p[0]*1e3-cx,dy=(p[1]-1.505)*1e3-cy;
+   return soften(n,unit([dx/13.1,dy/13.7,1]),.769*(1-smooth(2.8,14.71,abs(dx))))
+  }:null;
   g.bone=5;
   patch(rim,L(13,6),6,(u,v)=>{
-   const q=(2*u-1)*.997,e=eye(q),h=mix(e.lo,e.hi,v);
+   const q=q0(u),e=eye(q),h=mix(e.lo,e.hi,v);
    const z=globe(e.x,h)-.136*sq(2*v-1);
+   if(portrait){
+    const top=e.hi-h,bottom=h-e.lo;
+    const shade=.072+.153*smooth(.286,1,v)+.117*sq(q)+.241*bell(top,2.07)+.169*bell(bottom,.873);
+    const edge=.87*bell(q+.944,.243)+.587*bell(q-.914,.256)+.189*bell(bottom,.838);
+    return [e.x,h,z,lighten(tint('#eee6e1','#b17a73',sat(edge)),-shade)]
+   }
    const shadow=.099*smooth(.594,1,v)+.032*sq(1-v)+.083*sq(q);
    const tone=tint('#f4ede5','#ce9a8b',.43*bell(q+.92,.198)+.137*sq(q));
    return [e.x,h,z,lighten(tone,-shadow)]
-  },side<0);
+  },side<0,false,optical);
   // A single painted iris disc, occluded at both lids, carries radial
   // pigment bands, a dark limbus and an off-centre catchlight.
   g.bone=6;
   const R=7.54;
   patch(L(39,18),L(25,9),6,(u,v)=>{
-   const dx=(u*2-1)*R*.9985,x=cx+dx;
+   const dx=portrait?sin(PI*(u-.5))*R*.99978:(u*2-1)*R*.9985,x=cx+dx;
    const p=eye((side*x-eyeX)/eyeW),k=sqrt(max(.001,R*R-dx*dx));
    const bottom=sat(cy-k,p.lo,p.hi-.008),top=sat(cy+k,bottom+.002,p.hi);
    const h=mix(bottom,top,v),dy=h-cy,r=hypot(dx,dy)/R,a=atan2(dy,dx);
@@ -213,19 +246,40 @@ function buildTravelerHead(g,detail=1,appearance=null){
    iris=tint(iris,'#191516',smooth(.822,.993,r));
    iris=lighten(iris,-.341*smooth(.109,.84,dy/R));
    iris=tint('#161217',iris,smooth(.384,.44,r));
+   if(portrait){
+    iris=tint(iris,'#291922',.68*smooth(.747,.951,r));
+    iris=tint('#171119',iris,smooth(.428,.506,r));
+    iris=lighten(iris,-.428*bell(p.hi-h,1.975)-.152*bell(h-p.lo,.91))
+   }
    return [x,h,globe(x,h)+.146+.093*(1-r*r),iris,.5+dx/(2*R),.5+dy/(2*R)]
-  });
+  },false,false,optical);
   patch(L(18,10),L(9,4),6,(u,v)=>{
-   const t=(u*2-1)*.997,dx=t*3.13,dy=(2*v-1)*sqrt(1-t*t)*3.26,x=cx+dx,y=cy+dy;
+   const t=q0(u),dx=t*(portrait?3.433:3.13),dy=(2*v-1)*sqrt(1-t*t)*(portrait?3.49:3.26),x=cx+dx,y=cy+dy;
    return [x,y,globe(x,y)+.269-.024*(dx*dx+dy*dy)/9,'#141016',.5+dx/(R*2),.5+dy/(R*2)]
-  });
+  },false,false,optical);
   // The studio and world shaders place the reflections from the
   // active key light on the curved iris rather than baking opaque dots.
-  const q0=(u)=>(u*2-1)*.997;
   for(const upper of [false,true]){
    g.bone=upper?7:8;
    const direction=upper?1:-1,flipped=(side<0)!==(!upper);
    function lid(q,v){
+    if(portrait){
+     const e=eye(q),arc=max(.00001,1-q*q)**.551;
+     const x=e.x+side*q*q*q*v*(q<0?4.21:7.28),y=upper?e.hi:e.lo;
+     const h=y+direction*(upper?14.69:13.71)*(.059+.941*arc)*v;
+     const root=globe(e.x,y)-front(e.x,y)+(upper?.884:.553)*arc+.115;
+     const fold=.258+.041*q+.007*side-.134*bell(q+.771,.376);
+     const pad=upper?.659*bell(v-.115,.135):.324*bell(v-.184,.213);
+     const crease=upper?.371*bell(v-fold,.067)*smooth(-.918,-.378,q):.106*bell(v-.424,.159);
+     const depth=mix(root,-.197,smooth(0,upper?.829:.942,v))+arc*(pad-crease);
+     const warm=upper?.342*bell(v-.129,.377):.218*bell(v-.05,.162);
+     const lining=upper?.219*bell(v,.168):.118*bell(v-.029,.07);
+     const shadow=upper?.109*bell(v-fold,.065)*smooth(-.936,-.465,q):.021*bell(v-.429,.17);
+     const shine=upper?.046*bell(v-.363,.176):.041*bell(v-.192,.171);
+     const cast=.197*bell(q-.691,.381)*bell(v,.361);
+     const tinting=tint(faceDye(x,h),upper?'#7e4b4f':'#a66a60',warm*arc+cast);
+     return [x,h,front(x,h)+depth,lighten(tinting,(shine-lining-shadow)*arc),.5+x/192,(h+15)/277]
+    }
     const p=eye(q),{x,hi,lo,arc}=p,y=upper?hi:lo,span=(upper?15.11:16.73)*(.41+.59*arc);
     const h=y+direction*span*v;
     const root=globe(x,y)-front(x,y);
@@ -242,13 +296,25 @@ function buildTravelerHead(g,detail=1,appearance=null){
     return [x,h,rz,pigment,.5+x/192,(h+15)/277]
    }
    patch(rim,L(18,8),1,(u,v)=>lid(q0(u),v),flipped,false,(n,u,v,p)=>{
-    const x=p[0]*1e3,h=(p[1]-1.505)*1e3,z=front(x,h);
-    const normal=unit([front(x-.9,h)-z,front(x,h-.9)-z,.9]);
+    const x=p[0]*1e3,h=(p[1]-1.505)*1e3;
+    if(portrait){
+     const f=max(smooth(upper?.299:.244,.807,v),smooth(.532,.927,abs(q0(u))));
+     return soften(n,surface(x,h),mix(upper?.175:.48,1,f))
+    }
+    const z=front(x,h),normal=unit([front(x-.9,h)-z,front(x,h-.9)-z,.9]);
     const k=(upper?.12:.36)+(upper?.88:.64)*max(smooth(upper?.39:.19,.965,v),smooth(.69,.988,abs(q0(u))));
     return unit(n.map((a,i)=>mix(a,normal[i],k)))
    });
    patch(rim,L(3,2),1,(u,v)=>{
     const q=q0(u),p=lid(q,0),arc=max(0,1-q*q)**.728;
+    if(portrait){
+     const y=p[1]-direction*((upper?.894:.758)*arc+.029)*(1-v);
+     const z=p[2]-.534*(1-v)+(.265*arc+.053)*sin(v*PI);
+     const wet=bell(v-.644,.238)*(.136+.813*bell(q-.013,.568))*(.779+.203*sin(16*q)+.084*sin(36*q));
+     const flesh=upper?tint('#502931','#865651',v):tint('#955453','#e6aa93',v);
+     const tone=upper?flesh:tint(flesh,'#fff0d1',wet*.74);
+     return [p[0],y,z,tint(tone,p[3],smooth(.78,1,v)*.79),.5+p[0]/192,(y+15)/277]
+    }
     const width=(upper?.32:.377)*arc;
     return [p[0],p[1]-width*direction*(1-v),p[2]+.156-.32*(1-v),
      tint(upper?'#ac6c5c':'#ce8878',upper?'#6f473c':'#f5d0b9',v)]
@@ -257,12 +323,29 @@ function buildTravelerHead(g,detail=1,appearance=null){
    // eye. Small groups depart at irregular angles, not as a comb.
    patch(rim,L(4,2),8,(u,v)=>{
     const q=q0(u),p=lid(q,0),span=sin(u*PI)**.64;
+    if(portrait){
+     const area=max(.00001,1-q*q)**.55;
+     const width=upper?.072+(1.871+1.273*q+.135*q*q)*area:.025+.386*area*(1+.623*q);
+     const y=p[1]+direction*(width*v-(upper?.71:.158)*area);
+     const z=p[2]+.166+.115*sin(PI*v)+front(p[0],y)-front(p[0],p[1]);
+     const fade=(upper?.018:.247)+.765*v*v+.567*bell(q+.932,.269)+.061*sq(q);
+     return [p[0],y,z,tint(upper?'#25171d':'#854b47',p[3],sat(fade))]
+    }
     const base=upper?.17+1.18*span*(1+.51*q):.29*span*(.78+.61*q);
     const y=p[1]+direction*(v*base-.12*span);
     return [p[0],y,p[2]+.219+.158*v,
       tint(upper?'#372126':'#8a5a52',p[3],(upper?.49:.62)*v**3+.33*sq(q))]
    },flipped);
    if(upper)patch(L(10,6),L(4,2),8,(u,v)=>{
+    if(portrait){
+     const p=lid(.641+.358*u,0),tail=smooth(0,1,u);
+     const x=p[0]+side*2.619*tail;
+     const width=.712*sin(PI*u)**.698+.008;
+     const y=p[1]+.158+.7*tail+.53*sin(PI*u)+(v-.5)*2*width;
+     const z=front(x,y)+(p[2]-front(p[0],p[1]))*(1-.72*tail)+.448;
+     const blend=.063+.547*abs(2*v-1)**3+.29*tail;
+     return [x,y,z,tint('#291a21',p[3],sat(blend))]
+    }
     const t=.69+.307*u,p=lid(t,.018);
     const y=p[1]+u*u*(2.5+side*.071)+(v-.5)*1.97*(1-u*.99);
     const x=p[0]+side*3.14*u*u;
@@ -276,6 +359,13 @@ function buildTravelerHead(g,detail=1,appearance=null){
     const tip=.191+.255*rand(),w=(.336+.289*rand())*(upper?1:.55);
     const tone=upper?'#291f21':'#8b6156';
     patch(1,L(6,3),8,(u,v)=>{
+     if(portrait){
+      const length=reach*(.591+.262*smooth(.02,.49,pos)+.128*cos(j*2.106));
+      const flick=sin(j*2.113)*.161;
+      const x=p[0]+v*(.949*dx+side*length*flick)+(u-.5)*w*.732*(1-.95*v*v);
+      const y=p[1]+direction*(length*v*(slope*.549+tip*v*.973)-.18+flick*v);
+      return [x,y,p[2]+.26+length*v*(.95-.253*v),lighten(tone,.087*v)]
+     }
      const bend=v*reach;
      return [p[0]+dx*v+(u-.5)*w*(1-.948*v),p[1]+direction*(bend*(slope+tip*v)-.051),
       p[2]+.20+bend*(.867-.243*v),lighten(tone,v*.075)]
@@ -284,31 +374,59 @@ function buildTravelerHead(g,detail=1,appearance=null){
   }
   g.bone=8;
   patch(L(12,6),L(4,2),1,(u,v)=>{
+   if(portrait){
+    const q=mix(-.999,-.787-.052*sin(PI*v)+.053*(1-v),u),p=eye(q);
+    const h=mix(p.lo,p.hi,v),r=sin(PI*v)*sin(PI*u);
+    const ridge=bell(v-.31-.25*u,.173)*bell(u-.383,.262);
+    const tone=tint('#8c4d4b','#e6a18c',sat(.211+.337*r+.132*v+.231*ridge));
+    const z=globe(p.x,h)-.136*sq(2*v-1)+.089+.073*r+.097*ridge-.238*u*u;
+    return [p.x,h,z,tone]
+   }
    const q=-.996+u*.154,p=eye(q),y=mix(p.lo,p.hi,v),w=sin(PI*v)*u;
    return [p.x,y,globe(p.x,y)+.31-.58*u+.29*w,tint('#ae695f','#f0bba0',.51*v)]
   },side<0);
+  // Tint the soft base on the skin. Individual hairs keep the brow material.
   g.bone=9;
   const arch=q=>{
    const t=(q+1)*.5,x=side*(eyeX+q*21.91+.368),f=max(0,sin(PI*t));
+   if(portrait){
+    const y=line+14.312+.204*side+.073*q+2.976*f**.775+.706*sin(PI*(t*2-.906))-1.34*smooth(.659,.993,t);
+    const half=(2.671-.279*q)*(.314+.686*f**.412)*(1-.907*smooth(.695,.997,t));
+    return [x,y,half]
+   }
    const y=line+15.97+.29*side+.178*q+3.09*f+.694*sin(PI*(t*2-.987));
    const half=(2.46-.63*q)*(.13+.87*f**.507)*(1-.69*smooth(.69,1,t));
    return [x,y,half]
   };
-  patch(L(35,17),L(8,3),8,(u,v)=>{
+  patch(L(35,17),L(8,3),portrait?1:8,(u,v)=>{
    const [x,y,k]=arch(u*2-1),h=y+k*(2*v-1)+.18*sin(5*u+v);
+   if(portrait){
+    const strength=sin(PI*v)**.774*(.642+.176*bell(u-.572,.387))*(.117+.883*smooth(.001,.193,u))*(1-.78*smooth(.876,1,u));
+    const z=front(x,h)+.153+.181*sin(PI*v)-.151*sq(2*v-1)-.154*bell(u,.084);
+    return [x,h,z,tint(faceDye(x,h),'#301d21',strength),.5+x/192,(h+15)/277]
+   }
    const strength=sat(.69-.384*sq(2*v-1)-.408*bell(u,.177)-.053*bell(u-.79,.39));
    return [x,h,front(x,h)+.438+.21*sin(PI*v),tint(color(x,h),'#3e2c2a',strength)]
-  },side<0);
+  },side<0,false,portrait?(n,u,v,p)=>soften(n,surface(p[0]*1e3,(p[1]-1.505)*1e3),.897):null);
   for(let j=0;j<L(72,20);j++){
    const u=.957*(j+.668*rand())/L(72,20),layer=rand(),width=.277+.193*rand();
    const reach=.052+.074*rand(),slope=.927-.847*u+.1*rand();
    const tone=tint('#624d46','#9a7a70',rand()*.79);
    patch(1,L(4,2),8,(a,b)=>{
+    if(portrait){
+     const t=u+min(.999-u,reach*(.369+.631*smooth(.01,.236,u)))*b;
+     const [x,y,k]=arch(t*2-1);
+     const lane=1.387*(layer-.507)+(.224+.287*slope-.286*layer)*(2*b-1)+.143*sin(PI*b);
+     const h=y+lane*k+(a-.5)*width*.824*(1-.962*b);
+     const cast=.106+.361*b*b+.297*bell(b,.178)+.477*bell(t,.175);
+     const ink=tint('#291922',tone,.336+.129*layer);
+     return [x,h,front(x,h)+.415+.066*sin(PI*b),tint(ink,faceDye(x,h),sat(cast))]
+    }
     const t=min(.999,u+reach*b*(.34+.66*smooth(0,.196,u)));
     const [x,y,k]=arch(t*2-1),h=y+(-1.14+1.64*layer+slope*b+.19*sin(PI*b))*k+
      (a-.5)*width*(1-.93*b);
     return [x,h,front(x,h)+.785+.069*sin(b*PI),lighten(tone,.073*b)]
-   },side>0)
+   },portrait?side<0:side>0)
   }
   g.bone=0;
  }
@@ -316,6 +434,12 @@ function buildTravelerHead(g,detail=1,appearance=null){
  // Vermilion border, cupid's bow, inner crevice and lip pad. The two
  // halves meet along a shallow, asymmetric seam.
  function lips(t){
+  if(portrait){
+   const wing=abs(t),arc=sat(1-t*t)**.819,tip=bell(wing-.268,.206);
+   const x=t*21.894+.137*arc;
+   const h=lipY+.257+1.954*sq(t)+.143*t-.208*bell(t,.193)+.235*tip-.457*bell(wing-.554,.273);
+   return {x,h,arc,upper:arc*(5.612+1.277*tip-.377*bell(t,.194)),lower:arc*(6.992+1.412*bell(t,.624)-.761*bell(wing-.731,.183))}
+  }
   const s=1-t*t,arc=sat(s)**.765,tip=bell(abs(t)-.286,.176);
   const x=t*21.61+.12*arc;
   const h=lipY+1.38*sq(t)+.085*t-.278*bell(t,.138)+.409*tip-.22*bell(abs(t)-.54,.21);
@@ -323,12 +447,37 @@ function buildTravelerHead(g,detail=1,appearance=null){
  }
  patch(L(46,20),L(5,2),7,(u,v)=>{
   const {x,h,arc}=lips((2*u-1)*.998);
+  if(portrait){
+   const t=abs(u*2-1),y=h+(v-.5)*arc*(1.146+.298*bell(t,.182));
+   const edge=smooth(.734,.992,t),wet=tint('#693536','#be6d60',.597*sq(2*v-1));
+   const z=front(x,y)+1.489*arc+.125+.089*arc*sq(2*v-1);
+   return [x,y,z,tint(wet,faceDye(x,y),edge*.968),u,.45+.1*v]
+  }
   const y=h+(v-.5)*arc*.88;
   return [x,y,front(x,y)+1.615*arc+.142,tint(tint('#803e3b','#b2645a',sq(2*v-1)),color(x,y),smooth(.68,1,abs((u-.5)*2))*.83)]
  });
  for(const upper of [false,true]){
   patch(L(54,25),L(13,6),7,(u,v)=>{
    const t=.999*(2*u-1),p=lips(t);
+   if(portrait){
+    // Let the vermilion sink into its own skin hue and surface normal.
+    // Both lobes share the crease and UV band with the shader's wet line.
+    const a=abs(t),inner=(upper?.355:.451+.116*bell(t,.238))*p.arc;
+    const h=p.h+(upper?1:-1)*mix(inner,upper?p.upper:p.lower,v);
+    const roll=sin(PI*v)**1.586;
+    const pad=upper?1.18+.341*bell(t,.251):1.271+.366*bell(t,.512);
+    const shape=1.578*(1-smooth(.016,.852,v))+pad*roll;
+    const ridge=.027*sq(sin(t*32+1.7*v+.49*sin(t*49)))*roll;
+    const z=front(p.x,h)+mix(.115,-.174,smooth(.654,1,v))+p.arc*(shape+ridge)*(.91+.09*p.arc);
+    const tinting=tint(upper?'#a75558':'#b85d5b',upper?'#df897f':'#efa798',.341+.354*roll+.131*(1-a));
+    const rim=smooth(upper?.49:.357,.897,v),corner=smooth(.58,.928,a);
+    const wet=.032*bell(v-.383,.162)*bell(t+.175,.525);
+    const pigment=lighten(tinting,-.052*a*a-.197*bell(v,.179)+(upper?0:wet));
+    const match=faceDye(p.x,h);
+    const cast=(upper?.014:.054)*smooth(.298,.851,v)+.042*corner;
+    const dye=tint(pigment,lighten(match,-cast),1-(1-rim)*(1-corner));
+    return [p.x,h,z,dye,u,.5+(upper?1:-1)*(.048+.452*v)]
+   }
    const h=p.h+(upper?1:-1)*((upper?p.upper:p.lower)*v+.287*p.arc*(1-v));
    const k=sin(PI*v),outer=smooth(.68,1,v);
    const puff=upper?1.31+.499*bell(t,.264):1.94+.345*bell(t,.51);
@@ -338,7 +487,11 @@ function buildTravelerHead(g,detail=1,appearance=null){
    const edge=outer*(.96+.04*abs(t))+1.51*abs(t)**3,gloss=.076*bell(v-.541,.18)*bell(t+.179,.52);
    return [p.x,h,z,lighten(tint(hue,color(p.x,h),sat(edge)),-.043*sq(t)-.132*bell(v,.147)+(upper?0:gloss)),
     u,.5+(upper?1:-1)*.5*v]
-  },!upper)
+  },!upper,false,portrait?(n,u,v,p)=>{
+   const f=max(smooth(.317,.79,v),smooth(.49,.934,abs(2*u-1)));
+   const x=p[0]*1e3,h=(p[1]-1.505)*1e3;
+   return soften(n,surface(x,h-8.73*(1-smooth(5,65,h))),mix(upper?.144:.287,1,f))
+  }:null)
  }
  g.bone=0;
  // Black layered shag. The scalp is closed everywhere under the

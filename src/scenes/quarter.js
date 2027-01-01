@@ -213,21 +213,31 @@ function changAnPlot(g,kind,variant){
    const X=u*cos(a),Z=u*sin(a),size=.215+.026*cos(a+.77);
    const center=axis(X,v,Z);
    if(j<3)g.beam(top,center,r*(j?.64:.94),j===1?wood:bark);
-   const pole=axis(X+.027,v+.128,Z-.021),foot=axis(X-.014,v-.127,Z+.021);
-   const n=flower?6:5;
-   const ring=Array.from({length:n},(_,k)=>{
-    const t=a+k*TAU/n,l=size*(.92+.084*sin(a*9+k*1.84));
-    return axis(X+l*cos(t),v+.016+.045*sin(k*4.36+a),Z+l*sin(t))
-   });
-   for(let i=0;i<n;i++){
-    const k=(i+1)%n;
-    g.tri(ring[i],pole,ring[k],shade[2+(i+j)%2]);
-    g.tri(ring[k],foot,ring[i],shade[(i+j)%2])
+   const pole=axis(X+.027,v+.132,Z-.021),foot=axis(X-.014,v-.127,Z+.021);
+   // Curved rings with smooth tangent normals instead of the old five-sided
+   // crowns. Very small sprays around the rim give real leaf-like outlines.
+   const n=7,belts=[],normals=[];
+   for(const [rise,spread] of [[-.079,.69],[.008,.98],[.084,.64]]){
+    const ring=[],ns=[];
+    for(let k=0;k<n;k++){
+     const t=a+k*TAU/n,l=size*spread*(.94+.076*sin(a*9+k*1.84));
+     ring.push(axis(X+l*cos(t),v+rise+.014*sin(k*4.36+a),Z+l*sin(t)));
+     ns.push(unit([cos(t)*spread,rise/.135,sin(t)*spread]))
+    }belts.push(ring);normals.push(ns)
    }
-   if(flower)for(const t of [0,2,4]){
-    const at=ring[t],w=h*.039;
-    g.tri([at[0]-w,at[1]+w*.09,at[2]],[at[0]+w*.77,at[1]-w*.68,at[2]+w*.39],
-     [at[0]+w*.42,at[1]+w*.89,at[2]+w*.63],j%2?'#f7d5bf':'#f4e4b7')
+   for(let k=0;k<n;k++){
+    const t=(k+1)%n,col=shade[1+(k+j)%2];
+    g.smoothTri(belts[0][t],foot,belts[0][k],shade[0],normals[0][t],[0,-1,0],normals[0][k]);
+    for(let m=0;m<2;m++){
+     g.smoothTri(belts[m][k],belts[m+1][t],belts[m][t],col,normals[m][k],normals[m+1][t],normals[m][t]);
+     g.smoothTri(belts[m][k],belts[m+1][k],belts[m+1][t],col,normals[m][k],normals[m+1][k],normals[m+1][t]);
+    }
+    g.smoothTri(belts[2][k],pole,belts[2][t],shade[2+(k+j)%2],normals[2][k],[0,1,0],normals[2][t]);
+   }
+   for(const k of [0,2,4,6]){
+    const at=belts[1][k],w=h*(flower?.025:.035),t=a+k*TAU/n;
+    g.tri(at,[at[0]+w*cos(t)+w*.31*sin(t),at[1]+w*.40,at[2]+w*sin(t)-w*.31*cos(t)],
+     [at[0]+2*w*cos(t),at[1]+w*.2,at[2]+2*w*sin(t)],flower?'#f4e4b7':shade[3]);
    }
   }
  }

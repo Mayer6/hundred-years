@@ -92,6 +92,9 @@ button[aria-pressed=true]:not(.rv button){background:#323433;color:white}
 #metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 8px;margin:12px 0 3px}
 #metrics dt{font-size:11px;color:var(--weak)}
 #metrics dd{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+#priorBuild{margin:0 0 18px;padding:12px;background:#eeeae4;border-left:3px solid var(--clay);border-radius:4px}
+#priorBuild p{font-size:13px;line-height:1.65;margin:0 0 9px}
+#priorBuild button{width:100%;white-space:normal}
 dialog{padding:24px 28px;border:1px solid #f0ece4;border-radius:11px;background:var(--paper);color:var(--ink);width:min(515px,94vw);line-height:1.75}
 dialog h2{font-size:21px}dialog ol{padding-left:1.4em}dialog li{margin-bottom:9px}
 dialog p{font-size:13px;color:#534f47;margin:12px 0}
@@ -134,6 +137,11 @@ dialog::backdrop{background:#26282b75;backdrop-filter:blur(4px)}
 #brushButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:17px}
 #brushButtons button[aria-pressed=true]{background:#294f44;color:#fff}
 .brushHistory{margin:13px 0}
+.jawTools{border-top:1px solid var(--line);padding-top:13px;margin-top:14px}
+#jawFit{width:100%;white-space:normal}
+#jawVersions{margin:0}
+#jawVersions button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+#jawHint{margin:8px 0 13px;font-variant-numeric:tabular-nums}
 #brushNext{width:100%;margin-top:16px}
 .more{font-size:13px;border-top:1px solid var(--line);padding-top:11px}
 .more p{color:var(--weak);font-size:12px;margin-top:9px}

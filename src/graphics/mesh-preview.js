@@ -162,7 +162,12 @@ const MeshPreview=(()=>{
  out vec4 fragment;
  void main(){
   vec3 paint=${isProjected?'vpColour(pigment)':'pigment'};
-  if(hasDye)paint=texture(cloth,bakedUV).rgb;
+  if(hasDye){
+   // UV gutter pixels are transparent black. Re-normalize coverage
+   // after mip filtering, instead of darkening a grazing surface.
+   vec4 dye=texture(cloth,bakedUV);
+   paint=dye.a>.054?min(vec3(1.),dye.rgb/dye.a):pigment;
+  }
   if(mode==3){fragment=vec4(paint,1.);return;}
   vec3 n=normalize(N+vec3(1.e-7));
   if(dot(n,eye)<0.)n=-n;
