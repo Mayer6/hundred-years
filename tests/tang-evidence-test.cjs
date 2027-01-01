@@ -1,0 +1,36 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),G=require('../server/global.cjs'),M=require('../server/model.cjs'),P=require('../server/people.cjs'),T=require('../server/tang-evidence.cjs'),{createServer}=require('../server/http.cjs');
+const id='hist-tang-xiao-zao',old=G.registry(M.ChronicleLives,2),now=G.registry(M.ChronicleLives,3);
+assert.equal(old.length,418);assert.equal(now.length,419);assert.deepEqual(now.slice(0,-1),old);
+assert.equal(new Set(now.map(x=>x.id)).size,now.length);
+assert(!old.some(p=>[p.name,...(p.aliases||[])].some(n=>['萧造','蕭造'].includes(n))));
+assert.equal(P.search({q:'萧造',limit:10}).total,0);assert.equal(P.search({q:'蕭造',limit:10}).total,0);
+const homonym=P.search({q:'Xiao Zao',limit:10}).records.find(p=>p.qid==='Q10511702');
+assert(homonym&&homonym.deathYear===549&&homonym.wikidataCandidate.zhLabel==='萧渊藻');
+const assignment=G.atYear(M.ChronicleLives,618,3).find(p=>p.id===id);
+assert(assignment&&assignment.documentedScopes.length===1);
+const evidence=assignment.documentedScopes[0].evidence;assert.equal(evidence.eventEvidence,'assignment-only');assert.equal(evidence.physicalPresence,'not-established-at-destination');assert.equal(evidence.date,'武德元年五月甲子');
+for(const year of [617,619,622,688,709])assert(!G.atYear(M.ChronicleLives,year,3).some(p=>p.id===id));
+assert(!G.atYear(M.ChronicleLives,618,2).some(p=>p.id===id));
+assert.equal(T.list({year:622})[0].id,'si-F1980.47');assert.equal(T.list({year:622,q:'法琬'}).length,0);
+assert.equal(T.list({year:622})[0].date.precision,'inscription-year');
+assert.equal(T.list({year:688,q:'法琬'})[0].kind,'documented-death');assert.equal(T.list({year:709,q:'Fawan'})[0].kind,'memorial-object');
+assert(T.list({q:'法琬'}).every(c=>c.populationAdmission===false));assert.equal(T.list().filter(c=>c.populationAdmission).length,1);
+for(const year of [622,688,709])assert(!G.atYear(M.ChronicleLives,year,3).some(p=>/法琬|Fawan|Fu Xianggui/i.test(p.name)));
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hy-tang-evidence-'));let server;
+(async()=>{
+ server=createServer(path.join(dir,'world.sqlite'));await new Promise(r=>server.listen(0,'127.0.0.1',r));const api='http://127.0.0.1:'+server.address().port;
+ async function req(p,b,status=200){const r=await fetch(api+p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});assert.equal(r.status,status);return r.json()}
+ assert.equal((await req('/v1/tang-evidence?year=709')).records[0].id,'si-F1980.50');
+ assert.equal((await req('/v1/tang-evidence?year=622&q='+encodeURIComponent('法琬'))).records.length,0);
+ await req('/v1/tang-evidence?year=0',undefined,400);
+ assert.equal((await req('/v1/historical-figures?version=2')).length,418);
+ assert.equal((await req('/v1/historical-coverage?version=3')).attestedPersons,20);
+ const w=await req('/v1/worlds',{era:'tang',seed:618729},201);assert.equal(w.global.historicalRegistryVersion,3);
+ assert.equal(w.global.namedDocumented.length,14);assert(w.global.namedDocumented.some(p=>p.id===id));
+ assert.equal(w.global.population.total,G.base(618).total);
+ assert.equal(w.global.population.reservedHistorical,14);
+ const corpus=require('../training/export.cjs').build().evidence.filter(e=>e.type==='dated-source-claim');
+ assert.equal(corpus.length,4);assert.equal(corpus.filter(x=>x.record.populationAdmission).length,1);
+ console.log(JSON.stringify({registryV2:418,registryV3:419,documentedTang618:14,datedClaimRows:4,onlyOneAdmitted:true,objectAndDeathExcluded:true,homonymExcluded:true,worldPopulationConserved:true,actualHTTP:true}));
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})});

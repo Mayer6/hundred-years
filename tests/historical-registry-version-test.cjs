@@ -12,7 +12,7 @@ for(const p of addition.filter(p=>p.id.startsWith('hist-art-'))){const w=p.windo
 assert.equal(G.coverage(M.ChronicleLives,M.starts,1).attestedPersons,14);assert.equal(G.coverage(M.ChronicleLives,M.starts,2).attestedPersons,19);
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'hy-version-')),file=path.join(d,'db.sqlite');let store,db;
 try{
- store=openStore(file);const fresh=store.create({era:'tang',seed:618729});assert.equal(fresh.global.historicalRegistryVersion,2);assert.equal(fresh.global.namedDocumented.length,13);
+ store=openStore(file);const fresh=store.create({era:'tang',seed:618729});assert.equal(fresh.global.historicalRegistryVersion,3);assert.equal(fresh.global.namedDocumented.length,14);
  // Construct an initial pre-v2 fixture, using the exact original configuration
  // and state hash contract. This only edits the newly created test database.
  const legacy=store.create({era:'tang',seed:618729});store.close();store=null;
@@ -21,13 +21,13 @@ try{
  db.prepare('UPDATE worlds SET config=?,state_hash=? WHERE id=?').run(JSON.stringify(cfg),hash,legacy.id);
  db.prepare('UPDATE world_points SET state_hash=? WHERE world=? AND revision=0').run(hash,legacy.id);db.close();db=null;
  store=openStore(file);const a=store.snapshot(legacy.id),b=store.snapshot(fresh.id);
- assert.equal(a.stateHash,hash);assert.equal(a.global.historicalRegistryVersion,1);assert.equal(a.global.namedDocumented.length,12);assert.equal(b.global.historicalRegistryVersion,2);assert.equal(b.global.namedDocumented.length,13);
- assert.equal(a.global.population.total,b.global.population.total);assert.equal(a.global.population.background-b.global.population.background,1);
- assert.equal(b.global.population.reservedHistorical-a.global.population.reservedHistorical,1);
+ assert.equal(a.stateHash,hash);assert.equal(a.global.historicalRegistryVersion,1);assert.equal(a.global.namedDocumented.length,12);assert.equal(b.global.historicalRegistryVersion,3);assert.equal(b.global.namedDocumented.length,14);
+ assert.equal(a.global.population.total,b.global.population.total);assert.equal(a.global.population.background-b.global.population.background,2);
+ assert.equal(b.global.population.reservedHistorical-a.global.population.reservedHistorical,2);
  const advance=store.mutate(legacy.id,{commandId:'legacy-tick',expectedRevision:0,kind:'clock',hours:1});
  assert.equal(advance.global.historicalRegistryVersion,1);
  const fork=store.fork(legacy.id,{expectedRevision:advance.revision,fromRevision:0,commandId:'legacy-fork',label:'旧名录版本'});
  assert.equal(fork.global.historicalRegistryVersion,1);assert.equal(fork.stateHash,a.stateHash);assert.deepEqual(fork.global.namedDocumented,a.global.namedDocumented);
  store.close();store=openStore(file);assert.deepEqual(store.snapshot(fork.id),fork);assert.deepEqual(store.snapshot(fresh.id),fresh);
- console.log(JSON.stringify({old:old.length,expanded:expanded.length,addition:addition.length,identityLinks:addition.filter(p=>p.qid).length,attested:19,oldTang:12,newTang:13,oldForkStable:true,restart:true,populationConserved:true}));
+ console.log(JSON.stringify({old:old.length,expanded:expanded.length,addition:addition.length,identityLinks:addition.filter(p=>p.qid).length,attested:19,oldTang:12,newTang:14,oldForkStable:true,restart:true,populationConserved:true}));
 }finally{if(db)db.close();if(store)store.close();fs.rmSync(d,{recursive:true,force:true})}

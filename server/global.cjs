@@ -3,7 +3,7 @@ const {createHash}=require('node:crypto');
 const hyde=require('./data/world-population.json');
 const verifiedScopes=require('./verified-scopes.cjs');
 const attestations=require('./attestations.cjs');
-const extendedScopes=require('./extended-scopes.cjs'),registryVersion=2;
+const extendedScopes=require('./extended-scopes.cjs'),tangEvidence=require('./tang-evidence.cjs'),registryVersion=3;
 // Small selection of relevant dated factual estimates, in millions, from
 // US Census Bureau Historical Estimates of World Population (summary).
 // A single reported value does not mean zero uncertainty. The central
@@ -127,7 +127,7 @@ function domestic(lives){
   windows:p.milestones.map(m=>({from:m.year,to:m.year,role:m.role,geography:m.place,channel:/皇帝|高帝|王廷|太祖/.test(m.role)?'政权及已载事务':/使|丞相|尚书|司徒|太师|仆射|侍中/.test(m.role)?'行政、建议及已载任务':/将|军|守臣|郡守/.test(m.role)?'地方或所属组织': '已记录的人物经历',evidence:{work:m.source.work,locator:m.source.locator,precision:m.month?'month':'year'}})),
   caution:'仅按已载事件与职位识别渠道，日期之间不假定驻地、权限或影响人数。'}));
 }
-function registry(lives,version=registryVersion){if(version!==1&&version!==2)throw Error('Unsupported historical registry');return [...domestic(lives),...foreign.map(f=>({id:f.id,name:f.name,baseRegion:/egy-|carthage-|numidia-|ayyubid/.test(f.id)?'Africa':/rome-|byz-|ottoman/.test(f.id)?'Europe':'Asia',windows:[{from:f.from,to:f.to,role:f.role,geography:f.geography,channel:f.channel,evidence:f.evidence}],caution:f.caution})),...verifiedScopes,...attestations,...(version===2?extendedScopes:[])]}
+function registry(lives,version=registryVersion){if(![1,2,3].includes(version))throw Error('Unsupported historical registry');return [...domestic(lives),...foreign.map(f=>({id:f.id,name:f.name,baseRegion:/egy-|carthage-|numidia-|ayyubid/.test(f.id)?'Africa':/rome-|byz-|ottoman/.test(f.id)?'Europe':'Asia',windows:[{from:f.from,to:f.to,role:f.role,geography:f.geography,channel:f.channel,evidence:f.evidence}],caution:f.caution})),...verifiedScopes,...attestations,...(version>=2?extendedScopes:[]),...(version>=3?tangEvidence.registry:[])]}
 function atYear(lives,year,version=registryVersion){
  return registry(lives,version).map(p=>{
   const windows=p.windows.filter(w=>w.from<=year&&year<=w.to);

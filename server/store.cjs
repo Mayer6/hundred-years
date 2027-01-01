@@ -528,6 +528,6 @@ function openStore(file){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput(version===1||version===2,'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput([1,2,3].includes(version),'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

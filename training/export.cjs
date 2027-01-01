@@ -26,6 +26,7 @@ function build(){
  for(const a of G.anchors)all.evidence.push({type:'population-comparison',rights:'public factual estimates; attributed',year:a[0],estimate:G.censusComparison(a[0]),use:'independent historical comparison, not HYDE uncertainty'});
  for(const a of G.hyde.rows)all.evidence.push({type:'population-baseline',rights:'HYDE 3.2 CC0; geographic aggregation with attribution',year:a.year,estimate:G.base(a.year),use:'historical baseline, not exact census'});
  for(const f of G.registry(ChronicleLives))all.evidence.push({type:'historical-person',rights:'factual records and original summaries; attributed',record:f,use:'historical scope; do not infer precise affected population'});
+ for(const c of require('../server/tang-evidence.cjs').list())all.evidence.push({type:'dated-source-claim',rights:'original factual abstract with source attribution; no modern text or pictures copied',record:c,use:'evidence-type benchmark, not automatic population admission'});
  return all;
 }
 function exportTo(out){

@@ -13,13 +13,13 @@ for(const r of EDH.records()){
  const {group,split}=plan.split(r.inscriptionId);objects++;assert.equal(groups.get(group)??split,split);groups.set(group,split);
  for(const p of r.people){assert.equal(p.populationAdmission,false);assert(p.names.length&&p.names.every(n=>n.name.length));counts[split]++;n++;for(const key of keys(p)){assert.equal(linkGroups.get(key)??split,split);linkGroups.set(key,split)}}
 }
-assert.equal(n,s.nameAttestations);assert.equal(objects,s.inscriptions);assert.equal(groups.size,plan.groups);assert.equal(linkGroups.size,plan.explicitLinkKeys);assert(Object.values(counts).every(x=>x>0));assert.equal(G.registry(M.ChronicleLives).length,418);
+assert.equal(n,s.nameAttestations);assert.equal(objects,s.inscriptions);assert.equal(groups.size,plan.groups);assert.equal(linkGroups.size,plan.explicitLinkKeys);assert(Object.values(counts).every(x=>x>0));assert.equal(G.registry(M.ChronicleLives).length,419);
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'hy-edh-'));let server;
 (async()=>{server=createServer(path.join(d,'world.sqlite'));await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  async function req(p,body,status=200){const r=await fetch(base+p,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(r.status,status);return r.json()}
  const md=await req('/v1/historical-attestations/metadata');assert.equal(md.stats.nameAttestations,n);assert.deepEqual(await req('/v1/historical-attestations/HD000001'),initial);
  const result=await req('/v1/historical-attestations?q=HD000001%2F1&year=100&limit=1');assert.equal(result.total,1);assert.equal(result.records[0].populationAdmission,false);
  await req('/v1/historical-attestations?limit=201',undefined,400);await req('/v1/historical-attestations/HD999999',undefined,404);
- const world=await req('/v1/worlds',{era:'tang',seed:1},201),basePop=G.base(618);assert.equal(world.global.population.total,basePop.total);assert.equal(world.global.namedDocumented.length,13);assert.equal(world.global.population.reservedHistorical,13);
+ const world=await req('/v1/worlds',{era:'tang',seed:1},201),basePop=G.base(618);assert.equal(world.global.population.total,basePop.total);assert.equal(world.global.namedDocumented.length,14);assert.equal(world.global.population.reservedHistorical,14);
  console.log(JSON.stringify({attestations:n,objects,matched:s.matchedPersonAttestations,datedLocated:s.datedAndLocatedPersonAttestations,linkedGroups:groups.size,explicitLinkKeys:linkGroups.size,counts,actualHTTP:true,restrictedPopulation:true}));
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(server)await new Promise(r=>server.close(r));fs.rmSync(d,{recursive:true,force:true})});
