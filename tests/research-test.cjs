@@ -34,8 +34,8 @@ async function suite(){
   assert.match(e.content(),/不同意/);assert(!e.saved.has(queue));
   e.button('decline');assert(!e.app.state);assert(!e.saved.has(queue));
   assert(!e.app.Research.allowed);e.button('live:traveler');e.button('participate');
-  assert(e.app.state&&e.app.demo);assert.equal(e.app.Research.active,true);
-  e.app.apply('observe');assert(e.saved.has(queue));
+  assert(e.app.state&&e.app.demo);assert.equal(e.app.Research.active,false);
+  e.app.apply('observe');assert.equal(e.app.Research.review().length,0);
   e.button('study');e.button('withdraw');e.button('withdrawNow');
   assert(!e.app.state);assert(!e.saved.has(queue)&&!e.saved.has(consent));
   e.button('tour:0');assert.equal(e.app.modal,'study');e.press('Escape');

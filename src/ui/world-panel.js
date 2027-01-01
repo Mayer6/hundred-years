@@ -245,6 +245,7 @@ const worldPanel=(()=>{
  function travel(e){
   const s=state;
   if(e.day<=s.day||!s.chronicle)return '';
+  if(normalTimeline())return note('此事在 '+fmt(e.day-s.day)+' 日之后，需按自然时间经历。');
   const n=e.day-s.day;
   const end=max(0,n-30);
   return '<div class="wpAdvance">'+(end?cta('historyJump:prepare:'+e.id,'先到事前 30 日 · 跳过 '+fmt(end)+' 日'):'')+
@@ -306,7 +307,7 @@ const worldPanel=(()=>{
    for(const story of a?.after||[])result+=desc(story.title,story.result,marker(story.id));
    const next=['tang-626-wei','tang-628-drought'].map(event).find(f=>f&&f.day>s.day);
    const redo=ops.findIndex(r=>r[0]==='palace'||r[2]>=w.start);
-   if(next)result+=cta('historyJump:event:'+next.id,'看后续 · '+next.title+'　+'+(next.day-s.day)+' 日');
+   if(next&&!normalTimeline())result+=cta('historyJump:event:'+next.id,'看后续 · '+next.title+'　+'+(next.day-s.day)+' 日');
    if(redo>=0)result+='<div class="wpSub">'+chip('rethink:'+redo,'回到递信前另选')+chip('journal','查看完整纪事')+'</div>';
    return result+ledger
   }
@@ -322,8 +323,8 @@ const worldPanel=(()=>{
   return '<div class="wpCase"><small>武德九年五月 · 长安</small><h3>'+before+'</h3><p>'+msg+'</p>'+
    '<div class="wpHonors"><span>余 '+(w.end-s.day)+' 天</span><span>'+fmt(s.food)+' 粮</span><span>'+fmt(s.coins)+' 钱</span><span>信任 '+s.trust+'</span></div></div>'+
    (order?ledger:'<h3>先把话说得有人信</h3><div class="wpOptions">'+choices(false)+'</div><h3>把信交给谁</h3><div class="wpOptions">'+choices(true)+'</div>'+ledger)+
-   '<div class="wpSub">'+cta('historyJump:event:'+e.id,order?'等到六月，揭晓结局':'不递信，等到六月')+
-   (level.city?link('city:go:xuanwu','亲赴玄武门 ›'):'')+'</div>'+note('把握达到右侧门槛，对方才会改变安排。递信与答复为平行历史推演。')
+   '<div class="wpSub">'+(normalTimeline()?note('按自然时间等待六月。'):cta('historyJump:event:'+e.id,order?'等到六月，揭晓结局':'不递信，等到六月'))+
+   (level.city?link(normalTimeline()?'city:mark:xuanwu':'city:go:xuanwu',normalTimeline()?'标记玄武门 ›':'亲赴玄武门 ›'):'')+'</div>'+note('把握达到右侧门槛，对方才会改变安排。递信与答复为平行历史推演。')
  }
 
  function lives(){
@@ -394,7 +395,7 @@ const worldPanel=(()=>{
    popup('cityGate','长安  /  '+calendarStamp(state,hour),f.name,
     block('<b>'+esc(f.lock||'此处可以通行')+'</b>'+note('本局坊门于 05∶30 开、20∶00 闭。皇城与宫城另验身份。'))+
     (inTime&&where==='xuanwu'?courtBanner(state,w):'')+
-    (f.lock?'<div class="wpSub">'+chip('hour:6','等到清晨')+chip('world:overview','寻找机遇')+'</div>':''),
+    (f.lock?'<div class="wpSub">'+(normalTimeline()?note('等待坊门自然开放。'):chip('hour:6','等到清晨'))+chip('world:overview','寻找机遇')+'</div>':''),
     btn('close','继续行走')+cta('city:pick:'+where,'看城坊图'))
   }
  }
@@ -425,6 +426,7 @@ const worldPanel=(()=>{
    nav={x:p.x,z:p.z,name:p.name};closePanel();refreshNearby();toast('已标记 · '+p.name);return
   }
   if(k!=='go')return;
+  if(normalTimeline()){nav={x:p.x,z:p.z,name:p.name};closePanel();refreshNearby();toast('已标记 · '+p.name);return}
   const why=city.denied(id,hour);
   if(why){$('err').textContent=why;return}
   const snapshot=level;
@@ -446,7 +448,7 @@ const worldPanel=(()=>{
   const s=state,entryId=params.id;
   const tag=({future:'annals',bio:'lives',event:'annals',court:'annals',contact:'contacts',drought:'learning'})[tab]||tab;
   const item=tab==='event'?event(entryId):null;
-  const content=tab==='city'?cityAtlas.view(s,level.city,cam,hour,entryId||selectedCity):
+  const content=tab==='city'?cityAtlas.view(s,level.city,cam,hour,entryId||selectedCity,normalTimeline()):
    tab==='drought'?drought():tab==='learning'?learning(params):tab==='contact'?individualContact(entryId):tab==='contacts'?contacts(params):tab==='context'?context():tab==='geo'?eraAtlas.view(s,params.index||0):tab==='people'?atlas(params):tab==='court'?court():
    tab==='lives'?lives():tab==='bio'?biography(params.name):tab==='future'?annals(true):
    tab==='annals'?annals(false):item?entry(item):overview();
@@ -465,7 +467,7 @@ const worldPanel=(()=>{
   const why=Sim.cost(state,action,arg);
   if(why){$('err').textContent=why;return}
   const old=ops.length;apply(action,arg);
-  if(ops.length>old&&!state.dead&&!modal)then()
+  if(ops.length>old&&!state.dead&&!modal&&!(normalTimeline()&&state.liveAction))then()
  }
  function command(k,id,arg){
   if(!state||!society)return;
@@ -506,6 +508,7 @@ const worldPanel=(()=>{
   }
   if(k==='dispatch')return changed('dispatch',id+'/'+arg,()=>show('event',{id}));
   if(k==='historyJump'){
+   if(normalTimeline()){toast('正常游戏不支持跳过历史时间。');return}
    const n=e.day-state.day-(id==='prepare'?30:0);if(n<=0)return;
    speed=0;apply('wait',n);
    if(!modal&&state.day<Sim.END){

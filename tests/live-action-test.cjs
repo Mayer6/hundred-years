@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const Sim=Function(fs.readFileSync(path.join(__dirname,'../src/core/simulation.js'),'utf8')+';return Sim;')();
+const cfg={era:'tang',seed:618729,mode:'body',role:'merchant',memory:false,system:'',environment:'都城'};
+let s=Sim.create(cfg),initial=structuredClone(s),start=Sim.beginLive(s,'work','',9*3600);
+assert(start.ok&&start.kind==='pending');assert.equal(s.day,initial.day);assert.equal(s.coins,initial.coins);assert.equal(s.food,initial.food);assert.equal(s.counts.work,undefined);
+assert.equal(start.dueAt,3*86400+9*3600);assert(!Sim.beginLive(s,'plant','',9*3600).ok);
+assert(!Sim.completeLive(s,86399).ok);Sim.advance(s,2);assert(!Sim.completeLive(s,86399).ok);Sim.advance(s,1);assert(!Sim.completeLive(s,9*3600-1).ok);
+const serialized=structuredClone(s),before=s.day,result=Sim.completeLive(s,9*3600);assert(result.ok&&result.kind==='completed');assert.equal(s.day,before);assert.equal(s.counts.work,1);assert(!s.liveAction);assert(!Sim.completeLive(s,9*3600).ok);assert.deepEqual((Sim.completeLive(serialized,9*3600),serialized),s);
+let a=Sim.create(cfg);let t=Sim.beginLive(a,'farm','',0);assert(t.ok);Sim.advance(a,6);a.food=0;let q=Sim.completeLive(a,0);assert(q.kind==='cancelled');assert.equal(a.counts.farm,undefined);assert.equal(a.day,6);
+let b=Sim.create({...cfg,role:'wild'});b.food=0;b.coins=0;b.health=1;Sim.advance(b,8);assert(Sim.beginLive(b,'rest','',0).ok);Sim.advance(b,2);assert(b.dead&&!b.liveAction);assert(!Sim.completeLive(b,0).ok);
+let c=Sim.create(cfg);const old=Sim.act(c,'work');assert.equal(typeof old,'string');assert.equal(c.day,3);assert.equal(c.counts.work,1);
+let d=Sim.create(cfg);assert(Sim.beginLive(d,'observe','',0).ok);assert.equal(d.day,0);assert(d.known);assert(!Sim.beginLive(d,'work','',86400).ok);
+console.log('PASS live start, no advancement, exact due time, no duplicate, save clone parity, resource recheck, death cancellation and unchanged legacy act.');

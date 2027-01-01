@@ -27,12 +27,13 @@ function config(body){
   return {era:'custom',year:pack.epoch,place:pack.title.slice(0,20),environment:'乡村',seed,role,lat:24,lon:110,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,historicalRegistryVersion:require('./global.cjs').registryVersion,
    weights:Object.values(Sim.weights).map(v=>Math.round(v*100)),worldPack:pack};
  }
- checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>['era','seed','role','sceneMode'].includes(k)),'只接受时代、种子与身份');
+ checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>['era','seed','role','sceneMode','playRulesVersion'].includes(k)),'只接受时代、种子与身份');
  const era=body.era??'tang',seed=body.seed??618729,role=body.role??'merchant';
  checkInput(Object.hasOwn(starts,era)&&integer(seed,0,0xffffffff)&&['merchant','artisan','ruler','poor','official','wild','random'].includes(role),'开局参数无效');
  checkInput(body.sceneMode===undefined||body.sceneMode==='town'&&era==='tang','当前真实城坊实验仅支持唐初');
+ checkInput(body.playRulesVersion===undefined||body.playRulesVersion===1&&body.sceneMode==='town','自然时间仅在真实城坊实验启用');
  const [year,place,environment]=starts[era];
- return {era,year,place,environment,seed,role,...(body.sceneMode?{sceneMode:body.sceneMode,townScheduleVersion:2}:{}),lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,historicalRegistryVersion:require('./global.cjs').registryVersion,
+ return {era,year,place,environment,seed,role,...(body.sceneMode?{sceneMode:body.sceneMode,townScheduleVersion:2}:{}),...(body.playRulesVersion===1?{playRulesVersion:1}:{}),lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,historicalRegistryVersion:require('./global.cjs').registryVersion,
   weights:Object.values(Sim.weights).map(v=>Math.round(v*100))};
 }
 function runtime(c,ops=[],hour=9){
@@ -40,6 +41,10 @@ function runtime(c,ops=[],hour=9){
  for(const op of ops){
   checkInput(op.old===s.day,'持久行动时序损坏',500);
   if(op.kind==='wait'){checkInput(integer(op.arg,1,Sim.END-s.day),'持久推演跨度损坏',500);Sim.advance(s,op.arg)}
+  else if(op.kind==='live-wait'){checkInput(c.playRulesVersion===1&&integer(op.arg,1,Sim.END-s.day)&&Sim.advanceLiving(s,op.arg)>0,'持久自然时间损坏',500)}
+  else if(op.kind==='live-start'){checkInput(c.playRulesVersion===1&&op.arg&&Sim.beginLive(s,op.arg.id,op.arg.arg,op.arg.sec).ok,'持久事务起点损坏',500)}
+  else if(op.kind==='live-cancel'){checkInput(c.playRulesVersion===1&&op.arg&&Sim.cancelLive(s,op.arg.sec,op.arg.reason).ok,'持久事务取消损坏',500)}
+  else if(op.kind==='live-complete'){checkInput(c.playRulesVersion===1&&op.arg,'持久事务终点损坏',500);const actual=Sim.completeLive(s,op.arg.sec);checkInput(actual.ok&&JSON.stringify(Sim.liveResult(actual))===JSON.stringify(Sim.liveResult(op.arg)),'持久事务结果损坏',500)}
   else if(op.kind==='relax')Relax.apply(s,op.arg,rules);
   else if(op.kind==='story-choice')Events.mark(s,op.arg);
   else if(op.kind==='courier-fee')Corridor.applyFee(s);

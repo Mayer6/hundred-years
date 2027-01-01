@@ -43,19 +43,21 @@ function makeWorldSociety(s,folks,ops,readHour,options={}){
    }
   }
   for(;cursor<ops.length;cursor++){
-   const [id,arg,old]=ops[cursor],effect=policy[id];
+   let [id,arg,old]=ops[cursor];const live=id==='live-complete'?Sim.liveResult(arg):null;
+   if(live){if(live.kind!=='completed')continue;id=live.id;arg=live.arg}
+   const effect=policy[id],delay=live?0:Sim.actions[id]?.days;
    // The death date alone is insufficient. A completed harvest can
    // expend the very last health point, while death mid-project prevents it.
    if(effect){
     completed[id]=(completed[id]||0)+1;
     if(completed[id]>(s.counts[id]||0))continue
    }
-   if(id==='palace'&&arg==='service'&&!w?.court?.plans.some(p=>p.kind==='service'&&p.day===old+3))continue;
+   if(id==='palace'&&arg==='service'&&!w?.court?.plans.some(p=>p.kind==='service'&&p.day===old+(live?0:3)))continue;
    if(id==='deliver'){
     const [kind,n]=arg.split('/'),target=Number(n);
-    emit(old+Sim.actions.deliver.days,floor(target/1000),kind,90,'household-'+cursor,target);
-   }else if(id==='palace'&&arg==='service')emit(old+3,0,'relief',28,'station-'+cursor);
-   else if(effect)emit(old+Sim.actions[id].days,0,effect[0],effect[1],'action-'+cursor)
+    emit(old+(live?0:Sim.actions.deliver.days),floor(target/1000),kind,90,'household-'+cursor,target);
+   }else if(id==='palace'&&arg==='service')emit(old+(live?0:3),0,'relief',28,'station-'+cursor);
+   else if(effect)emit(old+delay,0,effect[0],effect[1],'action-'+cursor)
   }
   // Mutations with the same date must keep the same order across one
   // giant leap, incremental play, a delayed worker and a fresh load.

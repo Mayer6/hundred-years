@@ -207,7 +207,7 @@ const cityAtlas=(()=>{
   const side=w.side==='east'?'东':'西',a=numerals[w.street]||w.street,b=numerals[w.ordinal]||w.ordinal;
   return '朱雀街'+side+'第'+a+'街 · 自北第'+b+(w.kind==='market'?'格起':'坊')
  }
- function detail(t,w,cur,reason){
+ function detail(t,w,cur,reason,walkOnly=false){
   const id=tag(t),arrived=cur===id;
   const where=brief(t,w),type=w?(w.kind==='market'?'市署与行肆':'里坊'):typeWords[id]||'地标';
   const statusText=w?(w.status==='unknown'?'早期坊名待考':status[w.status]||'示意方位'):'';
@@ -227,10 +227,10 @@ const cityAtlas=(()=>{
    (prose?'<p class="caProse">'+esc(prose)+'</p>':'')+
    (statusText?'<p class="caEvidence">'+esc(statusText)+(w.approx?' · 位置示意':'')+'</p>':'')+
    (reason?'<div class="caLimit" role="status">'+esc(reason)+'</div>':'')+
-   '<div class="caTravel">'+command('mark:'+id,'追踪','caMark')+command('go:'+id,'前往','caGo',!!reason)+'</div>'+
+   '<div class="caTravel">'+command('mark:'+id,'追踪','caMark')+(walkOnly?'':command('go:'+id,'前往','caGo',!!reason))+'</div>'+
    source+'</section>'
  }
- function view(state,city,cam,hour,selected){
+ function view(state,city,cam,hour,selected,walkOnly=false){
   const loc=city.locate(cam.x,cam.z),current=loc?tag(loc):'';
   const places=new Map(city.targets.map(t=>[tag(t),t]));
   const chosen=places.get(String(selected??''))||places.get(current)||places.get('axis')||city.targets[0];
@@ -258,7 +258,7 @@ const cityAtlas=(()=>{
     '<div class="caViewport" role="region" tabindex="0" aria-label="城坊示意，放大后拖动阅图">'+sheet(city,places,id,current,cam)+'</div>'+
     '<div class="caLegend"><span><i class="caPlaceDot"></i>所在</span><span><i class="caSwatch"></i>选中</span>'+
      '<span><i class="caSwatch caOchre"></i>市</span><span class="caAccuracy">北上东右 · 示意</span></div></div>'+
-    '<div class="caRight">'+detail(chosen,w,current,reason)+
+    '<div class="caRight">'+detail(chosen,w,current,reason,walkOnly)+
      '<div class="caQuick" role="group" aria-label="常用去处">'+fast+'</div>'+
      '<div class="caFine">图内省去“坊”字。题签“待考”指坊名未定，放大后可拖动阅图。</div>'+
     '</div></div></section>'

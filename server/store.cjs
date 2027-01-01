@@ -12,7 +12,8 @@ function hasWalResetFix(v){
  return a>3||a===3&&(b>51||b===51&&c>=3||b===50&&c>=7||b===44&&c>=6);
 }
 const signature=r=>sha({s:r.s,hour:r.hour});
-function openStore(file){
+const LiveClock=require('./live-clock.cjs');
+function openStore(file,{now=LiveClock.now}={}){
  const db=new DatabaseSync(file);
  const sqlite=db.prepare('SELECT sqlite_version() AS version,sqlite_source_id() AS source').get();
  // Official WAL-reset corruption fix: 3.51.3+, backports 3.50.7/3.44.6.
@@ -51,6 +52,7 @@ function openStore(file){
  const additions={seen_count:'INTEGER NOT NULL DEFAULT 0',last_seen_stamp:'INTEGER',talk_count:'INTEGER NOT NULL DEFAULT 0',aid_count:'INTEGER NOT NULL DEFAULT 0',detail_level:'INTEGER NOT NULL DEFAULT 0',detail_json:"TEXT NOT NULL DEFAULT '{}'"};
  for(const [name,type] of Object.entries(additions))if(!columns.has(name))db.exec('ALTER TABLE residents ADD COLUMN '+name+' '+type);
  if(!columns.has('seen_count'))db.exec('UPDATE residents SET seen_count=CASE WHEN first_seen_day IS NOT NULL THEN 1 ELSE 0 END,detail_level=CASE WHEN first_seen_day IS NOT NULL THEN 1 ELSE 0 END,last_seen_stamp=CASE WHEN first_seen_day IS NOT NULL THEN first_seen_day*86400 ELSE NULL END');
+ db.exec('CREATE TABLE IF NOT EXISTS world_live_clock(world TEXT PRIMARY KEY REFERENCES worlds(id), anchor_ms INTEGER NOT NULL, carry_ms INTEGER NOT NULL, move_ms INTEGER NOT NULL)');
  const journal=require('./journal.cjs').createJournal(db);
  const cache=new Map();
  const query=(sql,...args)=>db.prepare(sql).get(...args);
@@ -69,6 +71,10 @@ function openStore(file){
   r.revision=w.revision;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);return r;
  }
  const isTown=r=>r.s.config.sceneMode==='town';
+ const live=r=>r.s.config.playRulesVersion===1;
+ function clockRecord(id){const c=query('SELECT anchor_ms AS anchorMs,carry_ms AS carryMs,move_ms AS moveMs FROM world_live_clock WHERE world=?',id);checkInput(c,'自然时间锚点缺失',500);return c}
+ function storeClock(id,c){run('UPDATE world_live_clock SET anchor_ms=?,carry_ms=?,move_ms=? WHERE world=?',c.anchorMs,c.carryMs,c.moveMs,id)}
+ function createClock(id){const c=LiveClock.initial(now());run('INSERT INTO world_live_clock VALUES(?,?,?,?)',id,c.anchorMs,c.carryMs,c.moveMs)}
  const Town=()=>require('./town-map.cjs');
  function pose(id){const p=query('SELECT x,z,y,yaw,pitch,focal,aspect FROM world_camera WHERE world=?',id);checkInput(p,'缺少服务端视角记录',500);return p}
  function sceneFor(id,r,region,offset){
@@ -87,6 +93,7 @@ function openStore(file){
   const c=M.config(body),id=randomUUID(),r=M.runtime(c);
   db.exec('BEGIN IMMEDIATE');try{
    run('INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id) VALUES(?,?,?,?,?,?,?)',id,JSON.stringify(c),0,r.hour,signature(r),c.worldPack?.dimension??'history',c.worldPack?.id??'core/history');
+   if(live(r))createClock(id);
    r.revision=0;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);
    if(isTown(r)){const p=Town().spawn;run('INSERT INTO world_camera VALUES(?,?,?,?,?,?,?,?)',id,p.x,p.z,p.y,p.yaw,p.pitch,p.focal,p.aspect);Town().layout(r)}
    journal.record(id,0,r.s.day,r.hour,signature(r));const result=snapshot(id,r,0);db.exec('COMMIT');return result
@@ -247,7 +254,7 @@ function openStore(file){
  function snapshot(id,r=get(id),region=0){
   checkInput(integer(region,0,999)&&(!isTown(r)||region===0),'地区无效');
   const metadata=row(id);
-  return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},
+  return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},...(live(r)?{playRulesVersion:1,liveAction:r.s.liveAction??null}:{}),
    authorStories:Events.list(r.s,Sim,region),relax:Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
    messages:query("SELECT count(*) AS total,coalesce(sum(status='pending'),0) AS pending,coalesce(sum(status='delivered'),0) AS delivered,coalesce(sum(status='expired'),0) AS expired FROM messages WHERE world=?",id),
    edges:query('SELECT count(*) AS total FROM edges WHERE world=?',id).total,
@@ -258,6 +265,10 @@ function openStore(file){
   const old=r.s.day;
   let effect=null;
   if(kind==='wait'){checkInput(integer(arg,1,Sim.END-old),'时间跨度无效');Sim.advance(r.s,arg)}
+  else if(kind==='live-wait'){checkInput(live(r)&&integer(arg,1,Sim.END-old)&&Sim.advanceLiving(r.s,arg)>0,'自然时间无效',409)}
+  else if(kind==='live-start'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.beginLive(r.s,arg.id,arg.arg,arg.sec);checkInput(effect.ok,effect.reason,409)}
+  else if(kind==='live-cancel'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.cancelLive(r.s,arg.sec,arg.reason);checkInput(effect.ok,'不能取消该事务',409)}
+  else if(kind==='live-complete'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.completeLive(r.s,arg.sec);checkInput(effect.ok,effect.reason,409);arg={sec:arg.sec,...Sim.liveResult(effect)}}
   else if(kind==='relax')effect=Relax.apply(r.s,arg,M);
   else if(kind==='story-choice')Events.mark(r.s,arg);
   else if(kind==='courier-fee')Corridor.applyFee(r.s);
@@ -366,6 +377,26 @@ function openStore(file){
    }else if(p.status==='promised'&&r.s.day>p.due_day)run("UPDATE commitments SET status='overdue',updated_day=? WHERE world=? AND promise_id=?",p.due_day+1,id,p.promise_id)
   }
  }
+ function settleLive(id,r,seconds){
+  // Batch real elapsed days only up to the next work-due boundary. The
+  // simulation stops exactly on death instead of continuing a large gap.
+  let remaining=seconds,completed=null;
+  while(!r.s.dead&&r.s.day<Sim.END){
+   const sec=Math.round(r.hour*3600),absolute=r.s.day*86400+sec;
+   if(r.s.liveAction&&absolute>=r.s.liveAction.dueAt){
+    const a=r.s.liveAction,person=a.id==='talk'?query('SELECT slot,person_id FROM residents WHERE world=? AND person_id=?',id,a.arg):null;
+    if(a.id==='talk'&&(!person||r.society.person(person.slot)?.personId!==person.person_id))completed=appendOp(id,r,'live-cancel',{sec,reason:'person-unavailable'});
+    else completed=appendOp(id,r,'live-complete',{sec});continue
+   }
+   if(!remaining)break;
+   const untilWork=r.s.liveAction?r.s.liveAction.dueAt-absolute:Infinity;
+   const step=Math.min(remaining,untilWork,(Sim.END-r.s.day)*86400-sec);remaining-=step;
+   const total=sec+step,days=Math.floor(total/86400);
+   if(days){appendOp(id,r,'live-wait',days);r.hour=r.s.dead||r.s.day===Sim.END?0:(total%86400)/3600}
+   else r.hour=total/3600;
+  }
+  return completed;
+ }
  function mutate(id,body){
   checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&typeof body.commandId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(body.commandId)&&integer(body.expectedRevision,0,100000000),'命令ID或版本无效');
   // Idempotency ignores expectedRevision for a retry, but not the command.
@@ -378,8 +409,20 @@ function openStore(file){
    checkInput(w.revision===expectedRevision,'时间线已更新，请同步后重试',409);
    const r=get(id,w),revision=w.revision+1,eventKey=id+':'+commandId;
    run('UPDATE worlds SET journal_revision=? WHERE id=?',revision,id);
-   let effect={kind:command.kind};
-   if(command.kind==='sight'){
+   let effect={kind:command.kind},strictClock=null,strictNow=null,completed=null;
+   if(live(r)){
+    // Only the explicitly migrated commands are enabled in this development
+    // mode. Legacy laboratory commands never cross the normal time boundary.
+    checkInput(['tick','sight','move','act','talk','commitment','courier','finish-after-death'].includes(command.kind),'正常时间不支持此操作或该事务尚未接入',409);
+    strictNow=now();const elapsed=LiveClock.tick(clockRecord(id),strictNow);strictClock=elapsed.clock;completed=settleLive(id,r,elapsed.seconds);
+   }
+   if(command.kind==='tick'){
+    checkInput(live(r)&&Object.keys(command).length===1,'不接受客户端时长',409);
+    effect={kind:'tick',completed};
+   }else if(command.kind==='finish-after-death'){
+    checkInput(live(r)&&Object.keys(command).length===1&&LiveClock.finishing(r.s,Sim.END)>0,'仅死亡后可推演剩余百年',409);
+    appendOp(id,r,'wait',LiveClock.finishing(r.s,Sim.END));r.hour=0;
+   }else if(command.kind==='sight'){
     const region=command.region??0,offset=command.offset??0;
     checkInput(!r.s.dead,'此生已尽，此处仅旁观后世',409);
     const actors=observed(id,r,region,offset,command.camera);
@@ -388,6 +431,7 @@ function openStore(file){
    }else if(command.kind==='move'){
     checkInput(isTown(r)&&!r.s.dead,'仅在城坊实验中可以移动',409);
     checkInput(Object.keys(command).every(k=>['kind','dx','dz','yaw','pitch','aspect'].includes(k)),'移动参数无效');
+    if(live(r)){checkInput(typeof command.dx==='number'&&typeof command.dz==='number'&&Number.isFinite(command.dx+command.dz),'移动参数无效');const m=LiveClock.move(strictClock,strictNow,Math.hypot(command.dx,command.dz));checkInput(m.allowed,'移动过快，请沿道路正常行走',409);strictClock=m.clock}
     const {next,blocked,distance}=Town().move(r,pose(id),command,M);
     run('UPDATE world_camera SET x=?,z=?,y=?,yaw=?,pitch=?,focal=?,aspect=? WHERE world=?',next.x,next.z,next.y,next.yaw,next.pitch,next.focal,next.aspect,id);
     const actors=Town().visible(r,next,M);let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600),eventKey);
@@ -412,8 +456,10 @@ function openStore(file){
     const {kind,...args}=command;effect=appendOp(id,r,'relax',args);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='act'){
     checkInput(['observe','work','eat','rest','farm','irrigate','teach','relief','explore','craft','plant','organize','petition','trade'].includes(command.action),'不支持的世界行动');
-    appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
+    if(live(r)){checkInput(Object.keys(command).every(k=>['kind','action'].includes(k)),'事务参数无效');const result=appendOp(id,r,'live-start',{id:command.action,arg:'',sec:Math.round(r.hour*3600)});effect={kind:'act',result}}
+    else appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='commitment'){
+    if(live(r))checkInput(command.choice!=='fulfil','自然时间兑现尚未接入，暂时不能直接跳日送粮',409);
     effect=chooseCommitment(id,r,eventKey,command);
    }else if(command.kind==='courier'){
     effect=dispatchCourier(id,r,eventKey,command);
@@ -435,22 +481,30 @@ function openStore(file){
    }else if(command.kind==='talk'){
     checkInput(typeof command.personId==='string','缺少人物ID');
     const {resident,target:speaker}=nearbyResident(id,r,command);
-    appendOp(id,r,'talk',speaker.personId);if(r.s.day===Sim.END)r.hour=0;
+    const repeated=live(r)&&query("SELECT 1 AS yes FROM resident_memories WHERE world=? AND person_id=? AND kind='talk' AND day=? LIMIT 1",id,speaker.personId,r.s.day);
+    if(repeated){effect={kind:'talk',personId:speaker.personId,repeat:true,queued:0};}
+    else{
+    if(live(r)){if(!r.s.liveAction)appendOp(id,r,'live-start',{id:'talk',arg:speaker.personId,sec:Math.round(r.hour*3600)});}
+    else appendOp(id,r,'talk',speaker.personId);if(r.s.day===Sim.END)r.hour=0;
     run('UPDATE residents SET talk_count=talk_count+1 WHERE world=? AND person_id=?',id,speaker.personId);
     const awareness=knownExposure(id,speaker.personId,r.s.day);
     remember(id,speaker.personId,eventKey,'talk',r.s.day,awareness?.topic?'与玩家攀谈：'+awareness.topic+'（推演）':'与玩家攀谈');enrich(id,r,speaker);
     const still=r.society.person(resident.slot);
-    effect={kind:'talk',personId:speaker.personId,queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
+    effect={kind:'talk',personId:speaker.personId,...(live(r)?{deepening:r.s.liveAction?.id==='talk'&&r.s.liveAction.arg===speaker.personId}:{}),queued:!r.s.dead&&still.personId===speaker.personId?queueHousehold(id,r,still,eventKey):0,modeledTopic:awareness?.topic??null};
+    }
    }else checkInput(false,'未知命令');
-   if(isTown(r)&&[1,2].includes(r.s.config.townScheduleVersion)&&['wait','clock'].includes(command.kind)&&!r.s.dead){
+   if(isTown(r)&&[1,2].includes(r.s.config.townScheduleVersion)&&(['wait','clock'].includes(command.kind)||live(r)&&command.kind==='tick')&&!r.s.dead){
     // Only the final, explicitly observed instant counts; skipped hours
     // do not invent encounters with everybody who passed while unseen.
     const current=pose(id);
-    checkInput(!Town().currentPositions(r,M).some(p=>Math.hypot(p.x-current.x,p.z-current.z)<.62),'该时刻有人在当前位置，请先移步',409);
+    // A natural tick cannot stop time because a resident moved past the
+    // player. Legacy explicit jumps still validate the landing.
+    if(!live(r))checkInput(!Town().currentPositions(r,M).some(p=>Math.hypot(p.x-current.x,p.z-current.z)<.62),'该时刻有人在当前位置，请先移步',409);
     const actors=Town().visible(r,current,M);let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600+1e-6),eventKey);
     effect={...effect,visible:actors.map(a=>a.id),created};
    }
    const delivered={...deliverDue(id,r),...settleCouriers(id,r)};settleCommitments(id,r);refresh(id,r);r.revision=revision;
+   if(strictClock)storeClock(id,strictClock);
    run('UPDATE worlds SET revision=?,hour=?,state_hash=? WHERE id=?',revision,r.hour,signature(r),id);
    const result={...snapshot(id,r,command.region??0),effect:{...effect,...delivered}};
    run('INSERT INTO commands VALUES(?,?,?,?,?,?)',id,revision,commandId,requestHash,JSON.stringify(command),JSON.stringify(result));
@@ -482,7 +536,7 @@ function openStore(file){
      run('INSERT INTO '+table+'(world,'+names+') SELECT ?,'+names+' FROM '+table+' WHERE world=?',newId,id)
     }
    }else journal.copyAt(id,newId,chosen);
-   const r=get(newId);
+   const r=get(newId);if(live(r))createClock(newId);
    checkInput(r.s.day===point.day&&signature(r)===point.stateHash,'历史点摘要不一致',500);
    refresh(newId,r);journal.record(newId,0,point.day,point.hour,point.stateHash);
    const result=snapshot(newId,r);db.exec('COMMIT');return result

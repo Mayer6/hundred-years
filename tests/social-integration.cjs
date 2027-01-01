@@ -162,7 +162,7 @@ async function audit(){
   press('KeyQ');assert.match(content(),/东街遗物/);button('pouch:inspect');button('pouch:call');
   assert.equal(app.level.residents.stats().alert,0);
   button('save:two');const held=app.read('two');assert.equal(held.lost.phase,'carried');
-  assert.deepEqual(app.read('auto'),old);app.openPacket(held);assert(!app.demo);
+  assert.deepEqual(app.read('auto'),old);app.openPacket(held);assert(app.demo&&held.labOnly);
   press('KeyQ');button('pouch:inspect');assert.match(content(),/pouch:return/);
   button('pouch:return');assert.equal(app.level.lost.status().phase,'returned');
   assert(app.level.residents.describe('p5').offer);assertEquivalent(app,base);
@@ -272,10 +272,10 @@ async function audit(){
  });
  await check('Fast travel settles a running chase in autosave, not just on screen',()=>{
   const {app,button,snapshot}=runPursuit();
-  app.openPacket(snapshot());app.frame();assert(!app.demo);
+  app.openPacket(snapshot());app.frame();assert(app.demo);
   button('go:7');app.frame(3);
   assert.equal(app.level.pursuit.status().phase,'escaped');
-  const p=app.read('auto');assert.equal(p.pursuit?.phase,'escaped');
+  const p=snapshot();assert(p.labOnly);assert.equal(p.pursuit?.phase,'escaped');
   app.openPacket(p);assert.equal(app.level.pursuit.status().phase,'escaped');
   assert.equal(app.level.residents.stats().alert,0)
  });
@@ -283,7 +283,7 @@ async function audit(){
   const {app,button,snapshot}=runPursuit();
   app.openPacket(snapshot());app.frame();button('wait:3600');
   assert(app.state.dead);assert.equal(app.level.pursuit.status().phase,'escaped');
-  const p=app.read('auto');assert.equal(p.pursuit?.phase,'escaped');
+  const p=snapshot();assert(p.labOnly);assert.equal(p.pursuit?.phase,'escaped');
   assert.deepEqual(app.verify(p),app.state);
   app.openPacket(p);assert.equal(app.level.pursuit.status().phase,'escaped')
  });
@@ -325,7 +325,7 @@ async function audit(){
   assert.equal(p.pursuit.phase,'running');assert.equal(p.pursuit.called,1);
   app.openPacket(p);app.frame(155);
   assert.equal(app.level.pursuit.status().reason,'guard');
-  assert.equal(app.read('auto').pursuit?.reason,'guard');assertEquivalent(app,p)
+  assert.equal(snapshot().pursuit?.reason,'guard');assert(snapshot().labOnly);assertEquivalent(app,p)
  });
  await check('A past witness can join later without corrupting the active pursuit',()=>{
   const {app,snapshot}=runPursuit();

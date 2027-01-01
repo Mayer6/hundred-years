@@ -343,16 +343,16 @@ async function score(){
  const {fit}=await import(pathToFileURL(path.join(root,'server/worker/index.js')).href);
  const e=make({consent:false});e.button('enter');e.button('participate');
  const a=e.app,r=a.Research;
- a.apply('wait',1);
+ a.apply('work');a.step(3*86400000);
  const first=events(e,1)[0];assert.equal(first.values[2],6);assert.match(first.description,/身份未明/);
  assert(!a.state.known);assert(!events(e,2).length);
  for(const id of ['observe','farm','farm','work','farm','rest']){
-  assert(!a.Sim.cost(a.state,id));a.apply(id)
+  assert(!a.Sim.cost(a.state,id));a.apply(id);const d=a.Sim.liveDuration(id);if(d)a.step(d*86400000)
  }
  const plays=events(e,1);a.apply('wait',3600,true);
  assert.deepEqual(events(e,1),plays,'passive time must not train intentional choices');
- const before=a.state.achievements.length;a.apply('wait',36000);
- assert.equal(a.state.day,a.Sim.END);assert(a.state.achievements.length-before>=2);
+ a.step(80*360*86400000);assert(a.state.dead);a.apply('wait',a.Sim.END-a.state.day);
+ assert.equal(a.state.day,a.Sim.END);
  const end=events(e,2).filter(r=>r.values[5]===3),points=end.filter(r=>r.values[4]===0);
  assert.equal(points.length,1);assert.equal(points[0].count,1);
  const score=a.Sim.score(a.state),band=[0,1,10,100,1000,1e4,1e5,1e6,1e7,1e8].filter(n=>score.total>=n).length;

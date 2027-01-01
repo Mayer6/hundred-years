@@ -30,10 +30,10 @@ const PalaceChronicle=(()=>{
   const points=cap(temper+evidence+ally+service+standing+(s.abilities.includes('经世')?5:0));
   return {points,need,standing,evidence,ally,service,temper}
  }
- function cost(s,k){
+ function cost(s,k,elapsed=false){
   if(!Object.hasOwn(steps,k)||!s.chronicle||s.dead)return '此刻无法入局。';
   const w=windowFor(s),a=steps[k];
-  if(!w||s.day<w.start||s.day+a.days>=w.end)return '六月事急，已来不及在事变前赶到。';
+  if(!w||s.day<w.start||s.day+(elapsed?0:a.days)>=w.end)return '六月事急，已来不及在事变前赶到。';
   if(has(s,k))return '此事已经办妥。';
   if(plans(s).some(x=>steps[x.kind]?.lead))return '密信已交到收信人手里，只能等来日见分晓。';
   if(k==='ally'&&!has(s,'evidence')&&s.trust<12)return '先查出入簿，或在乡里积累 12 点信任。';

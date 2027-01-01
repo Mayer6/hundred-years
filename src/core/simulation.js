@@ -155,7 +155,7 @@ const Sim = (() => {
     return t;
   }
   const seaRisk = s => Math.round(10000*0.32/(1+s.tech/36+s.resilience/40+talent(s,'舟舆')*0.7))/10000;
-  function cost(s,id,arg) {
+  function cost(s,id,arg,elapsed=false) {
     if (!has(actions,id)) return '没有这种行动。';
     if (s.day>=END) return '百年已满，本条时间线已结算。';
     if (s.dead) return '此生已尽。仍可推进时间，观察后世。';
@@ -163,15 +163,15 @@ const Sim = (() => {
       if(!s.chronicle||typeof arg!=='string'||!/^(relief|school)\/(?:0|[1-9][0-9]{0,5})$/.test(arg))return '人号或托付事项无效。';
       const [kind,slot]=arg.split('/');
       if(+slot<({'都城':89,'乡村':48,'山林':4})[s.config.environment])return '请当面与本地街坊交流。';
-      if(s.day+2>END)return '余下时间不足。';
+      if(!elapsed&&s.day+2>END)return '余下时间不足。';
       if(kind==='relief'&&s.food<2||kind==='school'&&s.coins<3)return '随身钱粮不足。';
       return ''
     }
     if (id==='dispatch'||id==='palace') {
       if (!s.chronicle) return '旧旅程保留原有推演规则。';
-      return id==='dispatch'?Chronicle.cost(s,arg):PalaceChronicle.cost(s,arg)
+      return id==='dispatch'?Chronicle.cost(s,arg):PalaceChronicle.cost(s,arg,elapsed)
     }
-    if (s.day+actions[id].days>END) return '余下时间不足，请推进至百年结算。';
+    if (!elapsed&&s.day+actions[id].days>END) return '余下时间不足，请推进至百年结算。';
     const [cash,grain]=costs[id]||[0,0];
     if (s.coins<cash) return '需要 '+cash+' 钱，可做工或售粮。';
     if (s.food<grain) return '需要 '+grain+' 份口粮，可做工或踏勘。';
@@ -184,6 +184,7 @@ const Sim = (() => {
   }
   function die(s,why) {
     s.dead=true; s.deathDay=s.day; s.health=0;
+    if(s.liveAction)delete s.liveAction;
     record(s,why+'。此生止于 '+s.age+' 岁，你留下的改变仍在延续。');
   }
   // Same weather and shock in both histories. Only altered exposure, output,
@@ -236,7 +237,7 @@ const Sim = (() => {
     if (n%10===0) record(s,'第 '+n+' 年 · 地方人口 '+s.population+'，累计净增产 '+s.surplus+' 份。');
     if (n===100) unlock(s,'百年回响');
   }
-  function tick(s,days) {
+  function tick(s,days,stopOnDeath=false) {
     const until=Math.min(END,s.day+days);
     while (s.day<until) {
       const step=s.dead?360:10;
@@ -259,7 +260,12 @@ const Sim = (() => {
       // Close the old harvest before processing an event in the new year.
       if (s.day%360===0) annual(s);
       if(s.chronicle)Chronicle.advance(s,(text,day)=>record(s,text,day));
+      if(stopOnDeath&&s.dead)break;
     }
+  }
+  function advanceLiving(s,days){
+    if(s.dead||!Number.isSafeInteger(days)||days<=0)return 0;
+    const before=s.day;tick(s,days,true);return s.day-before;
   }
   function advance(s,days) {
     if (!Number.isSafeInteger(days) || days<=0) return '请输入正整数天数。';
@@ -271,14 +277,14 @@ const Sim = (() => {
       (s.day===END?'百年已满，累计净增产 '+s.surplus+' 份。':'已推演 '+(d%360===0?d/360+' 年':d+' 天')+'。');
     return summary;
   }
-  function act(s,id,npcId='') {
-    const why=cost(s,id,npcId);
+  function applyAction(s,id,npcId='',elapsed=false) {
+    const why=cost(s,id,npcId,elapsed);
     if (why) return why;
     if(id==='dispatch'||id==='palace'){
       const a=id==='palace'?PalaceChronicle.steps[npcId]:{coins:2,food:1,days:2};
       s.coins-=a.coins;s.food-=a.food;
       s.counts[id]=(s.counts[id]||0)+1;
-      tick(s,a.days);
+      if(!elapsed)tick(s,a.days);
       if(s.dead)return record(s,'此生已尽，未能送达。');
       let text;
       if(id==='dispatch'){
@@ -293,14 +299,14 @@ const Sim = (() => {
       const [kind,slot]=npcId.split('/');
       if(kind==='relief')s.food-=2;else s.coins-=3;
       s.counts.deliver=(s.counts.deliver||0)+1;
-      tick(s,2);
+      if(!elapsed)tick(s,2);
       return record(s,'已将'+(kind==='relief'?'两份口粮':'一卷书册')+'送至第 '+(Number(slot)+1)+' 号住户。')
     }
     const [cash,grain]=costs[id]||[0,0];
     s.coins-=cash; s.food-=grain;
     // Old packets retain their exact original ordering. A project in a
     // new world helps only after its completion, never during construction.
-    if(s.chronicle&&actions[id].days){
+    if(!elapsed&&s.chronicle&&actions[id].days){
       tick(s,actions[id].days);
       if(s.dead)return record(s,'此生已尽，这次行动没有完成。')
     }
@@ -395,9 +401,49 @@ const Sim = (() => {
     }
     s.peakPower=Math.max(s.peakPower,s.power-s.initialPower);
     if (s.health===0) die(s,'遭遇意外');
-    if(!s.chronicle)tick(s,actions[id].days);
+    if(!elapsed&&!s.chronicle)tick(s,actions[id].days);
     if (s.dead) text+=' 此生已尽，可继续推演后世。';
     return record(s,text);
+  }
+  // Normal play only: start work without jumping the calendar. A trusted
+  // game clock advances the world separately; settlement cannot add days.
+  // The legacy act() remains for versioned history replay and lab fixtures.
+  const act=(s,id,arg='')=>applyAction(s,id,arg);
+  function liveDuration(id,arg=''){
+    return id==='palace'?(typeof PalaceChronicle==='undefined'?null:PalaceChronicle.steps[arg]?.days??null):actions[id]?.days??null;
+  }
+  const validSecond=sec=>Number.isInteger(sec)&&sec>=0&&sec<86400;
+  const atSecond=(s,sec)=>s.day*86400+sec;
+  function beginLive(s,id,arg='',sec=0){
+    if(!validSecond(sec))return {ok:false,reason:'时钟无效'};
+    const duration=liveDuration(id,arg),why=cost(s,id,arg);
+    if(why||duration===null)return {ok:false,reason:why||'行动时长无效'};
+    if(duration===0)return {ok:true,kind:'instant',text:act(s,id,arg)};
+    if(s.liveAction)return {ok:false,reason:'正在完成另一项事务'};
+    const startAt=atSecond(s,sec),dueAt=startAt+duration*86400;
+    if(dueAt>=END*86400)return {ok:false,reason:'百年结束前不能完成'};
+    s.liveAction={id,arg,startAt,dueAt};
+    return {ok:true,kind:'pending',dueAt};
+  }
+  function cancelLive(s,sec,reason){
+    if(!validSecond(sec)||s.dead||!s.liveAction||atSecond(s,sec)<s.liveAction.dueAt||reason!=='person-unavailable')return {ok:false};
+    const a=s.liveAction;delete s.liveAction;return {ok:true,kind:'cancelled',id:a.id,arg:a.arg,text:record(s,'事务未能完成：原交往对象已离开。')};
+  }
+  function completeLive(s,sec){
+    const a=s.liveAction;
+    if(!validSecond(sec)||s.dead||!a||atSecond(s,sec)<a.dueAt)return {ok:false,reason:'尚未到完成时刻'};
+    delete s.liveAction;
+    // Resources and historical eligibility are checked again on delivery;
+    // an impossible project never grants its rewards retroactively.
+    const why=cost(s,a.id,a.arg,true);
+    if(why)return {ok:true,kind:'cancelled',id:a.id,arg:a.arg,text:record(s,'事务未能完成：'+why)};
+    const before=s.day,text=applyAction(s,a.id,a.arg,true);
+    if(s.day!==before)throw Error('live action unexpectedly advanced time');
+    return {ok:true,kind:'completed',id:a.id,arg:a.arg,text};
+  }
+  function liveResult(value){
+    let data=value;try{if(typeof data==='string')data=JSON.parse(data)}catch{return null}
+    return data&&['completed','cancelled'].includes(data.kind)&&has(actions,data.id)&&typeof data.arg==='string'?{kind:data.kind,id:data.id,arg:data.arg}:null;
   }
   const weights = Object.freeze({社会增产:0.30,影响力:0.20,权力:0.15,人口承载:0.15,技术:0.10,民生:0.05,生态:0.03,救灾:0.02,生存时间:0});
   function score(s) {
@@ -408,5 +454,5 @@ const Sim = (() => {
     const multiplier=Math.round(Object.values(s.factors).reduce((a,b)=>a*b,1)*10000)/10000;
     return {total:round(multiplier*dimensions.reduce((a,x)=>a+x.value*x.weight,0)),multiplier,dimensions};
   }
-  return {create,act,advance,score,cost,relation,preview,seaRisk,actions,effects,END,weights,settled};
+  return {create,act,advance,score,cost,relation,preview,seaRisk,actions,effects,END,weights,settled,liveDuration,beginLive,completeLive,cancelLive,advanceLiving,liveResult};
 })();

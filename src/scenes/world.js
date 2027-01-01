@@ -184,6 +184,7 @@ function world(R,s,events=[]){
   if(events.length&&s.counts.farm){
    for(let n=events.length-1;n>=0;n--){
     if(events[n][0]==='farm'){lastPlanting=events[n][2]+Sim.actions.farm.days;break}
+    if(events[n][0]==='live-complete'){const a=Sim.liveResult(events[n][1]);if(a?.kind==='completed'&&a.id==='farm'){lastPlanting=events[n][2];break}}
    }
   }
   upgrades.length=0;
