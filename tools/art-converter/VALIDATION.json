@@ -1,0 +1,192 @@
+{
+  "converter": {
+    "schema": "hy-conversion-report-v1",
+    "asset_id": "calibration-painted-vessel",
+    "method": "CPU calibrated visual hull and projective UV atlas",
+    "stage": "static-reconstruction-only",
+    "source_rights": "Original analytic test fixture, project-owned, not an actual historic vessel",
+    "manifest_sha256": "15e1e6975a436f6396b3f2346b274a43bf391d762ac1f6cfe1a4788d452fd629",
+    "input_views": [
+      {
+        "file": "view-0-0.png",
+        "sha256": "3d0db65c410512d65e4d6764257759e90d96d43d59fb566e7ff96f62763f4116",
+        "role": "fit",
+        "azimuth_deg": 0.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-45-0.png",
+        "sha256": "5c7c2ac707f8d72055e011292f9eb7bae8d874a31ac9bf2b5920b3bdf3bdbe4e",
+        "role": "fit",
+        "azimuth_deg": 45.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-90-0.png",
+        "sha256": "72e39b5dc0043cf838a304c170fe8d129dab8b4f935d24e92e1067a7ae180349",
+        "role": "fit",
+        "azimuth_deg": 90.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-135-0.png",
+        "sha256": "1f167070b7829d1aae9409c537e57aa69d98400e2b3dc84e2dbce05ef08d0feb",
+        "role": "fit",
+        "azimuth_deg": 135.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-180-0.png",
+        "sha256": "32d4cd2c4b77c79fd1943c89c9024a0ae14cb875d9aab19b924d9a90feeeb4ee",
+        "role": "fit",
+        "azimuth_deg": 180.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-225-0.png",
+        "sha256": "919f189989836cc40ba844cd29f3c6cc9c86bc30402a5419bc075b9b92a23da4",
+        "role": "fit",
+        "azimuth_deg": 225.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-270-0.png",
+        "sha256": "6ad4b55f521cce64afda4889a2b092f8b0072daac212e9660a525bb3397e7891",
+        "role": "fit",
+        "azimuth_deg": 270.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-315-0.png",
+        "sha256": "65471a7c5df10f9cd52e36b1cb237833bbb37124e310280ce6bfddf36edf3297",
+        "role": "fit",
+        "azimuth_deg": 315.0,
+        "elevation_deg": 0.0
+      },
+      {
+        "file": "view-45-35.png",
+        "sha256": "8c22a6527269f152a6c1444c9a4e89dad7ce19bff6fa4a42ae4e914b5cef894f",
+        "role": "fit",
+        "azimuth_deg": 45.0,
+        "elevation_deg": 35.0
+      },
+      {
+        "file": "view-225--35.png",
+        "sha256": "81630cbae046d4c17486c8c10c1362dd3e03d2f37295afa08d5ba300f2c5bf32",
+        "role": "fit",
+        "azimuth_deg": 225.0,
+        "elevation_deg": -35.0
+      },
+      {
+        "file": "view-22.5-15.png",
+        "sha256": "f1da7f96b0c19adbee686c5f6c15666932df7d4d77be6afa9d4b72eab42376cf",
+        "role": "holdout",
+        "azimuth_deg": 22.5,
+        "elevation_deg": 15.0
+      },
+      {
+        "file": "view-202.5--15.png",
+        "sha256": "7ef16ed13fbaf82c3d7cba91c1f5505f392e9b92428bf819ae28fbbe663aa6cb",
+        "role": "holdout",
+        "azimuth_deg": 202.5,
+        "elevation_deg": -15.0
+      }
+    ],
+    "resolution": 96,
+    "vertices": 57602,
+    "uv_vertices": 66039,
+    "triangles": 115200,
+    "geometry_boundary_edges": 0,
+    "geometry_nonmanifold_edges": 0,
+    "texture_view_assignment": [
+      8917,
+      8730,
+      12732,
+      8049,
+      11326,
+      9223,
+      8338,
+      11698,
+      17623,
+      18564
+    ],
+    "unsupported_surface_triangle_fraction": 0.0006770833333333334,
+    "fit_mask_iou": {
+      "view-0-0.png": 0.9810126582278481,
+      "view-45-0.png": 0.9805099289041431,
+      "view-90-0.png": 0.9805763491364549,
+      "view-135-0.png": 0.979119804400978,
+      "view-180-0.png": 0.9811330013003263,
+      "view-225-0.png": 0.9805580072570363,
+      "view-270-0.png": 0.9805523618483818,
+      "view-315-0.png": 0.9790479915898589,
+      "view-45-35.png": 0.9811844688083496,
+      "view-225--35.png": 0.9812314469022312
+    },
+    "heldout_mask_iou": {
+      "view-22.5-15.png": 0.9400483444312688,
+      "view-202.5--15.png": 0.9401340996168582
+    },
+    "bounds_m": [
+      [
+        -0.5229029655456543,
+        -0.6034502387046814,
+        -0.4851583242416382
+      ],
+      [
+        0.47922760248184204,
+        0.6034500598907471,
+        0.5215958952903748
+      ]
+    ],
+    "elapsed_seconds": 7.871,
+    "glb_sha256": "099001b36b11b8683b8c41047ae69c1b947fd0668198c67f767d8b2c883937c3",
+    "atlas_sha256": "3e942508755230c930b399705ddde35c3c93fd88b5a2fd556fc14fbbaba1c9e6",
+    "rigged": false,
+    "release_ready": false,
+    "limitations": [
+      "visual hull cannot infer unseen concavities or material lighting",
+      "camera calibration and masks are required; single image is insufficient for this backend",
+      "texture projection can exhibit seams or bake source lighting",
+      "no animation or historical validation"
+    ]
+  },
+  "independent_blender": {
+    "imported_meshes": 1,
+    "triangles": 115200,
+    "uv_present": true,
+    "renders": [
+      "front.png",
+      "holdout.png",
+      "holdout-back.png"
+    ],
+    "skin": false,
+    "format": "glTF 2.0"
+  },
+  "actual_render_comparison": {
+    "Front (fit)": {
+      "mask_iou": 0.9873095820062712,
+      "interior_rgb_mae": 7.794682793047661,
+      "interior_rgb_rmse": 25.420441496775265
+    },
+    "Held-out 22.5 / 15": {
+      "mask_iou": 0.9488100170326382,
+      "interior_rgb_mae": 11.49249279442322,
+      "interior_rgb_rmse": 31.20918461989003
+    },
+    "Held-out 202.5 / -15": {
+      "mask_iou": 0.9488100170326382,
+      "interior_rgb_mae": 8.90640290904216,
+      "interior_rgb_rmse": 26.784162390927555
+    }
+  },
+  "dependencies": {
+    "python": "3.x",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "Pillow": "13.0.0",
+    "blender": "4.3.2"
+  },
+  "test_fixture": "analytic synthetic painted vessel, not historical or NPC",
+  "full_game_regression": "not rerun for isolated tool"
+}
