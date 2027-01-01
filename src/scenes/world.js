@@ -98,7 +98,12 @@ function world(R,s,events=[]){
  // immediately, then a display crop cycles with the simulation's calendar.
  // Derive the field from history rather than adding non-replayable save data.
  let lastPlanting=-1;
- function crop(){
+ function crop(hour=9){
+  if(s.config.playRulesVersion===1&&s.relaxLive){
+   const now=s.day*86400+Math.round(hour*3600),p=s.relaxLive.plot;
+   if(p&&now>=p.plantedAt&&now<=p.plantedAt+35*86400){const elapsed=now-p.plantedAt;return elapsed>=6*86400?{stage:'ripe',label:'可收获',days:0,next:'收获'}:elapsed>=3*86400?{stage:'green',label:'长叶',days:Math.ceil((6*86400-elapsed)/86400),next:'成熟'}:{stage:'sown',label:'萌芽',days:Math.ceil((3*86400-elapsed)/86400),next:'长叶'}}
+   if(p||s.relaxLive.harvests>0)return {stage:p?'fallow':'cut',label:p?'已过季':'收后',days:0,next:'下种'};
+  }
   if(!s.counts.farm)return {stage:'fallow',label:'待垦',days:0,next:'下种'};
   const since=(s.day-max(0,lastPlanting))%360;
   if(since<40)return {stage:'sown',label:'出苗',days:40-since,next:'拔节'};
@@ -395,8 +400,8 @@ function world(R,s,events=[]){
   for(let i=0;i<out.length;i++){
    const o=out[i],key=o.mesh.key;
    if(key==='field'&&o.x===-16&&[36,49].includes(o.z)&&Stream.loaded('farm')&&hypot(o.x-x,o.z-z)<38){
-    const stage=o.z===36?crop().stage:s.day%360<100?'green':s.day%360<237?'ripe':'cut';
-    const irrigated=s.irrigation>0;
+    const stage=o.z===36?crop(hour).stage:s.day%360<100?'green':s.day%360<237?'ripe':'cut';
+    const irrigated=s.irrigation>0||o.z===36&&!!s.relaxLive?.plot&&s.relaxLive.plot.wateredAt!==null;
     const mesh=R.mesh('lod:farm:'+stage+(irrigated?'wet':'dry'),g=>buildFarmDetail(g,era,seed,stage,irrigated));
     out[i]={...o,mesh}
    }

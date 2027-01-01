@@ -89,5 +89,12 @@ function move(r,pose,command,M){
  }
  return {next,blocked:hits.length>0,distance:Math.hypot(next.x-pose.x,next.z-pose.z)}
 }
+function relaxAccess(r,p){
+ const {level,metadata}=layout(r);const groups={fish:metadata.sites.filter(t=>t.name==='河埠'),garden:metadata.sites.filter(t=>t.type==='farm')};
+ const out={};for(const [key,sites] of Object.entries(groups)){
+  out[key]=sites.some(t=>Math.hypot(t.x-p.x,t.z-p.z)<=3.8&&level.canSee(p,t));
+ }
+ return out;
+}
 function renderState(r){const l=layout(r);return {state:l.viewState,events:l.events,geometry:l.metadata,loaded};}
-module.exports={spawn,layout,scene,visible,move,renderState,loaded,currentPositions,actors};
+module.exports={spawn,layout,scene,visible,move,renderState,loaded,currentPositions,actors,relaxAccess};

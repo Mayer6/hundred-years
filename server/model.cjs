@@ -1,7 +1,7 @@
 'use strict';
 // Server uses the same simulation rules as the offline game, not a second
 // approximate economy. No DOM, GPU, client-provided person record or state.
-const fs=require('node:fs'),path=require('node:path'),Relax=require('./relax.cjs'),Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs');
+const fs=require('node:fs'),path=require('node:path'),Relax=require('./relax.cjs'),LiveRelax=require('./live-relax.cjs'),Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs');
 const root=path.join(__dirname,'../src/core');
 const files=['math','history','counsel','court','chronicle','simulation','population','contact-world','society'];
 const source=files.map(n=>fs.readFileSync(path.join(root,n+'.js'),'utf8')).join('\n');
@@ -45,6 +45,8 @@ function runtime(c,ops=[],hour=9){
   else if(op.kind==='live-start'){checkInput(c.playRulesVersion===1&&op.arg&&Sim.beginLive(s,op.arg.id,op.arg.arg,op.arg.sec).ok,'持久事务起点损坏',500)}
   else if(op.kind==='live-cancel'){checkInput(c.playRulesVersion===1&&op.arg&&Sim.cancelLive(s,op.arg.sec,op.arg.reason).ok,'持久事务取消损坏',500)}
   else if(op.kind==='live-complete'){checkInput(c.playRulesVersion===1&&op.arg,'持久事务终点损坏',500);const actual=Sim.completeLive(s,op.arg.sec);checkInput(actual.ok&&JSON.stringify(Sim.liveResult(actual))===JSON.stringify(Sim.liveResult(op.arg)),'持久事务结果损坏',500)}
+  else if(op.kind==='live-relax')LiveRelax.apply(s,op.arg,rules);
+  else if(op.kind==='live-handover'){checkInput(c.playRulesVersion===1&&op.arg&&integer(op.arg.slot,0,totalSlots-1)&&rules.populationIdentityAt(c.seed,op.arg.slot,s.day)?.personId===op.arg.personId&&Sim.liveHandover(s,op.arg.slot).ok,'持久当面交付记录损坏',500)}
   else if(op.kind==='relax')Relax.apply(s,op.arg,rules);
   else if(op.kind==='story-choice')Events.mark(s,op.arg);
   else if(op.kind==='courier-fee')Corridor.applyFee(s);

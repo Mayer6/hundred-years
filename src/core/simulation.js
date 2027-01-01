@@ -441,6 +441,11 @@ const Sim = (() => {
     if(s.day!==before)throw Error('live action unexpectedly advanced time');
     return {ok:true,kind:'completed',id:a.id,arg:a.arg,text};
   }
+  function liveHandover(s,slot){
+    if(s.config.playRulesVersion!==1||s.dead||s.day>=END||!Number.isSafeInteger(slot)||slot<0||slot>=1000000||s.food<2)return {ok:false,reason:'无法当面送粮'};
+    s.food-=2;s.counts.deliver=(s.counts.deliver||0)+1;
+    return {ok:true,foodDelta:-2,text:record(s,'已当面交付两份口粮，惠及第 '+(slot+1)+' 号住户。')};
+  }
   function liveResult(value){
     let data=value;try{if(typeof data==='string')data=JSON.parse(data)}catch{return null}
     return data&&['completed','cancelled'].includes(data.kind)&&has(actions,data.id)&&typeof data.arg==='string'?{kind:data.kind,id:data.id,arg:data.arg}:null;
@@ -454,5 +459,5 @@ const Sim = (() => {
     const multiplier=Math.round(Object.values(s.factors).reduce((a,b)=>a*b,1)*10000)/10000;
     return {total:round(multiplier*dimensions.reduce((a,x)=>a+x.value*x.weight,0)),multiplier,dimensions};
   }
-  return {create,act,advance,score,cost,relation,preview,seaRisk,actions,effects,END,weights,settled,liveDuration,beginLive,completeLive,cancelLive,advanceLiving,liveResult};
+  return {create,act,advance,score,cost,relation,preview,seaRisk,actions,effects,END,weights,settled,liveDuration,beginLive,completeLive,cancelLive,advanceLiving,liveResult,liveHandover};
 })();

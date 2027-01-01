@@ -2,7 +2,7 @@
 const {DatabaseSync}=require('node:sqlite'),{createHash,randomUUID}=require('node:crypto');
 const G=require('./global.cjs');
 const People=require('./people.cjs');
-const Relax=require('./relax.cjs');
+const Relax=require('./relax.cjs'),LiveRelax=require('./live-relax.cjs');
 const Events=require('../worlds/events.cjs'),Corridor=require('./corridor.cjs'),Commitments=require('./commitments.cjs');
 const M=require('./model.cjs'),{Sim,Chronicle,PopulationEvidence,totalSlots,integer,checkInput}=M;
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -255,7 +255,7 @@ function openStore(file,{now=LiveClock.now}={}){
   checkInput(integer(region,0,999)&&(!isTown(r)||region===0),'地区无效');
   const metadata=row(id);
   return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},...(live(r)?{playRulesVersion:1,liveAction:r.s.liveAction??null}:{}),
-   authorStories:Events.list(r.s,Sim,region),relax:Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
+   authorStories:Events.list(r.s,Sim,region),relax:live(r)?LiveRelax.view(r.s,Chronicle,Math.round(r.hour*3600),Town().relaxAccess(r,pose(id))):Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
    messages:query("SELECT count(*) AS total,coalesce(sum(status='pending'),0) AS pending,coalesce(sum(status='delivered'),0) AS delivered,coalesce(sum(status='expired'),0) AS expired FROM messages WHERE world=?",id),
    edges:query('SELECT count(*) AS total FROM edges WHERE world=?',id).total,
    render:{source:'server',scene:isTown(r)?'authoritative-town':'open-square-lab',region,year:Chronicle.yearAt(r.s.config,r.s.day),...(isTown(r)?{player:pose(id),geometry:Town().layout(r).metadata}:{})}};
@@ -269,6 +269,8 @@ function openStore(file,{now=LiveClock.now}={}){
   else if(kind==='live-start'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.beginLive(r.s,arg.id,arg.arg,arg.sec);checkInput(effect.ok,effect.reason,409)}
   else if(kind==='live-cancel'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.cancelLive(r.s,arg.sec,arg.reason);checkInput(effect.ok,'不能取消该事务',409)}
   else if(kind==='live-complete'){checkInput(live(r),'仅自然时间模式',409);effect=Sim.completeLive(r.s,arg.sec);checkInput(effect.ok,effect.reason,409);arg={sec:arg.sec,...Sim.liveResult(effect)}}
+  else if(kind==='live-relax'){checkInput(live(r),'仅自然时间模式',409);effect=LiveRelax.apply(r.s,arg,M)}
+  else if(kind==='live-handover'){checkInput(live(r)&&M.populationIdentityAt(r.s.config.seed,arg.slot,r.s.day)?.personId===arg.personId,'原交付对象已不在世',409);effect=Sim.liveHandover(r.s,arg.slot);checkInput(effect.ok,effect.reason,409)}
   else if(kind==='relax')effect=Relax.apply(r.s,arg,M);
   else if(kind==='story-choice')Events.mark(r.s,arg);
   else if(kind==='courier-fee')Corridor.applyFee(r.s);
@@ -323,16 +325,17 @@ function openStore(file,{now=LiveClock.now}={}){
  }
  function commitmentView(id,r,personId){
   const filter=personId===undefined?'':' AND person_id=?',params=personId===undefined?[id]:[id,personId];
+  const camera=live(r)?pose(id):null;const close=camera?new Set(Town().visible(r,camera,M).filter(a=>Math.hypot(a.x-camera.x,a.z-camera.z)<=4).map(a=>a.id)):null;
   const items=all('SELECT * FROM commitments WHERE world=?'+filter+' ORDER BY created_day DESC,promise_id LIMIT 200',...params).map(p=>{
-   const available=!r.s.dead&&r.s.food>=Commitments.terms.grain&&M.populationIdentityAt(r.s.config.seed,p.slot,Math.min(Sim.END,r.s.day+Commitments.terms.deliveryDays))?.personId===p.person_id&&!Sim.cost(r.s,'deliver','relief/'+p.slot);
+   const available=!r.s.dead&&r.s.food>=Commitments.terms.grain&&(live(r)?close.has(p.person_id)&&M.populationIdentityAt(r.s.config.seed,p.slot,r.s.day)?.personId===p.person_id:M.populationIdentityAt(r.s.config.seed,p.slot,Math.min(Sim.END,r.s.day+Commitments.terms.deliveryDays))?.personId===p.person_id&&!Sim.cost(r.s,'deliver','relief/'+p.slot));
    return {id:p.promise_id,personId:p.person_id,status:p.status,createdDay:p.created_day,earliestDay:p.earliest_day,dueDay:p.due_day,updatedDay:p.updated_day,closedDay:p.closed_day,
-    title:Commitments.terms.title,options:Commitments.options(p,r.s.day,available)}
+    title:Commitments.terms.title,options:Commitments.options(p,r.s.day,available,live(r))}
   });
   let offer=null;
   if(personId!==undefined){
    const person=query('SELECT * FROM residents WHERE world=? AND person_id=?',id,personId);
    const current=person&&r.society.person(person.slot)?.personId===person.person_id;
-   offer=Commitments.offer(r.s.day,person,items[0],current,!r.s.dead)
+   offer=Commitments.offer(r.s.day,person,items[0],current&&(!live(r)||close.has(personId)),!r.s.dead,live(r))
   }
   return {items,offer,note:'这是一件可自由拒绝、兑现或说明的约定。世界不会自动扣除粮食。'}
  }
@@ -343,7 +346,7 @@ function openStore(file,{now=LiveClock.now}={}){
   let p=query('SELECT * FROM commitments WHERE world=? AND promise_id=?',id,command.promiseId);
   const choice=command.choice,beforeFood=r.s.food,day=r.s.day,T=Commitments.terms;
   if(choice==='accept'||choice==='decline'){
-   const offer=Commitments.offer(day,resident,p,true,true);checkInput(offer,'没有可选的新约定',409);
+   const offer=Commitments.offer(day,resident,p,true,true,live(r));checkInput(offer,'没有可选的新约定',409);
    const status=choice==='accept'?'promised':'declined';
    run('INSERT INTO commitments VALUES(?,?,?,?,?,?,?,?,?,?,?)',id,command.promiseId,target.personId,target.id,T.kind,status,day,offer.earliestDay,offer.dueDay,day,choice==='decline'?day:null);
    remember(id,target.personId,eventKey,'promise-'+choice,day,choice==='accept'?'约好下次见面带两份口粮；尚未交付':'玩家暂不答应；尊重其选择');
@@ -355,13 +358,16 @@ function openStore(file,{now=LiveClock.now}={}){
    remember(id,target.personId,eventKey,'promise-explain',day,'玩家当面说明无法兑现；没有扣除口粮');
    return {kind:'commitment',promiseId:p.promise_id,personId:target.personId,status:'explained',foodDelta:0}
   }
-  checkInput(p.status==='promised'&&day>=p.earliest_day&&day+T.deliveryDays<=p.due_day,'尚未到约定日或无法在期限内完成，可当面说明',409);
+  checkInput(p.status==='promised'&&day>=p.earliest_day&&day+(live(r)?0:T.deliveryDays)<=p.due_day,'尚未到约定日或无法在期限内完成，可当面说明',409);
+  if(live(r))appendOp(id,r,'live-handover',{slot:target.id,personId:target.personId});
+  else{
   checkInput(M.populationIdentityAt(r.s.config.seed,target.id,day+T.deliveryDays)?.personId===p.person_id,'约定对象的世代将改变，不能把口粮交给继任者',409);
   checkInput(!Sim.cost(r.s,'deliver','relief/'+target.id),'目前口粮或时间不足，可以当面说明',409);
   // One exact rule preview, not model approximation. Avoid recording a
   // successful handover if the player cannot complete the actual delivery.
   const preview=structuredClone(r.s);Sim.act(preview,'deliver','relief/'+target.id);checkInput(!preview.dead,'目前无法安全完成这次交付，可以当面说明',409);
   appendOp(id,r,'deliver','relief/'+target.id);
+  }
   run("UPDATE commitments SET status='fulfilled',updated_day=?,closed_day=? WHERE world=? AND promise_id=?",r.s.day,r.s.day,id,p.promise_id);
   run('UPDATE residents SET aid_count=aid_count+1 WHERE world=? AND person_id=?',id,target.personId);
   remember(id,target.personId,eventKey,'promise-fulfil',r.s.day,'玩家兑现之前的约定，送来两份口粮');enrich(id,r,target);
@@ -413,7 +419,7 @@ function openStore(file,{now=LiveClock.now}={}){
    if(live(r)){
     // Only the explicitly migrated commands are enabled in this development
     // mode. Legacy laboratory commands never cross the normal time boundary.
-    checkInput(['tick','sight','move','act','talk','commitment','courier','finish-after-death'].includes(command.kind),'正常时间不支持此操作或该事务尚未接入',409);
+    checkInput(['tick','sight','move','act','talk','commitment','courier','relax','aid','finish-after-death'].includes(command.kind),'正常时间不支持此操作或该事务尚未接入',409);
     strictNow=now();const elapsed=LiveClock.tick(clockRecord(id),strictNow);strictClock=elapsed.clock;completed=settleLive(id,r,elapsed.seconds);
    }
    if(command.kind==='tick'){
@@ -453,13 +459,14 @@ function openStore(file,{now=LiveClock.now}={}){
     effect={kind:'story-choice',eventId:command.eventId,choiceId:command.choiceId,action:chosen.action,delta:{food:r.s.food-before.food,coins:r.s.coins-before.coins,day:r.s.day-before.day}};
    }else if(command.kind==='relax'){
     checkInput(Object.keys(command).every(k=>['kind','action','region','direction'].includes(k)),'日常操作字段无效');
-    const {kind,...args}=command;effect=appendOp(id,r,'relax',args);if(r.s.day===Sim.END)r.hour=0;
+    const {kind,...args}=command;
+    if(live(r)){const zone=LiveRelax.zone(args.action);checkInput(zone&&args.region===0,'仅正常城坊活动');checkInput(Town().relaxAccess(r,pose(id))[zone],'请实际走到河埠或试验田，不能远程操作',409);effect=appendOp(id,r,'live-relax',{...args,sec:Math.round(r.hour*3600)})}
+    else effect=appendOp(id,r,'relax',args);if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='act'){
     checkInput(['observe','work','eat','rest','farm','irrigate','teach','relief','explore','craft','plant','organize','petition','trade'].includes(command.action),'不支持的世界行动');
     if(live(r)){checkInput(Object.keys(command).every(k=>['kind','action'].includes(k)),'事务参数无效');const result=appendOp(id,r,'live-start',{id:command.action,arg:'',sec:Math.round(r.hour*3600)});effect={kind:'act',result}}
     else appendOp(id,r,command.action,'');if(r.s.day===Sim.END)r.hour=0;
    }else if(command.kind==='commitment'){
-    if(live(r))checkInput(command.choice!=='fulfil','自然时间兑现尚未接入，暂时不能直接跳日送粮',409);
     effect=chooseCommitment(id,r,eventKey,command);
    }else if(command.kind==='courier'){
     effect=dispatchCourier(id,r,eventKey,command);
@@ -474,7 +481,8 @@ function openStore(file,{now=LiveClock.now}={}){
     checkInput(resident,'尚未核实这户人家的身份',409);
     const target=r.society.person(resident.slot);
     checkInput(target.personId===resident.person_id,'人物已离开当前世代',409);
-    appendOp(id,r,'deliver','relief/'+target.id);if(r.s.day===Sim.END)r.hour=0;
+    if(live(r)){checkInput(Object.keys(command).every(k=>['kind','personId'].includes(k)),'当面送粮字段无效');nearbyResident(id,r,command);appendOp(id,r,'live-handover',{slot:target.id,personId:target.personId})}
+    else appendOp(id,r,'deliver','relief/'+target.id);if(r.s.day===Sim.END)r.hour=0;
     run('UPDATE residents SET aid_count=aid_count+1 WHERE world=? AND person_id=?',id,target.personId);
     remember(id,target.personId,eventKey,'aid',r.s.day,'玩家送来两份口粮');enrich(id,r,target);
     effect={kind:'aid',personId:target.personId,region:target.region,edge:influenceEvent(id,r,eventKey,'aid',target.region)};
@@ -552,12 +560,29 @@ function openStore(file,{now=LiveClock.now}={}){
    encounters:row.seen_count,talks:row.talk_count,aidCount:row.aid_count,details:JSON.parse(row.detail_json),
    edgeExposure:knownExposure(id,row.person_id,r.s.day),memories:all('SELECT kind,day,summary FROM resident_memories WHERE world=? AND person_id=? ORDER BY day DESC,command_id DESC LIMIT 30',id,row.person_id)}));
  }
- function getScene(id,region,offset){
-  const r=get(id),f=sceneFor(id,r,region,offset);
+ function decorateScene(id,r,region,offset){
+  const f=sceneFor(id,r,region,offset);
   const q=db.prepare('SELECT first_seen_day,heard_count,last_heard_day,detail_level FROM residents WHERE world=? AND person_id=?');
   return {...f,revision:r.revision,actors:f.actors.map(a=>{
    const known=q.get(id,a.id);return {...a,seen:known?.first_seen_day!=null,detailLevel:known?.detail_level??0,heardCount:known?.heard_count??0,lastHeardDay:known?.last_heard_day??null,edgeExposure:known?knownExposure(id,a.id,r.s.day):null}
   })};
+ }
+ function getScene(id,region,offset){return decorateScene(id,get(id),region,offset)}
+ function liveView(id){
+  const r=get(id);checkInput(live(r),'只有自然时间城坊支持实时观察',409);
+  const committedHour=r.hour,committedHash=signature(r),sec=Math.round(committedHour*3600),elapsed=LiveClock.tick(clockRecord(id),now()).seconds;
+  const stamp=r.s.day*86400+sec+elapsed;
+  const boundary=!r.s.dead&&r.s.day<Sim.END&&(sec+elapsed>=86400||r.s.liveAction&&stamp>=r.s.liveAction.dueAt);
+  if(boundary)return {needsTick:true,reason:'boundary',revision:r.revision};
+  try{
+   if(!r.s.dead&&r.s.day<Sim.END)r.hour=(sec+elapsed)/3600;
+   const scene=decorateScene(id,r,0,0),observedAt=r.s.day*86400+Math.round(r.hour*3600);
+   // Only newly observed identities or an actual minute-separated repeat
+   // need a journal event. Never invent contacts during an offline gap.
+   if(!r.s.dead&&scene.actors.some(a=>{const prior=query('SELECT first_seen_day,last_seen_stamp FROM residents WHERE world=? AND person_id=?',id,a.id);return !prior||prior.first_seen_day===null||observedAt-(prior.last_seen_stamp??-60)>=60}))return {needsTick:true,reason:'observed-contact',revision:r.revision};
+   const world=snapshot(id,r);world.stateHash=committedHash;world.committedHour=committedHour;world.livePreview=true;
+   return {needsTick:false,revision:r.revision,world,scene};
+  }finally{r.hour=committedHour}
  }
  function renderState(id){const r=get(id);checkInput(isTown(r),'此时间线不是城坊实验',409);return {...Town().renderState(r),stateHash:signature(r),revision:r.revision}}
  function stories(id,region=0,diagnostic=false){
@@ -582,6 +607,6 @@ function openStore(file,{now=LiveClock.now}={}){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput([1,2,3].includes(version),'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:(version=G.registryVersion)=>{checkInput([1,2,3].includes(version),'未知历史人物名录版本');return G.registry(M.ChronicleLives,version)},snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,liveView,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};

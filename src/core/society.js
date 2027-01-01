@@ -43,7 +43,8 @@ function makeWorldSociety(s,folks,ops,readHour,options={}){
    }
   }
   for(;cursor<ops.length;cursor++){
-   let [id,arg,old]=ops[cursor];const live=id==='live-complete'?Sim.liveResult(arg):null;
+   let [id,arg,old]=ops[cursor];if(id==='live-handover'){emit(old,floor(arg.slot/1000),'relief',90,'household-'+cursor,arg.slot);continue}
+   const live=id==='live-complete'?Sim.liveResult(arg):null;
    if(live){if(live.kind!=='completed')continue;id=live.id;arg=live.arg}
    const effect=policy[id],delay=live?0:Sim.actions[id]?.days;
    // The death date alone is insufficient. A completed harvest can
