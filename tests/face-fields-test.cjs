@@ -255,7 +255,7 @@ function replay(){
  e.button('fork:1');assert.equal(a.ops.length,1);assert.equal(a.state.day,6);
  assert.deepEqual(a.state.config.character,old);assert.deepEqual(a.read('fork').config.character,old);
  assert.deepEqual(a.read('fork').events,original.events);assert.equal(a.Sim.score(a.state).total,3.97);
- a.apply('work');a.apply('wait',360);
+ a.apply('work');assert(a.state.liveAction);a.step(3*86400000);a.step(360*86400000);
  assert.deepEqual(a.Sim.score(a.state),a.Sim.score(restored));assert.deepEqual(a.verify(e.snapshot()),a.state);
  assert.equal(e.snapshot().digest,original.digest);assert.deepEqual(file,original);
  const wrong=clone(original);wrong.config.character=T.upgrade(old);
@@ -272,16 +272,18 @@ function replay(){
   app.openPacket(packet);assert.deepEqual(app.state.config.character,card);
   assert.equal(app.state.age,old.age);assert.equal(app.state.day,0);
   assert.equal(app.Research.review().length,0,'restoring an appearance should not record a new creation');
-  const checkpoints=[app.Sim.score(app.state)];
+  const checkpoints=[app.Sim.score(app.state)],points=[0];
   for(const [id,arg] of original.events){
-   app.apply(id,arg);checkpoints.push(app.Sim.score(app.state))
+   if(id==='wait')app.step(arg*86400000);
+   else{app.apply(id,arg);const days=app.Sim.liveDuration(id,arg);if(days)app.step(days*86400000)}
+   checkpoints.push(app.Sim.score(app.state));points.push(app.ops.length)
   }
   assert.deepEqual(app.Sim.score(app.state),a.Sim.score(restored));
   const replayed=scene.snapshot();assert.deepEqual(app.verify(replayed),app.state);
-  scene.button('fork:1');assert.deepEqual(app.state.config.character,card);
+  scene.button('fork:'+points[1]);assert.deepEqual(app.state.config.character,card);
   assert.deepEqual(app.Sim.score(app.state),checkpoints[1]);
-  app.apply('work');app.apply('wait',360);assert.deepEqual(app.Sim.score(app.state),checkpoints[3]);
-  app.apply('wait',36000);assert.equal(app.state.day,app.Sim.END);
+  app.apply('work');app.step(3*86400000);app.step(360*86400000);assert.deepEqual(app.Sim.score(app.state),checkpoints[3]);
+  app.step(80*360*86400000);assert(app.state.dead);app.apply('wait',app.Sim.END-app.state.day);assert.equal(app.state.day,app.Sim.END);
   checkpoints.push(app.Sim.score(app.state));assert.deepEqual(app.verify(scene.snapshot()),app.state);
   assert.deepEqual(packet,before);
   if(index)assert.deepEqual(checkpoints,scores[0],'face settings affected economic outcome');

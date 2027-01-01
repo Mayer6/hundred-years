@@ -218,4 +218,3 @@ async function run(){
 }
 module.exports={load,mock,picture};
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1});
-

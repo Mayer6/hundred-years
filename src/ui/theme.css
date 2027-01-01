@@ -1517,3 +1517,21 @@ h1{font-size:12.6vh;margin:0 0 1.6vh}#summary{margin:4px 0 9px}#starting{font-si
 @media(max-width:1120px){#hud.selfView #vision{bottom:24px}}
 @media(max-width:780px){#hud.selfView #vision{bottom:auto}#hud.selfView #instructions{display:none}#vision #travelShot{order:6;min-width:52px}}
 @media(max-height:570px) and (orientation:landscape){#hud.selfView #vision{bottom:12px;top:auto}#vision #perspective,#vision #travelShot{min-height:28px}}
+
+/* Additional world tabs keep touch targets legible rather than squeezing
+   the label; the active tab is centred by the panel controller. */
+.wpLearningChoices {display:grid;gap:8px}
+.wpLearningChoices button {text-align:left;white-space:normal;min-height:44px;padding:10px 12px}
+@media(max-width:780px){
+ .wpTabs{overflow-x:auto;scrollbar-width:none;overscroll-behavior-inline:contain}
+ .wpTabs::-webkit-scrollbar{display:none}
+ .wpTabs button{flex:0 0 auto;min-width:60px;min-height:42px;padding:6px 12px;letter-spacing:.03em}
+}
+
+.wpInquiry{display:grid;gap:8px;margin-block:12px}
+.wpInquiry button{width:100%;min-height:44px;text-align:left;padding:10px 12px;white-space:normal}
+.wpInquiry p{margin:8px 4px 4px;line-height:1.55}
+.wpInquiryMap{width:100%;height:auto;max-height:130px;margin-top:8px;border-radius:12px}
+
+#saveWarning{display:block;margin-top:5px;background:#8f3329;color:#fff8e9;font-weight:700;font-size:12px;padding:6px 10px;border:1px solid #f2c095;pointer-events:auto}
+#saveWarning[hidden]{display:none}

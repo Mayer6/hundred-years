@@ -2,7 +2,7 @@
 // Inspecting the world is free. Every change is routed back through the
 // simulation's normal validation and replay path.
 const worldPanel=(()=>{
- const tags={overview:'天下',city:'长安',geo:'地理',annals:'史事',lives:'人物',people:'众生'};
+ const tags={overview:'天下',context:'时代',city:'长安',geo:'地理',annals:'史事',lives:'人物',contacts:'接触',learning:'学堂',people:'众生'};
  const classes={drought:'旱情',relief:'赈济',quake:'震动',migration:'迁徙',war:'兵乱',school:'兴学',irrigation:'开渠',
   trade:'商运',harvest:'年成',tax:'徭役',cold:'寒潮',epidemic:'时疫',flood:'水患'};
  const link=(doit,text,cls='wpLink')=>btn(doit,esc(text),cls);
@@ -18,7 +18,7 @@ const worldPanel=(()=>{
   '<button data-do="world:'+id+'" aria-pressed="'+(id===tab)+'">'+t+'</button>').join('')+'</nav>';
  const high=(s,id)=>s.chronicle?.outcomes.find(e=>e.id===id);
  const territory=(s)=>s.config.era==='myth'?'神话世界':s.config.era==='custom'?'自定聚落':!Chronicle.here(s.config)?'关中以外':ChronicleMaps.find(q=>q.era===s.config.era)?.region||'关中';
- let memoryTab='',ledgerToken=0,selectedCity='';
+ let memoryTab='',ledgerToken=0,selectedCity='',caseNow=null,caseSolved=false,inquiry=null;
  const skyArt=(w,h)=>{
   const dark=h<6||h>=19,wet=w.sky==='rain',foggy=w.sky==='fog';
   const orbs=dark?'<circle cx="302" cy="37" r="17" fill="#faecc3"/><circle cx="309" cy="31" r="15" fill="#36525b"/>':
@@ -67,13 +67,143 @@ const worldPanel=(()=>{
   else if(s.day<Sim.END&&w&&Chronicle.catalog(s.config).length)html+=desc('若你记得后来发生的事','打开先知年表，挑一个史事提前准备。',link('world:future','选择契机 ›'));
   if(last)html+=desc('已改写 · '+last.title,last.result,marker(last.id,'看对照'));
   if(w?.titles.length)html+='<div class="wpHonors">'+badges(s)+'</div>';
-  html+='<div class="wpLinks">'+link(city?'world:city':'world:geo',panel)+link('world:lives',life+' 人有传记')+link('world:people','百万居民 ›')+'</div>';
+  html+='<div class="wpLinks">'+link('world:context','时代背景 ›')+link(city?'world:city':'world:geo',panel)+link('world:lives',life+' 人有传记')+link('world:contacts','接触人口')+link('world:learning','工艺学堂')+link('world:people','百万居民 ›')+'</div>';
   if(colony)html+='<div class="wpLocal"><b>'+esc(colony.name)+' · 地区指数</b><div class="wpMeters">'+
     bar('余粮',colony.food)+bar('水源',colony.water)+bar('安定',colony.security)+bar('民生',colony.health)+'</div></div>';
   if(slice.length)html+='<h3>近日与旧闻</h3>'+slice.map(row).join('');
   if(!slice.length)html+=note(Chronicle.catalog(s.config).length?'尚未走到首条史事。城中居民只知道当下的消息。':'这个开局没有配套史事，天气和居民仍然推演。');
   return html+note('气温、风力和降水为本局模拟。天灾史料记录地理范围与纪年，街坊的实际损益取决于本局选择。')
  }
+
+ function context(){
+  const s=state,e=EraWorld.describe(s.config,s.day),w=s.chronicle;
+  const p=e.phase;
+  const season=['冬','冬','春','春','春','夏','夏','夏','秋','秋','秋','冬'][Math.floor(s.day/30)%12];
+  const baseline=EraWorld.seasonal(s.config,Math.floor(s.day/30));
+  const stamp=p?(dateY(p.from)+' 至 '+dateY(p.to)):'未覆盖的历史时间窗';
+  let html='<div class="wpFact"><span>原史背景 · '+esc(dateY(e.year))+'</span><h3>'+esc(p?.name||(e.fiction?'架空时空':'年代待考据'))+'</h3>'+
+   '<p>'+esc(p?.transition||p?.polity||'不推定历史政权')+'</p>'+note(esc(stamp+' · 年级阶段，不表示具体日期'))+'</div>';
+  if(p)html+=desc('历史与社会',p.history+(p.transition?' 此年存在先后变化，此处仅列原史全年背景；具体时点见史事。':''))+desc('人物生活',p.society);
+  if(w?.branches.length)html+=note('此处为原史参照，本局人物及已改写事件以纪事为准。');
+  html+='<h3>地理与季节</h3>'+desc(e.land.name,e.land.terrain)+desc(season+'季 · '+e.land.pattern,e.land.farm);
+  if(baseline&&s.config.contextVersion===1)html+=note('本月模拟基准 '+baseline.mean+'℃ · 降水权重 '+baseline.rain+'%。'+e.climateCaution);
+  else html+=note('当前旅程保留原天气模型。'+e.climateCaution);
+  if(e.geography)html+=desc(e.geography.region,e.geography.terrain,link('world:geo','看地图 ›'))+desc('交通与地望',e.geography.roads);
+  if(e.material)html+='<h3>时代生活与资产约束</h3>'+[
+   ['衣着',e.material.dress],['饮食',e.material.food],['建筑',e.material.building],['交通与交易',e.material.trade],['年代禁止混用',e.material.avoid]
+  ].map(([title,body])=>desc(title,body)).join('');
+  const cast=ChronicleLives.filter(x=>x.era===s.config.era).map(x=>Chronicle.profile(s,x.name)).filter(x=>x&&!x.died);
+  if(p&&cast.length)html+='<h3>原史已见载的人物</h3>'+cast.map(x=>desc(x.name,x.role,link('bio:'+x.name,'查传记 ›'))).join('')+
+   note('可查传记不代表本人就在玩家身边。人物出现依据史事与地点，未知行踪不生成常驻角色。');
+  // Keep the playable runtime entirely offline. Full source links live in
+  // docs/ERA-WORLD.md instead of network-dependent game content.
+  html+='<details class="wpSource"><summary>考据来源与边界</summary><p>'+esc(EraWorld.source.museum)+'</p>'+
+   (p?'<p>'+esc(p.source)+'</p>':'')+
+   '<p>'+esc(EraWorld.source.geo)+'　'+esc(EraWorld.source.climate)+'　'+esc(EraWorld.source.paleo)+'</p>'+
+   note('时代、衣食住行与自然区为有证据约束的概况，非逐人逐日还原。建筑、美术和物价仍需独立完成与验收。项目 docs/ERA-WORLD.md 保留完整来源链接。')+'</details>';
+  return html;
+ }
+
+ function contacts(params){
+  if(!society.contacts)return note('此为旧旅程。新开局将启用独立接触人口记录，旧档不回填虚构相遇。');
+  const evidence=PopulationEvidence.reference(state.config,Chronicle.yearAt(state.config,state.day));
+  const info=society.contactStats(),ids=society.contacts.ids(),page=Math.max(0,Math.min(Math.floor((ids.length-1)/30),Number(params.index)||0));
+  let html='<div class="wpFact"><span>世界模型 · 已激活个人身份</span><h3>'+fmt(info.seen)+' 人</h3>'+
+   note('仍生活 '+fmt(info.living)+' 人 · 生命记录保留 '+fmt(info.archived)+' 人 · 累计个人经历 '+fmt(info.elapsedDays)+' 人日')+'</div>'+
+   note('视野内可识别或实际交谈的人即加入长期人口记录。重复遇见不增加人数；渲染消失不删除身份。见过不等于改变命运或获得功业。')+
+   '<details class="wpSource"><summary>历史人口参照</summary>'+evidence.anchors.map(a=>desc(dateY(a.year)+(a.toYear?' 至 '+dateY(a.toYear):'')+' · '+a.scope,fmt(a.people)+' 人 · '+a.note+' · '+a.source)).join('')+note(evidence.note)+'</details>';
+  for(const id of ids.slice(page*30,page*30+30)){
+   const p=society.contactRecord(id);if(!p)continue;
+   html+=desc(p.name+' · '+p.occupation+' · '+p.age+' 岁','首次见于 '+at(state.config,p.firstSeenDay)+' · '+p.activity+' · 资产目标身高 '+p.appearance.heightCm+' cm',link('contact:'+id,'查看参数 ›'))
+  }
+  if(!ids.length)html+=note('走到街上看见或接触居民，便会在这里留下身份。');
+  if(ids.length>30)html+='<div class="wpLinks">'+(page?link('contactPage:'+(page-1),'上一页'):'')+note((page+1)+' / '+Math.ceil(ids.length/30))+(page+1<Math.ceil(ids.length/30)?link('contactPage:'+(page+1),'下一页'):'')+'</div>';
+  return html;
+ }
+ function individualContact(id){
+  const p=society.contactRecord(id);if(!p)return note('人物不在这条时间线。');
+  return '<div class="wpFact"><span>持久身份 · '+esc(id)+'</span><h3>'+esc(p.name)+'</h3><p>'+esc(p.occupation+' · '+p.age+' 岁 · '+p.activity)+'</p></div>'+
+   desc('首次遇见',at(state.config,p.firstSeenDay))+desc('经过岁月',fmt(p.elapsedDays)+' 日')+
+   desc('资产参数','身高 '+p.appearance.heightCm+' cm · 成年目标 '+p.genome.adultHeightCm+' cm')+
+   '<details class="wpSource"><summary>生成参数（跨引擎接口）</summary><p>'+esc(JSON.stringify({body:p.genome.body,face:p.genome.face}))+'</p></details>'+
+   note('参数是角色库接口，不是 MetaHuman 实际滑块值。目前尚未接入开源真人模型的显示；年龄与体型参数可复现。');
+ }
+
+
+ function drought(){
+  const s=state,e=event(DroughtInquiry.eventId),q=DroughtInquiry.create(s,e);
+  if(!q)return note('这段调查仅在唐初的贞观旱情故事中出现。');
+  const result=s.chronicle.proposals.find(r=>r.id===e.id);
+  let html='<div class="wpFact"><span>剧情调查 · 贞观二年</span><h3>一仓粮，几户人</h3><p>坊老请你核对仓单和待救人家，别让传闻替代实数。</p>'+note('历史背景：'+esc(e.source.work)+'，'+esc(e.source.locator)+'。下方村坊、账册与数值均为游戏虚构。')+'</div>';
+  if(result)return html+reply(result)+note('这次进言已经结算。可继续行旅，也可以在纪事中从此前节点另开时间线。');
+  if(!Chronicle.activeCases(s).includes(e))return html+note('当前不在此史事的递信窗口。')+link('worldEvent:'+e.id,'查看史事 ›');
+  if(!inquiry||inquiry.day!==s.day)inquiry={day:s.day,read:new Set(),solved:false,choice:null};
+  html+='<div class="wpInquiry">'+q.clues.map(c=>'<section><button class="outline" data-do="droughtClue:'+c.id+'" aria-expanded="'+inquiry.read.has(c.id)+'">'+(inquiry.read.has(c.id)?'✓　':'')+esc(c.title)+'</button>'+
+    (inquiry.read.has(c.id)?(c.id==='map'?'<svg class="wpInquiryMap" viewBox="0 0 320 120" role="img" aria-label="虚构示意图：渠首水量待查，渠尾农田缺水"><rect width="320" height="120" rx="12" fill="#eee1c4"/><path d="M16 30 Q85 30 116 60T303 81" fill="none" stroke="#698d8e" stroke-width="13" stroke-dasharray="12 5"/><g fill="#aaa272" stroke="#f4e8ce" stroke-width="2"><rect x="214" y="14" width="86" height="48"/><path d="M235 14v48m22-48v48m22-48v48M214 38h86"/></g><g font-size="12" fill="#294342"><text x="15" y="16">渠首 · 待测</text><text x="204" y="108">渠尾 · 缺水田</text></g><circle cx="16" cy="30" r="7" fill="#3f796d"/><circle cx="303" cy="81" r="7" fill="#a66b3c"/></svg>':'')+'<p>'+esc(c.text)+'</p>':'')+'</section>').join('')+'</div>';
+  if(inquiry.read.size<q.clues.length)return html+note('点开线索查看，不扣钱粮、不推进日历；随时离开。')+link('close','暂缓调查');
+  html+='<div class="block"><b>核对粮数</b><p>先留下种粮，还能用于救助的粮食有几份？</p><label><input type="number" id="droughtAnswer" inputmode="numeric" min="0" step="1" placeholder="输入数字" value="'+(inquiry.solved?q.answer:'')+'"></label>'+cta('droughtCheck','核对账目')+'<div id="droughtFeedback" aria-live="polite"></div></div>';
+  if(!inquiry.solved)return html+note('也可先不作结论，继续观察。');
+  html+=note('账目相符：'+q.grain+' − '+q.reserve+' = '+q.answer+'，恰能暂按 '+q.households+' 户分配。未登记居民仍不确定，渠首水量也需另行实测。')+
+    '<h3>接下来怎么做？</h3>'+note('没有唯一伦理标准。先照顾眼下的困难、保护来年或先查水源，各有代价。')+
+    '<div class="wpLearningChoices">'+[
+      ['relief','核实名册，优先救助'],
+      ['irrigation','先查水源，再议修渠'],
+      ['harvest','分开口粮与种粮']
+    ].map(([kind,label])=>btn('droughtChoice:'+kind,esc(label),'outline')).join('')+'</div>';
+  if(inquiry.choice){
+   const v=Chronicle.optionInfo(s,e,inquiry.choice),arg=e.id+'/'+inquiry.choice,why=Sim.cost(s,'dispatch',arg);
+   if(v)html+=block('<b>'+esc(v.title)+'</b><p>'+esc(v.why)+'</p>'+note('递信消耗 2 钱、1 份口粮及 2 日。答复取决于实绩、声望和当事人的判断。')+(!v.trial?note('目前只有纸面核算，尚未做过实际试验。可以先去史事页准备。')+link('worldEvent:'+e.id,'准备实绩 ›'):'')+cta('droughtSubmit:'+inquiry.choice,'确认递信',!!why)+(why?note(esc(why)):''));
+  }
+  return html+link('close','证据不足，暂缓决策');
+ }
+ function droughtCommand(k,id){
+  if(modal!=='world'||memoryTab!=='drought'||!inquiry||inquiry.day!==state.day)return;
+  const e=event(DroughtInquiry.eventId),q=DroughtInquiry.create(state,e);
+  if(!q||!Chronicle.activeCases(state).includes(e)||state.chronicle.proposals.some(p=>p.id===e.id))return;
+  if(k==='droughtClue'&&q.clues.some(c=>c.id===id)){inquiry.read.add(id);return show('drought')}
+  if(k==='droughtCheck'&&inquiry.read.size===q.clues.length){
+   inquiry.solved=DroughtInquiry.answer(q,$('droughtAnswer')?.value);inquiry.choice=null;
+   if(inquiry.solved)return show('drought');
+   $('droughtFeedback').textContent='再核对仓单：总粮减去留下的种粮。';return
+  }
+  if(!inquiry.solved||!['relief','irrigation','harvest'].includes(id))return;
+  if(k==='droughtChoice'){inquiry.choice=id;return show('drought')}
+  if(k==='droughtSubmit'&&inquiry.choice===id){
+   const arg=e.id+'/'+id,why=Sim.cost(state,'dispatch',arg);
+   if(why){$('err').textContent=why;return}
+   inquiry=null;return changed('dispatch',arg,()=>show('drought'))
+  }
+ }
+
+ function learning(params){
+  if(typeof LearningCases==='undefined')return note('该版本未加载工艺学习。');
+  const s=state,local=level.city?.locate(cam.x,cam.z),region=local?.region||0,record=Chronicle.current(s,true);
+  const kinds={water:'水利',paper:'造纸',salt:'盐场',ice:'储冰',energy:'能量',logic:'机关',mystery:'断案',society:'社会',mind:'心理',ethics:'哲学',language:'语文',classics:'古文',classical:'文言',biology:'生物',medicine:'医学',geography:'地理',astronomy:'天文',history:'历史',economy:'经济'};
+  const context=record?record.id+'/'+record.kind+'/'+record.title:'daily';
+  const kind=Object.hasOwn(kinds,params.id)?params.id:LearningCases.choose(s,context);
+  caseNow=LearningCases.create(s,kind,region,context);caseSolved=false;
+  if(!caseNow)return note('此时没有可用的学习问题。');
+  return (record?.id===DroughtInquiry.eventId?desc('贞观旱情 · 调查','查短札、仓单与地理线索，然后由你决定。',link('world:drought','进入调查 ›')):'')+'<div class="wpFact"><span>剧情启发 · '+esc(record?.title||'街坊日常')+'</span><h3>'+esc(caseNow.title)+'</h3>'+
+   '<p>'+esc(caseNow.prompt)+'</p>'+note('虚构练习数值，不代表史书记载或实际库存。答对后可以选择对应的世界行动。')+'</div>'+
+   '<details class="wpSource"><summary>其他学科与工艺</summary><div class="row wrap">'+Object.entries(kinds).map(([id,t])=>chip('learningKind:'+id,t,id===kind)).join('')+'</div></details>'+
+   '<div class="block">'+(caseNow.options?'<div class="wpLearningChoices">'+caseNow.options.map((v,i)=>btn('learningChoice:'+i,esc(v),'outline')).join('')+'</div>':'<label>你的答案<input id="learnAnswer" type="number" inputmode="numeric" min="0" step="1" placeholder="输入数字"></label><div class="row wrap">'+cta('learningCheck','检查答案')+'</div>')+'<div id="learnFeedback" aria-live="polite"></div></div>'+
+   note('随剧情产生的问题也可以选择不做，练习本身不增加金钱、功业或人物影响。选择行动仍会扣除对应世界资源和时间。');
+ }
+ function checkLearning(choice){
+  if(!caseNow||memoryTab!=='learning'||caseNow.day!==state.day)return;
+  const grade=LearningCases.grade(caseNow,choice??$('learnAnswer')?.value);
+  caseSolved=grade.correct;const out=$('learnFeedback');
+  if(!grade.valid){out.innerHTML=note('请输入有效的整数。');return}
+  const action=grade.proposedAction,why=action?Sim.cost(state,action):'';
+  out.innerHTML='<b>'+ (grade.reflection?'你的取舍':grade.correct?'回答正确':'再试一试')+'</b>'+note(esc(grade.explanation||''))+
+   (grade.correct&&action?'<div class="row">'+cta('learningApply:'+action,'实际行动 · '+Sim.actions[action].name,!!why)+(why?note(esc(why)):'')+'</div>':'');
+ }
+ function applyLearning(action){
+  if(!caseSolved||!caseNow||memoryTab!=='learning'||caseNow.day!==state.day||caseNow.action!==action)return;
+  if(Sim.cost(state,action))return;
+  caseSolved=false;caseNow=null;apply(action);
+ }
+
  function courtBanner(s,w){
   const result=s.chronicle?.court?.result;
   return '<section class="wpCall"><div><small>武德九年 · 玄武门</small><h3>'+
@@ -115,6 +245,7 @@ const worldPanel=(()=>{
  function travel(e){
   const s=state;
   if(e.day<=s.day||!s.chronicle)return '';
+  if(normalTimeline())return note('此事在 '+fmt(e.day-s.day)+' 日之后，需按自然时间经历。');
   const n=e.day-s.day;
   const end=max(0,n-30);
   return '<div class="wpAdvance">'+(end?cta('historyJump:prepare:'+e.id,'先到事前 30 日 · 跳过 '+fmt(end)+' 日'):'')+
@@ -126,6 +257,7 @@ const worldPanel=(()=>{
   let html=compare(e);
   if(w&&e.id===PalaceChronicle.id&&PalaceChronicle.windowFor(s)&&e.day-s.day<=30)html+=chip('world:court','进入玄武门挑战');
   html+=travel(e);
+  if(w&&e.id===DroughtInquiry.eventId&&Chronicle.activeCases(s).includes(e))html+=desc('街坊调查','查看虚构线索，核对口粮，再决定要不要呈报。',link('world:drought','开始调查 ›'));
   if(w&&Chronicle.activeCases(s).includes(e))html+=proposal(e);
   else{
    const result=w?.proposals.find(r=>r.id===e.id);
@@ -175,7 +307,7 @@ const worldPanel=(()=>{
    for(const story of a?.after||[])result+=desc(story.title,story.result,marker(story.id));
    const next=['tang-626-wei','tang-628-drought'].map(event).find(f=>f&&f.day>s.day);
    const redo=ops.findIndex(r=>r[0]==='palace'||r[2]>=w.start);
-   if(next)result+=cta('historyJump:event:'+next.id,'看后续 · '+next.title+'　+'+(next.day-s.day)+' 日');
+   if(next&&!normalTimeline())result+=cta('historyJump:event:'+next.id,'看后续 · '+next.title+'　+'+(next.day-s.day)+' 日');
    if(redo>=0)result+='<div class="wpSub">'+chip('rethink:'+redo,'回到递信前另选')+chip('journal','查看完整纪事')+'</div>';
    return result+ledger
   }
@@ -191,8 +323,8 @@ const worldPanel=(()=>{
   return '<div class="wpCase"><small>武德九年五月 · 长安</small><h3>'+before+'</h3><p>'+msg+'</p>'+
    '<div class="wpHonors"><span>余 '+(w.end-s.day)+' 天</span><span>'+fmt(s.food)+' 粮</span><span>'+fmt(s.coins)+' 钱</span><span>信任 '+s.trust+'</span></div></div>'+
    (order?ledger:'<h3>先把话说得有人信</h3><div class="wpOptions">'+choices(false)+'</div><h3>把信交给谁</h3><div class="wpOptions">'+choices(true)+'</div>'+ledger)+
-   '<div class="wpSub">'+cta('historyJump:event:'+e.id,order?'等到六月，揭晓结局':'不递信，等到六月')+
-   (level.city?link('city:go:xuanwu','亲赴玄武门 ›'):'')+'</div>'+note('把握达到右侧门槛，对方才会改变安排。递信与答复为平行历史推演。')
+   '<div class="wpSub">'+(normalTimeline()?note('按自然时间等待六月。'):cta('historyJump:event:'+e.id,order?'等到六月，揭晓结局':'不递信，等到六月'))+
+   (level.city?link(normalTimeline()?'city:mark:xuanwu':'city:go:xuanwu',normalTimeline()?'标记玄武门 ›':'亲赴玄武门 ›'):'')+'</div>'+note('把握达到右侧门槛，对方才会改变安排。递信与答复为平行历史推演。')
  }
 
  function lives(){
@@ -263,7 +395,7 @@ const worldPanel=(()=>{
    popup('cityGate','长安  /  '+calendarStamp(state,hour),f.name,
     block('<b>'+esc(f.lock||'此处可以通行')+'</b>'+note('本局坊门于 05∶30 开、20∶00 闭。皇城与宫城另验身份。'))+
     (inTime&&where==='xuanwu'?courtBanner(state,w):'')+
-    (f.lock?'<div class="wpSub">'+chip('hour:6','等到清晨')+chip('world:overview','寻找机遇')+'</div>':''),
+    (f.lock?'<div class="wpSub">'+(normalTimeline()?note('等待坊门自然开放。'):chip('hour:6','等到清晨'))+chip('world:overview','寻找机遇')+'</div>':''),
     btn('close','继续行走')+cta('city:pick:'+where,'看城坊图'))
   }
  }
@@ -294,6 +426,7 @@ const worldPanel=(()=>{
    nav={x:p.x,z:p.z,name:p.name};closePanel();refreshNearby();toast('已标记 · '+p.name);return
   }
   if(k!=='go')return;
+  if(normalTimeline()){nav={x:p.x,z:p.z,name:p.name};closePanel();refreshNearby();toast('已标记 · '+p.name);return}
   const why=city.denied(id,hour);
   if(why){$('err').textContent=why;return}
   const snapshot=level;
@@ -313,26 +446,28 @@ const worldPanel=(()=>{
   ledgerToken++;society.watch(null);memoryTab=tab;
   if(tab==='people')society.sync();
   const s=state,entryId=params.id;
-  const tag=({future:'annals',bio:'lives',event:'annals',court:'annals'})[tab]||tab;
+  const tag=({future:'annals',bio:'lives',event:'annals',court:'annals',contact:'contacts',drought:'learning'})[tab]||tab;
   const item=tab==='event'?event(entryId):null;
-  const content=tab==='city'?cityAtlas.view(s,level.city,cam,hour,entryId||selectedCity):
-   tab==='geo'?eraAtlas.view(s,params.index||0):tab==='people'?atlas(params):tab==='court'?court():
+  const content=tab==='city'?cityAtlas.view(s,level.city,cam,hour,entryId||selectedCity,normalTimeline()):
+   tab==='drought'?drought():tab==='learning'?learning(params):tab==='contact'?individualContact(entryId):tab==='contacts'?contacts(params):tab==='context'?context():tab==='geo'?eraAtlas.view(s,params.index||0):tab==='people'?atlas(params):tab==='court'?court():
    tab==='lives'?lives():tab==='bio'?biography(params.name):tab==='future'?annals(true):
    tab==='annals'?annals(false):item?entry(item):overview();
-  const title=tab==='city'?'长安城坊图':tab==='overview'?'天下风物':tab==='geo'?'关中山河':tab==='court'?'玄武门前一月':
+  const title=tab==='city'?'长安城坊图':tab==='overview'?'天下风物':tab==='context'?'此时此地':tab==='contacts'?'接触人口':tab==='contact'?'居民档案':tab==='drought'?'旱情调查':tab==='learning'?'工艺与解题':tab==='geo'?'关中山河':tab==='court'?'玄武门前一月':
    tab==='event'?'史事与抉择':tab==='lives'?'一代人物':tab==='bio'?String(params.name||'人物'):
    tab==='people'?'众生名册':tab==='future'?'先知年表':'百年史事';
   const nav=tab==='event'?btn(item?.day>s.day?'world:future':'world:annals','回到年表'):
    tab==='bio'?btn('world:lives','人物名录'):tab==='city'?btn('localMap','街坊小图'):
    tab==='people'?btn('region:0','回到本坊'):btn('time','推演时间');
   popup('world',territory(s)+'  /  '+calendarStamp(s,hour),title,
-   '<div class="wp">'+tabs(tag)+content+'</div>',nav+btn('close','继续行旅','primary'),true)
+   '<div class="wp">'+tabs(tag)+content+'</div>',nav+btn('close','继续行旅','primary'),true);
+  const rail=$('content').querySelector?.('.wpTabs'),active=rail?.querySelector?.('[aria-pressed=true]');
+  if(active&&rail.scrollWidth>rail.clientWidth)rail.scrollLeft=Math.max(0,active.offsetLeft-rail.offsetLeft-(rail.clientWidth-active.offsetWidth)/2);
  }
  function changed(action,arg,then){
   const why=Sim.cost(state,action,arg);
   if(why){$('err').textContent=why;return}
   const old=ops.length;apply(action,arg);
-  if(ops.length>old&&!state.dead&&!modal)then()
+  if(ops.length>old&&!state.dead&&!modal&&!(normalTimeline()&&state.liveAction))then()
  }
  function command(k,id,arg){
   if(!state||!society)return;
@@ -344,6 +479,13 @@ const worldPanel=(()=>{
    return show(id||'overview')
   }
   if(k==='personKey'&&modal==='world'&&memoryTab==='people')return peopleAtlas.command(id,arg);
+  if(k.startsWith('drought'))return droughtCommand(k,id);
+  if(k==='learningKind')return show('learning',{id});
+  if(k==='learningCheck')return checkLearning();
+  if(k==='learningChoice')return checkLearning(id);
+  if(k==='learningApply')return applyLearning(id);
+  if(k==='contact')return show('contact',{id});
+  if(k==='contactPage')return show('contacts',{index:+id});
   if(k==='atlas')return show('geo',{index:+id});
   if(k==='bio')return show('bio',{name:id});
   if(k==='worldEvent')return show('event',{id});
@@ -366,6 +508,7 @@ const worldPanel=(()=>{
   }
   if(k==='dispatch')return changed('dispatch',id+'/'+arg,()=>show('event',{id}));
   if(k==='historyJump'){
+   if(normalTimeline()){toast('正常游戏不支持跳过历史时间。');return}
    const n=e.day-state.day-(id==='prepare'?30:0);if(n<=0)return;
    speed=0;apply('wait',n);
    if(!modal&&state.day<Sim.END){
@@ -377,6 +520,6 @@ const worldPanel=(()=>{
   }
  }
  function safelyActive(){return live()&&state.day<Sim.END}
- function reset(){memoryTab=selectedCity='';ledgerToken++}
+ function reset(){memoryTab=selectedCity='';caseNow=null;caseSolved=false;inquiry=null;ledgerToken++}
  return {show,command,reset,concierge}
 })();

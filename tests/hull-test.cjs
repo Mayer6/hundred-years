@@ -426,4 +426,3 @@ function diagnostics(){
  console.log('PASS visual hull and static texture pipeline.')
 }
 if(require.main===module)diagnostics();
-

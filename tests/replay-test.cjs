@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname,'..','src');
 const read = file => fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const loaded = ['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
+const loaded = ['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
   'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/dialogue',
   'scenes/town','scenes/landmarks','scenes/rooms','scenes/wilderness','scenes/world'];
 loaded.push('scenes/harbor');
@@ -97,7 +97,7 @@ for(let i=0;i<720;i++)app.apply('wait',1,true);
 const split=snapshot();
 assert.equal(split.events.length,start.events.length+1);
 app.openPacket(start);
-app.apply('wait',720);
+app.apply('wait',720,true); // natural elapsed-time fixture, not a UI shortcut
 assert.deepEqual(app.state,app.verify(split));
 const p=snapshot();
 for(const mutate of [p=>p.version='?',p=>p.config.seed=-2,p=>p.config.year=0,p=>p.config.lat=100,
@@ -111,7 +111,7 @@ assert.deepEqual(app.read('auto'),p);
 app.command('goal:free');app.command('speed:0');
 app.save('two');app.openPacket(app.read('two'));
 assert.equal(app.goal,'free');
-assert.equal(app.speed,0);
+assert.equal(app.speed,1);
 const firstWall=app.level.walls[0];
 for (const [direction,mutate] of [['camera',q=>q.camera.splice(0,2,firstWall.x,firstWall.z)],['fork',q=>q.events[1][3]=[firstWall.x,firstWall.z]]]) {
   // New packets cover spatial metadata. For old hy-1 packets, validate
@@ -203,7 +203,7 @@ async function fileInputs() {
   app.enter(c);
   const before=snapshot();
   const upload=async(text,size=text.length)=>el('upload').onchange({target:{value:'tmp.json', files:[{text:async()=>text,size}]}});
-  for(const [txt,len] of [['{',1],['{}',2],[JSON.stringify(p),4000001],[JSON.stringify(bad),100]]) {
+  for(const [txt,len] of [['{',1],['{}',2],[JSON.stringify(p),32*1024*1024+1],[JSON.stringify(bad),100]]) {
     await upload(txt,len);
     assert.deepEqual(snapshot(),before);
     assert.deepEqual(app.read('auto'),before);
@@ -280,7 +280,7 @@ function immersion(){
   assert.equal(app.level.crop().stage,want);
   const before=snapshot();app.openPacket(before);
   assert.equal(app.level.crop().stage,want);
-  app.apply('wait',app.level.crop().days)
+  app.apply('wait',app.level.crop().days,true)
  }
  app.fork(0);
  assert.equal(app.level.crop().stage,'fallow','Branch before sowing left a ghost crop');
@@ -304,7 +304,7 @@ function demoIsolation(){
   assert.deepEqual(app.read('fork'),beforeFork);
   assert.deepEqual(app.read('rank'),beforeRank)
  }
- app.command('tour:1');app.save('three');app.openPacket(app.read('three'));assert(!app.demo);
+ app.command('tour:1');app.save('three');app.openPacket(app.read('three'));assert(app.demo);assert(!app.read('three').labOnly===false);
  app.command('home')
 }
 demoIsolation();

@@ -143,4 +143,3 @@ function inspect(){
  console.log('PASS dark hair, dark cloth, beard, unmodified dark skin, safe refusal, UV, HYLK and GLB.')
 }
 if(require.main===module)inspect();else module.exports={fixture,checkShape}
-

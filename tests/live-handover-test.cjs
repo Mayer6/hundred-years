@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{openStore}=require('../server/store.cjs');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hy-live-handover-'));const file=path.join(dir,'world.sqlite');let now=1700000000000,s,serial=0;
+try{s=openStore(file,{now:()=>now});let w=s.create({era:'tang',seed:618729,role:'merchant',sceneMode:'town',playRulesVersion:1}),id=w.id;
+ const send=body=>{w=s.mutate(id,{expectedRevision:w.revision,commandId:'live-hand-'+(++serial),...body});return w};
+ send({kind:'sight'});const scene=s.scene(id,0,0),dist=a=>Math.hypot(a.x-scene.player.x,a.z-scene.player.z),person=scene.actors.find(a=>dist(a)<=4),remote=scene.actors.find(a=>dist(a)>6);assert(person&&remote);
+ const day=w.day,hour=w.hour,food=w.state.food;assert.throws(()=>send({kind:'aid',personId:remote.id}),/靠近/);assert.throws(()=>send({kind:'aid',personId:person.id,camera:{x:0,z:0}}),/字段/);
+ const gift={kind:'aid',personId:person.id,expectedRevision:w.revision,commandId:'gift'};w=s.mutate(id,gift);assert.equal(w.state.food,food-2);assert.equal(w.day,day);assert.equal(w.hour,hour);assert.equal(JSON.stringify(s.mutate(id,gift)),JSON.stringify(w));assert.equal(s.contacts(id,100,0).find(p=>p.id===person.id).aidCount,1);
+ send({kind:'talk',personId:person.id});const choices=s.commitments(id,person.id),promise=choices.offer;assert(promise,'close person should offer');const before=w.state.food;send({kind:'commitment',personId:person.id,promiseId:promise.id,choice:'accept'});assert.equal(w.state.food,before);assert.equal(w.day,day);assert.throws(()=>send({kind:'commitment',personId:person.id,promiseId:promise.id,choice:'fulfil'}),/约定日/);
+ now+=86400000;send({kind:'tick'});assert.equal(w.day,day+1);const prior=w.state.food,hr=w.hour;send({kind:'commitment',personId:person.id,promiseId:promise.id,choice:'fulfil'});assert.equal(w.state.food,prior-2);assert.equal(w.day,day+1);assert.equal(w.hour,hr);assert.equal(w.effect.status,'fulfilled');assert.throws(()=>send({kind:'commitment',personId:person.id,promiseId:promise.id,choice:'fulfil'}),/结清/);assert.equal(s.contacts(id,100,0).find(p=>p.id===person.id).aidCount,2);
+ const hash=w.stateHash,branch=s.fork(id,{expectedRevision:w.revision,commandId:'hand-fork',label:'交付分支'});assert.equal(branch.stateHash,hash);assert.equal(branch.state.food,w.state.food);
+ s.close();s=openStore(file,{now:()=>now});assert.equal(s.snapshot(id).stateHash,hash);assert.equal(s.commitments(id,person.id).items[0].status,'fulfilled');
+ console.log(JSON.stringify({personId:person.id,physicalProximity:true,remoteRejected:true,exactTwoGrain:true,noSkip:true,notBeforeDue:true,duplicateSafe:true,restart:true,fork:true}));
+}finally{s?.close();fs.rmSync(dir,{recursive:true,force:true})}

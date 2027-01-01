@@ -140,7 +140,7 @@ function history(){
  assert.match(app.level.residents.describe(branch.guard).memory,/请你留步/);
  assert.equal(snapshot().digest,start.digest,'Physical investigation modified the economic replay');
  assert.deepEqual(app.verify(snapshot()),app.state);
- button('wait:30');assert.equal(app.level.residents.stats().alert,0);
+ app.step(30*86400000);assert.equal(app.level.residents.stats().alert,0);
  assert(!app.read('auto').residents.alarm);
  const death=localRun();
  death.press('KeyR');death.app.frame(28);death.press('KeyR');death.app.frame(28);death.press('KeyR');

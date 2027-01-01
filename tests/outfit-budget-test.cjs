@@ -286,4 +286,3 @@ async function ambient(){
 }
 (async()=>{await staticStreet();await portraits();await transition();await reuse();await storage();await ambient()})()
  .catch(e=>{console.error(e);process.exitCode=1});
-

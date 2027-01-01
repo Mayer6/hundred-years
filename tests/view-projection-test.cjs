@@ -76,4 +76,3 @@ assert(!vp.setup(mesh,sparse).adapt);
 const opaque=Uint8Array.from([13,72,211,255,157,15,36,255]);
 assert.equal(vp.preparePixels(opaque).buffer,opaque.buffer);
 console.log('PASS registration, stable camera transitions, unmodified calibrated views and premultiplied transparency.')
-

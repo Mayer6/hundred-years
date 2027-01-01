@@ -274,12 +274,13 @@ function journey(){
   assert(a.TravelerView.modern());runtimeKeys(scene,p);
   const base={x:0,y:1.57,z:0};const camera=a.TravelerView.camera(base,1);
   assert(Math.abs(camera.y-1.57*p.height/174)<1e-8);
-  a.apply('farm');a.apply('work');const saved=scene.snapshot(),untouched=copy(saved);
-  assert.equal(saved.events.length,2);assert.deepEqual(a.verify(saved),a.state);
+  a.apply('farm');a.step(6*86400000);const farmOps=a.ops.length;
+  a.apply('work');a.step(3*86400000);const saved=scene.snapshot(),untouched=copy(saved);
+  assert.equal(saved.events.filter(e=>e[0]==='live-complete').length,2);assert.deepEqual(a.verify(saved),a.state);
   assert.equal(saved.config.character.name,p.name);assert(!saved.config.playerName);
   assert(!JSON.stringify(saved).includes('research/'));assert(!JSON.stringify(saved).includes('yes.'));
-  scene.button('fork:1');assert.equal(a.ops.length,1);
-  assert.equal(a.read('fork').events.length,2);assert.deepEqual(a.state.config.character,p);
+  scene.button('fork:'+farmOps);assert.equal(a.ops.length,farmOps);
+  assert.equal(a.read('fork').events.length,saved.events.length);assert.deepEqual(a.state.config.character,p);
   assert.deepEqual(a.verify(scene.snapshot()),a.state);runtimeKeys(scene,p);
   a.apply('rest');assert.deepEqual(a.read('fork').events,saved.events);
   assert.deepEqual(a.read('fork').config.character,p);
@@ -288,7 +289,7 @@ function journey(){
   loaded.button('participate');assert.deepEqual(loaded.app.state,a.verify(saved));
   assert(!loaded.app.Research.review().length,'loading a save must not resubmit a confirmed card');
   runtimeKeys(loaded,p);assert.equal(loaded.app.state.config.character.age,p.age);
-  loaded.app.apply('wait',360);assert.deepEqual(saved,untouched);
+  loaded.app.step(360*86400000);assert.deepEqual(saved,untouched);
   assert.equal(loaded.app.state.config.character.age,p.age);assert.equal(loaded.app.state.age,p.age+1);
   assert.deepEqual(loaded.app.verify(loaded.snapshot()),loaded.app.state);
   const bad=copy(saved);bad.config.character.name='<img>';assert.throws(()=>a.verify(fitCurrentCheck(a,bad)));

@@ -77,4 +77,3 @@ async function main(){
  console.log('PASS: three-view studio, two local WebPs, pending/failure fallback, single invalidation, no repeated uploads, stale callback and cleanup.')
 }
 main().catch(error=>{console.error(error);process.exitCode=1});
-

@@ -1,0 +1,250 @@
+{
+  "source": "HYDE 3.2 historical estimates (CC0 DANS DOI 10.17026/dans-25g-gez3); archived OWID population importer inputs; adapted to six broad geographic continents. OWID processed mapping credited; source-year 0 interpreted as 1 CE consistent with HYDE publication. Not historical borders or exact census.",
+  "doi": "https://doi.org/10.17026/dans-25g-gez3",
+  "paper": "https://doi.org/10.5194/essd-9-927-2017",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "processor": "https://github.com/owid/importers/tree/8c9f2ac0dd88291b2b92682cfaf16416cc7881a2/population/input",
+  "fileHashes": {
+    "popc_c.txt": "4f5b2f25e9196a02a890ce632558d4b9957a420428e3f6c9d6d7a16e59001bfe",
+    "HYDE_country_codes.xlsx": "33a42dbe050010d32478b301bd5b9f966b9d14e55cab981ae5ede88bb075e218",
+    "country_mapping.csv": "fe26bfbcec66f24cb19eb64066bae0531b022699f74d54ae7b1d22e41aca04a6",
+    "continents-according-to-our-world-in-data.csv": "530ef3c611dc8ea152e8fddba4754bfed0f6f5c2df82276ad76b4d340c007896"
+  },
+  "method": "Country numeric code -> named entity -> OWID continent. No positive population unmapped at selected anchors. Sum all source rows matches published Total within one person; largest-remainder integer conservation. World data are estimates, not exact population, regional modern geographic groupings not historical territories. Only selected historical dates, no raw files redistributed.",
+  "rows": [
+    {
+      "year": -2000,
+      "sourceYear": -2000,
+      "total": 72586077,
+      "regions": {
+        "Asia": 46907918,
+        "Europe": 7193808,
+        "Africa": 6064655,
+        "North America": 5727196,
+        "South America": 6174724,
+        "Oceania": 517776
+      }
+    },
+    {
+      "year": -1000,
+      "sourceYear": -1000,
+      "total": 110419522,
+      "regions": {
+        "Asia": 72731452,
+        "Europe": 13131107,
+        "Africa": 8992395,
+        "North America": 7057116,
+        "South America": 7846071,
+        "Oceania": 661381
+      }
+    },
+    {
+      "year": 1,
+      "sourceYear": 0,
+      "total": 232123765,
+      "regions": {
+        "Asia": 165500573,
+        "Europe": 32206822,
+        "Africa": 14807683,
+        "North America": 8717237,
+        "South America": 10025952,
+        "Oceania": 865498
+      }
+    },
+    {
+      "year": 100,
+      "sourceYear": 100,
+      "total": 236904173,
+      "regions": {
+        "Asia": 166213319,
+        "Europe": 33674826,
+        "Africa": 16184505,
+        "North America": 9219100,
+        "South America": 10716703,
+        "Oceania": 895720
+      }
+    },
+    {
+      "year": 200,
+      "sourceYear": 200,
+      "total": 240611571,
+      "regions": {
+        "Asia": 165642909,
+        "Europe": 35080688,
+        "Africa": 17752997,
+        "North America": 9752459,
+        "South America": 11455028,
+        "Oceania": 927490
+      }
+    },
+    {
+      "year": 300,
+      "sourceYear": 300,
+      "total": 227549847,
+      "regions": {
+        "Asia": 151612203,
+        "Europe": 33701179,
+        "Africa": 18711187,
+        "North America": 10319944,
+        "South America": 12244440,
+        "Oceania": 960894
+      }
+    },
+    {
+      "year": 400,
+      "sourceYear": 400,
+      "total": 241539639,
+      "regions": {
+        "Asia": 164228230,
+        "Europe": 32331135,
+        "Africa": 19971118,
+        "North America": 10924257,
+        "South America": 13088867,
+        "Oceania": 996032
+      }
+    },
+    {
+      "year": 500,
+      "sourceYear": 500,
+      "total": 253237316,
+      "regions": {
+        "Asia": 176623010,
+        "Europe": 28536856,
+        "Africa": 21483437,
+        "North America": 11568840,
+        "South America": 13992170,
+        "Oceania": 1033003
+      }
+    },
+    {
+      "year": 600,
+      "sourceYear": 600,
+      "total": 271478693,
+      "regions": {
+        "Asia": 195103869,
+        "Europe": 24602643,
+        "Africa": 23483741,
+        "North America": 12257449,
+        "South America": 14959058,
+        "Oceania": 1071933
+      }
+    },
+    {
+      "year": 700,
+      "sourceYear": 700,
+      "total": 278185339,
+      "regions": {
+        "Asia": 194121909,
+        "Europe": 26900198,
+        "Africa": 27061442,
+        "North America": 12994597,
+        "South America": 15994250,
+        "Oceania": 1112943
+      }
+    },
+    {
+      "year": 800,
+      "sourceYear": 800,
+      "total": 285713836,
+      "regions": {
+        "Asia": 192546595,
+        "Europe": 29518988,
+        "Africa": 31602869,
+        "North America": 13785817,
+        "South America": 17103382,
+        "Oceania": 1156185
+      }
+    },
+    {
+      "year": 900,
+      "sourceYear": 900,
+      "total": 310967717,
+      "regions": {
+        "Asia": 207429586,
+        "Europe": 32843944,
+        "Africa": 35593708,
+        "North America": 15945382,
+        "South America": 17953265,
+        "Oceania": 1201832
+      }
+    },
+    {
+      "year": 1000,
+      "sourceYear": 1000,
+      "total": 323407570,
+      "regions": {
+        "Asia": 209199096,
+        "Europe": 36341245,
+        "Africa": 39673676,
+        "North America": 18135328,
+        "South America": 18808134,
+        "Oceania": 1250091
+      }
+    },
+    {
+      "year": 1100,
+      "sourceYear": 1100,
+      "total": 397923810,
+      "regions": {
+        "Asia": 268505035,
+        "Europe": 44632885,
+        "Africa": 42223462,
+        "North America": 20495163,
+        "South America": 20766049,
+        "Oceania": 1301216
+      }
+    },
+    {
+      "year": 1200,
+      "sourceYear": 1200,
+      "total": 444750773,
+      "regions": {
+        "Asia": 290548254,
+        "Europe": 61860872,
+        "Africa": 45290423,
+        "North America": 22955579,
+        "South America": 22724118,
+        "Oceania": 1371527
+      }
+    },
+    {
+      "year": 1300,
+      "sourceYear": 1300,
+      "total": 456389075,
+      "regions": {
+        "Asia": 270846618,
+        "Europe": 83292520,
+        "Africa": 50658354,
+        "North America": 25469811,
+        "South America": 24687561,
+        "Oceania": 1434211
+      }
+    },
+    {
+      "year": 1400,
+      "sourceYear": 1400,
+      "total": 442480757,
+      "regions": {
+        "Asia": 270950416,
+        "Europe": 60722541,
+        "Africa": 54510518,
+        "North America": 28148491,
+        "South America": 26651307,
+        "Oceania": 1497484
+      }
+    },
+    {
+      "year": 1500,
+      "sourceYear": 1500,
+      "total": 503240576,
+      "regions": {
+        "Asia": 303892498,
+        "Europe": 78614324,
+        "Africa": 58251582,
+        "North America": 30992777,
+        "South America": 29863073,
+        "Oceania": 1626322
+      }
+    }
+  ]
+}

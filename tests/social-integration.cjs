@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../src');
 const read=file=>fs.readFileSync(path.join(root,file+'.js'),'utf8');
-const modules=['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
+const modules=['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','ui/cover','ui/journeys','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view',
   'characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit',
   'characters/humans','characters/attire','characters/dialogue','scenes/carriage','scenes/parcel','scenes/pouch','scenes/town','scenes/landmarks','scenes/rooms',
   'scenes/harbor','scenes/wilderness','scenes/world'];
@@ -22,7 +22,7 @@ const scripts=modules.map(read).join('\n')+`
  }
 `+read('game');
 const nil=()=>{},clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
-function make({hash='',saved=new Map(),consent=true,width=1600,height=900,coarse=false,ready=false}={}){
+function make({hash='',saved=new Map(),consent=true,width=1600,height=900,coarse=false,ready=false,quota=Infinity}={}){
  const elements=new Map(),handlers={},style={},ctx=new Proxy({},{get:(o,k)=>o[k]||nil});
  const el=id=>{
   if(!elements.has(id)){
@@ -46,16 +46,20 @@ function make({hash='',saved=new Map(),consent=true,width=1600,height=900,coarse
  const document={hidden:false,createElement:()=>({click(){elements.set('lastFile',this.download)}}),getElementById:el,querySelectorAll:()=>[],addEventListener:(k,h)=>handlers[k]=h};
  const window={innerWidth:width,innerHeight:height,ready,matchMedia:()=>({matches:coarse}),addEventListener:(k,h)=>handlers[k]=h};
  if(consent&&!saved.has('hundred-years/research/consent-v1'))saved.set('hundred-years/research/consent-v1','yes.01020304a1b2c3d4');
- const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ const storage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>{
+  const total=quota===Infinity?0:[...saved.entries()].filter(([name])=>name!==k).reduce((sum,[name,value])=>sum+Buffer.byteLength(name+value),Buffer.byteLength(k+v));
+  if(total>quota)throw Error('QuotaExceededError');
+  saved.set(k,v)
+ },removeItem:k=>saved.delete(k)};
  const app=Function('performance','advanceWall','location','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto',
   scripts+`
-  return {Sim,TravelerView,TravelerProfile,NPCCostumes,LocalAvatar,AvatarLibrary,Research,Workbench,StudyPanel,checkConfig,Chronicle,PalaceChronicle,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
+  return {Sim,TravelerView,TravelerProfile,NPCCostumes,LocalAvatar,AvatarLibrary,Research,Workbench,StudyPanel,checkConfig,Chronicle,PalaceChronicle,DroughtInquiry,archiveMaxBytes,archiveText,contactDirty,worldPanel,get society(){return society},residentJob,validPursuitParty,command,packet,verify,fingerprint,previewLoad,openPacket,save,read,write,apply,nearest,refreshNearby,sampleJourneys,
     get state(){return state},get level(){return level},get cam(){return cam},get modal(){return modal},get demo(){return demo},
     get nav(){return nav},get person(){return conversation},get goal(){return goal},get ops(){return ops},get t(){return elapsed},
     get hour(){return hour},get busy(){return busy},get speed(){return speed},
     get wall(){return performance.now()},elapse:advanceWall,
     step(ms=50){loopOnce(advanceWall(ms))},
-    start(seed=618729,environment='都城',at={},h=9){enterGame(Sim.create({...custom,seed,environment,role:'artisan'}),[],at,'本地正本',h,{speed:0})},
+    start(seed=618729,environment='都城',at={},h=9,contact=false){enterGame(Sim.create({...custom,seed,environment,role:'artisan',...(contact?{worldVersion:1,contextVersion:1}:{})}),[],at,'本地正本',h,{speed:0})},
     frame(n=1,dt=.05){for(let i=0;i<n;i++)loopOnce(advanceWall(1000*dt))},
     go(x,z,yaw=0){Object.assign(cam,{x,z,yaw,vx:0,vz:0,feet:0,vy:0});refreshNearby()}
   };`)(perf,advanceWall,{hash,protocol:'file:'},document,window,storage,nil,nil,nil,nil,{getRandomValues:v=>{v[0]=618729;return v}});
@@ -158,7 +162,7 @@ async function audit(){
   press('KeyQ');assert.match(content(),/东街遗物/);button('pouch:inspect');button('pouch:call');
   assert.equal(app.level.residents.stats().alert,0);
   button('save:two');const held=app.read('two');assert.equal(held.lost.phase,'carried');
-  assert.deepEqual(app.read('auto'),old);app.openPacket(held);assert(!app.demo);
+  assert.deepEqual(app.read('auto'),old);app.openPacket(held);assert(app.demo&&held.labOnly);
   press('KeyQ');button('pouch:inspect');assert.match(content(),/pouch:return/);
   button('pouch:return');assert.equal(app.level.lost.status().phase,'returned');
   assert(app.level.residents.describe('p5').offer);assertEquivalent(app,base);
@@ -268,10 +272,10 @@ async function audit(){
  });
  await check('Fast travel settles a running chase in autosave, not just on screen',()=>{
   const {app,button,snapshot}=runPursuit();
-  app.openPacket(snapshot());app.frame();assert(!app.demo);
+  app.openPacket(snapshot());app.frame();assert(app.demo);
   button('go:7');app.frame(3);
   assert.equal(app.level.pursuit.status().phase,'escaped');
-  const p=app.read('auto');assert.equal(p.pursuit?.phase,'escaped');
+  const p=snapshot();assert(p.labOnly);assert.equal(p.pursuit?.phase,'escaped');
   app.openPacket(p);assert.equal(app.level.pursuit.status().phase,'escaped');
   assert.equal(app.level.residents.stats().alert,0)
  });
@@ -279,7 +283,7 @@ async function audit(){
   const {app,button,snapshot}=runPursuit();
   app.openPacket(snapshot());app.frame();button('wait:3600');
   assert(app.state.dead);assert.equal(app.level.pursuit.status().phase,'escaped');
-  const p=app.read('auto');assert.equal(p.pursuit?.phase,'escaped');
+  const p=snapshot();assert(p.labOnly);assert.equal(p.pursuit?.phase,'escaped');
   assert.deepEqual(app.verify(p),app.state);
   app.openPacket(p);assert.equal(app.level.pursuit.status().phase,'escaped')
  });
@@ -321,7 +325,7 @@ async function audit(){
   assert.equal(p.pursuit.phase,'running');assert.equal(p.pursuit.called,1);
   app.openPacket(p);app.frame(155);
   assert.equal(app.level.pursuit.status().reason,'guard');
-  assert.equal(app.read('auto').pursuit?.reason,'guard');assertEquivalent(app,p)
+  assert.equal(snapshot().pursuit?.reason,'guard');assert(snapshot().labOnly);assertEquivalent(app,p)
  });
  await check('A past witness can join later without corrupting the active pursuit',()=>{
   const {app,snapshot}=runPursuit();

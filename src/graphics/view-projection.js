@@ -336,4 +336,3 @@ const ViewProjection=(()=>{
  }
  return {create,glsl:{vertex,setVertex,fragment,depthVertex},setup,affinities,preparePixels}
 })();
-

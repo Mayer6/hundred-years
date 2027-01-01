@@ -32,7 +32,7 @@
  <nav id="eras" aria-label="选择时代"><div id="rail"></div></nav>
 </section>
 <section class="full" id="hud" hidden>
- <div id="hudTop"><div class="glass" id="stats"></div><div class="row"><button class="round sound" aria-label="声音"></button><button class="round" data-do="guide" data-icon="help" aria-label="游玩指南"></button><button class="round" data-do="menu" data-icon="menu" title="菜单 · Esc" aria-label="菜单"></button></div></div>
+ <div id="hudTop"><div><div class="glass" id="stats"></div><button id="saveWarning" class="glass" data-do="book" hidden>⚠ 存档未写入</button></div><div class="row"><button class="round sound" aria-label="声音"></button><button class="round" data-do="guide" data-icon="help" aria-label="游玩指南"></button><button class="round" data-do="menu" data-icon="menu" title="菜单 · Esc" aria-label="菜单"></button></div></div>
  <div id="clock" class="glass"></div><div id="compass"></div><div id="mission" class="glass"></div>
  <button id="errand" class="control" data-do="pouch:inspect" hidden></button>
  <button id="pulse" class="glass" data-do="neighbors" aria-live="polite" hidden></button>
@@ -134,6 +134,7 @@
 <script src="src/core/chronicle.js?v=0.9.1"></script>
 <script src="src/core/court.js?v=0.9.1"></script>
 <script src="src/core/population.js?v=0.9.1"></script>
+<script src="src/core/contact-world.js?v=0.9.1"></script>
 <script src="src/core/society.js?v=0.9.1"></script>
 <script src="src/ui/geography.js?v=0.9.1"></script>
 <script src="src/ui/population.js?v=0.9.1"></script>

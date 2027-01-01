@@ -206,4 +206,3 @@ function integration(){
  console.log('PASS projected mesh, baked .hylook round-trip, GLB, manifold mesh,',mesh.stats.triangles,'faces,',ms.toFixed(2),'ms per local mirrored dab.')
 }
 selection();symmetry();occlusion();history();integration();
-

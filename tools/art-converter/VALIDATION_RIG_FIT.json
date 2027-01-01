@@ -1,0 +1,44 @@
+{
+  "status": "EXPERIMENTAL; NOT ART APPROVED; NOT FOR GAME ASSET PUBLICATION",
+  "input": {
+    "description": "One private unconfirmed generated full-body illustration; eye baseline about 40.96 source pixels. No side/back evidence.",
+    "template": "Existing isolated adult parametric 69-bone GLB; 63918 vertices, four animation clips. No identity or original artwork included.",
+    "capture": "Mac, Chrome WebGL, 640x640, before and after under same estimated camera; independent Vision detections. No texture projection."
+  },
+  "unconstrained_negative_example": {
+    "observed_landmark_error_before_px": 6.459580732,
+    "observed_landmark_error_after_px": 4.535300945,
+    "rejected_reason": "Visible eye aperture and gaze distortion despite improved 2D measurements. This version is not shipped or used."
+  },
+  "guarded_fit": {
+    "raycast_hits": 85,
+    "fit_controls": 72,
+    "withheld_controls": 13,
+    "control_projection_before_px": 4.037555405,
+    "control_projection_after_px": 3.323819496,
+    "withheld_control_projection_before_px": 2.304095776,
+    "withheld_control_projection_after_px": 1.892551010,
+    "deformed_vertices": 15598,
+    "protected_vertices": 17947,
+    "max_displacement_mm": 7.564629453,
+    "changed_triangles": 31126,
+    "orientation_flips": 0,
+    "area_ratio_range": [0.6913206096, 1.4591430706],
+    "unchanged_binary_except_positions_and_normals": true,
+    "preserved_bones": 69,
+    "preserved_animation_clips": 4,
+    "actual_webgl_walk_head_position_samples_identical": 6,
+    "webgl_js_errors": 0
+  },
+  "independent_observation": {
+    "before_mean_px": 6.459580732,
+    "after_mean_px": 6.076051264,
+    "improvement_fraction": 0.05937374019,
+    "minimum_improvement_required": 0.15,
+    "checked_group_regression": "pass",
+    "eye_regression": "pass",
+    "technical_observation_pass": false,
+    "visual_art_acceptance": false
+  },
+  "limitations": "Control reprojection is not independent render error. Detector comparison is not an identity score. Only a static front-biased illustration was observed; side and back remain the template, skin, hair and garments still not comparable to original, no expression/lip test. Walking animation channels preserved, not a quality or mobile performance claim. No game asset released."
+}

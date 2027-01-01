@@ -1,0 +1,6 @@
+# Local world-server stores and test outputs are never published.
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+server/.data/
+local-training-data/

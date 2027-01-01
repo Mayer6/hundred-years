@@ -98,7 +98,12 @@ function world(R,s,events=[]){
  // immediately, then a display crop cycles with the simulation's calendar.
  // Derive the field from history rather than adding non-replayable save data.
  let lastPlanting=-1;
- function crop(){
+ function crop(hour=9){
+  if(s.config.playRulesVersion===1&&s.relaxLive){
+   const now=s.day*86400+Math.round(hour*3600),p=s.relaxLive.plot;
+   if(p&&now>=p.plantedAt&&now<=p.plantedAt+35*86400){const elapsed=now-p.plantedAt;return elapsed>=6*86400?{stage:'ripe',label:'可收获',days:0,next:'收获'}:elapsed>=3*86400?{stage:'green',label:'长叶',days:Math.ceil((6*86400-elapsed)/86400),next:'成熟'}:{stage:'sown',label:'萌芽',days:Math.ceil((3*86400-elapsed)/86400),next:'长叶'}}
+   if(p||s.relaxLive.harvests>0)return {stage:p?'fallow':'cut',label:p?'已过季':'收后',days:0,next:'下种'};
+  }
   if(!s.counts.farm)return {stage:'fallow',label:'待垦',days:0,next:'下种'};
   const since=(s.day-max(0,lastPlanting))%360;
   if(since<40)return {stage:'sown',label:'出苗',days:40-since,next:'拔节'};
@@ -184,6 +189,7 @@ function world(R,s,events=[]){
   if(events.length&&s.counts.farm){
    for(let n=events.length-1;n>=0;n--){
     if(events[n][0]==='farm'){lastPlanting=events[n][2]+Sim.actions.farm.days;break}
+    if(events[n][0]==='live-complete'){const a=Sim.liveResult(events[n][1]);if(a?.kind==='completed'&&a.id==='farm'){lastPlanting=events[n][2];break}}
    }
   }
   upgrades.length=0;
@@ -260,7 +266,7 @@ function world(R,s,events=[]){
  const pursuit=makePursuit({folks,s,residents,collides,river,canSee});
  const traffic=makeTraffic({folks,s,residents,collides,river,stops});
  const poseBuffers=new Map(),faceState=new Map();
- const outfits=typeof OutfitBudget!=='undefined'&&typeof NPCCostumes!=='undefined'?OutfitBudget.create(NPCCostumes,R):null;
+ const outfits=s.config.sceneMode!=='town'&&typeof OutfitBudget!=='undefined'&&typeof NPCCostumes!=='undefined'?OutfitBudget.create(NPCCostumes,R):null;
  let firstFrame=true;
  function drawResident(f,t,dist,photo,expression,quality,camera){
   const job=jobs[f.job],portrait=f===photo,traits=f.traits;
@@ -348,6 +354,7 @@ function world(R,s,events=[]){
   const outer=city?.remote(x,z);
   for(const key of required)Stream.request(key);
   const room=roomAt(x,z),lights=lamps.filter(p=>hypot(x-p[0],z-p[2])<23);
+  const contactActors=[];
   let out=[...(outer?[]:upgrades),obj(mountains,x,z,0,0,1,265)],cx=Math.round(x/256),cz=Math.round(z/256);
   for(let o of items){
    const {type,k}=o.mesh,d=hypot(o.x-x,o.z-z);
@@ -393,8 +400,8 @@ function world(R,s,events=[]){
   for(let i=0;i<out.length;i++){
    const o=out[i],key=o.mesh.key;
    if(key==='field'&&o.x===-16&&[36,49].includes(o.z)&&Stream.loaded('farm')&&hypot(o.x-x,o.z-z)<38){
-    const stage=o.z===36?crop().stage:s.day%360<100?'green':s.day%360<237?'ripe':'cut';
-    const irrigated=s.irrigation>0;
+    const stage=o.z===36?crop(hour).stage:s.day%360<100?'green':s.day%360<237?'ripe':'cut';
+    const irrigated=s.irrigation>0||o.z===36&&!!s.relaxLive?.plot&&s.relaxLive.plot.wateredAt!==null;
     const mesh=R.mesh('lod:farm:'+stage+(irrigated?'wet':'dry'),g=>buildFarmDetail(g,era,seed,stage,irrigated));
     out[i]={...o,mesh}
    }
@@ -403,9 +410,9 @@ function world(R,s,events=[]){
     out[i]={...o,mesh:R.mesh('lod:foliage:'+k,g=>buildFoliage(g,era,k,seed))}
    }
   }
-  updateStreet(camera,t,hour,rain,photo);
+  if(!camera.serverOnly)updateStreet(camera,t,hour,rain,photo);
   const pouch=lost.status();
-  if(pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
+  if(!camera.serverOnly&&pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
    out.push(obj(R.mesh('lod:pouch',g=>buildPouch(g)),pouch.x,pouch.z,-.24,.012,1,.59))
   }
   // Detached props share five canopy patterns or thirteen lamp tints.
@@ -415,6 +422,7 @@ function world(R,s,events=[]){
   function addResident(actor,f,d){
    if(!actor)return;
    out.push(actor);
+   if(!f.preview&&!f.archive)contactActors.push(f);
    if(actor.art!=='anime'||!actor.portrait&&(d>(quality<1?3.5:quality>1?8:5.6)||!actor.mesh.key.startsWith('actor:face:')))return;
    // The pieces sit on the actual torso. The walking and conversation
    // meshes have different necklines, including during the first worker job.
@@ -423,11 +431,11 @@ function world(R,s,events=[]){
    const mesh=R.mesh(key,g=>buildAttire(g,jobs[f.job],era,f.seed,{portrait,age}));
    out.push({...actor,mesh,portrait:false,attire:true,poseWithSpeaker:actor.portrait,expression:null})
   }
-  R.crowd?.begin();
+  if(!camera.serverOnly)R.crowd?.begin();
   const visitors=city?city.render(camera,t,hour,lights,out,quality,str):[];
-  outfits?.begin(s.config,camera,quality,photo,folks,visitors);
+  if(!camera.serverOnly)outfits?.begin(s.config,camera,quality,photo,folks,visitors);
   if(city){
-   for(const f of visitors){
+   if(!camera.serverOnly)for(const f of visitors){
     const d=hypot(f.x-x,f.z-z);
     addResident(drawResident(f,t,d,photo,expression,quality,camera),f,d)
    }
@@ -436,11 +444,11 @@ function world(R,s,events=[]){
     for(const id of poseBuffers.keys())if(id.startsWith('n')&&!current.has(id)){poseBuffers.delete(id);faceState.delete(id)}
    }
   }
-  if(photo?.preview){
+  if(!camera.serverOnly&&photo?.preview){
    const d=hypot(x-photo.x,z-photo.z);
    addResident(drawResident(photo,t,d,photo,expression,quality,camera),photo,d)
   }
-  for(const f of folks){
+  if(!camera.serverOnly)for(const f of folks){
    if(photo?.preview&&f.id===photo.id)continue;
    const dist=hypot(f.x-x,f.z-z);
    if(dist>(camera.showcase?40:quality<1?38:62))continue;
@@ -473,8 +481,8 @@ function world(R,s,events=[]){
     out.push({...actor,art:null,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
    }
   }
-  R.crowd?.end();firstFrame=false;
-  for(const m of traffic.vehicles){
+  if(!camera.serverOnly)R.crowd?.end();firstFrame=false;
+  if(!camera.serverOnly)for(const m of traffic.vehicles){
    const d=hypot(x-m.x,z-m.z);
    if(d>(quality<1?53:74))continue;
    const {horse,cart,driver}=m;
@@ -489,11 +497,12 @@ function world(R,s,events=[]){
     out.push({...vehicle('wheel',g=>buildCartWheel(g,era),axle,.65),angle:m.wheel})
    }
   }
-  for(let [kind,px,pz] of animals){
+  if(!camera.serverOnly)for(let [kind,px,pz] of animals){
    if(hypot(x-px,z-pz)>54)continue;
    let a=t*.48+pz,moving=kind!=='horse',frame=moving?floor(t*8)%8:-1;
    out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*(kind==='dog'?.31:.84):0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))
   }
+  out.contactActors=contactActors;
   out.lights=lights.sort((a,b)=>hypot(x-a[0],z-a[2])-hypot(x-b[0],z-b[2])).slice(0,6);
   out.inside=!!room;out.speaker=photo?.id;
   out.sheltered=!!room||!sparse&&environment!=='乡村'&&abs(x)<8.1&&abs(abs(z)-27)<3.1||

@@ -112,4 +112,3 @@ function validate(lod){
  console.log('PASS anime cards LOD',lod,'with',triangles,'facial triangles, iris UV anchors and studio blink.')
 }
 validate(.5);validate(1);
-

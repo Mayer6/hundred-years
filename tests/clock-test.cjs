@@ -11,7 +11,7 @@ const close=(v,expected,reason='calendar drift')=>{
 };
 function checkPacket(env){
  const p=env.snapshot(),a=env.app;
- assert.equal(p.version,'hy-1');
+ assert.equal(p.version,p.config.contextVersion===1?'hy-2':'hy-1');
  close(p.clock*HOUR,a.hour*HOUR,'save clock changed');
  assert.deepEqual(a.verify(p),a.state);
  return p
@@ -43,20 +43,17 @@ function rates(){
   close(absolute(a)-before,n*dt,'1× depends on frame rate');
   close(a.t-street,n*Math.min(1,dt),'slow frames lost street time or replayed stale input')
  }
- for(const rate of [1,10,100,1000]){
-  button('speed:'+rate);assert.equal(a.speed,rate);
+ for(const rate of [0,1,10,100,1000]){
+  button('speed:'+rate);assert.equal(a.speed,1);
   const now=absolute(a);a.step(137);a.step(0);a.step(863);
-  close(absolute(a)-now,rate,'wrong '+rate+'× multiplier')
+  close(absolute(a)-now,1,'normal speed cannot change')
  }
- press('KeyP');assert.equal(a.speed,0);
- const paused=absolute(a);a.step(1300);close(absolute(a),paused,'P failed to pause');
  press('KeyP');assert.equal(a.speed,1);
- a.step(250);close(absolute(a)-paused,.25,'P must resume 1×');
- // The input is 10 ms into a frame, so only its remaining 10 ms use 100×.
+ const prior=absolute(a);a.step(1300);close(absolute(a)-prior,1.3);
  const before=absolute(a);a.elapse(10);button('speed:100');a.step(10);
- close(absolute(a)-before,1.01,'speed was applied retroactively');
+ close(absolute(a)-before,.02,'speed command must not alter time');
  const checkpoint=checkPacket(e);assert.equal(checkpoint.events.length,0);
- console.log('PASS real-time 1×, 10×, 100×, 1000×, sub-frame changes and low-frame stalls.')
+ console.log('PASS fixed normal 1×, rejected speed controls, sub-frame changes and low-frame stalls.')
 }
 function pauseBoundaries(){
  const e=normal(),{app:a,press}=e,t=absolute(a);
@@ -83,8 +80,8 @@ function entries(){
  const live=normal();
  live.button('speed:0');const saved=checkPacket(live);
  const reload=make({saved:live.saved});reload.button('load:auto');
- assert(reload.app.state);assert.equal(reload.app.speed,0);
- reload.app.step(2000);close(reload.app.hour,saved.clock,'paused save resumed on load');
+ assert(reload.app.state);assert.equal(reload.app.speed,1);
+ reload.app.step(2000);close((reload.app.hour-saved.clock)*HOUR,2,'normal archive resumes at natural speed');
  for(const hash of ['#street','#realtime']){
   const e=make({hash,saved:live.saved}),a=e.app;
   assert(a.state&&a.level);assert.equal(a.level.folks[0].id,'p0');
@@ -119,7 +116,7 @@ function calendar(){
  assert.equal(next.events.length,1);assert.equal(next.events[0][0],'wait');assert.equal(next.events[0][1],1);
  assert.equal(next.events[0][2],0);assert.equal(next.events[0][5],22);
  button('fork:0');assert.equal(a.state.day,0);close(a.hour*HOUR,22*HOUR,'fork ignored the time before waiting');
- a.openPacket(next);assert.equal(a.state.day,1);assert.equal(a.hour,6);assert.equal(a.speed,0);
+ a.openPacket(next);assert.equal(a.state.day,1);assert.equal(a.hour,6);assert.equal(a.speed,1);
  checkPacket(e);
  console.log('PASS hour boundary, same-day and next-day time travel, fork and reload.')
 }
@@ -138,8 +135,8 @@ function midnight(){
  assert.equal(p.speed,1);a.openPacket(p);close(a.hour*HOUR,1.5);
  a.step(500);close(a.hour*HOUR,2,'fraction was lost after reloading');
  const prior=absolute(a);button('act:work:');
- close(absolute(a)-prior,a.Sim.actions.work.days*DAY,'calendar double-charged an explicit action');
- const worked=checkPacket(e);assert.equal(worked.events.at(-1)[0],'work');
+ close(absolute(a)-prior,0,'work must not immediately advance the calendar');
+ const worked=checkPacket(e);assert.equal(worked.events.at(-1)[0],'live-start');
  close(worked.events.at(-1)[5]*HOUR,2,'wrong start time on a timed action');
  assert.equal(worked.events.at(-1)[2],1);
  button('fork:1');assert.equal(a.state.day,1);close(a.hour*HOUR,2);

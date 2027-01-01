@@ -124,4 +124,3 @@ function validate(detail,frame){
 assert.match(expression,/trCoif\.y<\.5\?\.00612:/);
 assert.match(expression,/floorLid/);
 validate(.5,1);validate(1,0);
-

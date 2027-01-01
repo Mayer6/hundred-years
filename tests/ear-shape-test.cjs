@@ -55,4 +55,3 @@ function verify(style,detail){
   measures[0].slice(0,3).map(v=>round(v*10)/10).join(' / ')+' mm')
 }
 for(const q of [.5,1])for(const style of [0,1])verify(style,q);
-

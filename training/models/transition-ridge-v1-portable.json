@@ -1,0 +1,13 @@
+{
+  "schema": "hy-world-transition-ridge/1-portable-split-digests",
+  "encoding": "JSON rows with every noninteger number rounded to 12 decimal places, integers and all other values unchanged",
+  "source": "Original v1 training corpus, verified on Mac ARM Node22 and Linux x64 Node24; original raw split SHA and model artifact retained",
+  "splits": {
+    "train": "2fff54dd2183feb74e58ec72fe9170be914b891d48d8de32ca4c49217543e956",
+    "validation": "90d93ff828dc3212bfbae87fce4026768f278681e3190113b8e2924c3781f0e9",
+    "test": "82dac985078be228ece6904e8a5d69e50b62d1d2f8f48f21b92c3a73c75071ac",
+    "worldHoldout": "00201b20758e31e27f45e8f40dd9f2424a91474250a50c4c078e460b5a69dd90",
+    "finalHistory": "e3b5436a02fb6090b5ee8379ec9c86e44c77aaaaced6b62b851ad702c7f7eac3",
+    "finalWorld": "a1f5584dd10794ca35aee1033918ca2d2285577488d6b09047dda3f0cae5d0c9"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "hy-world-pack/1",
+  "id": "core/river-stars",
+  "version": "0.1.0",
+  "dimension": "fiction",
+  "title": "星河群岛（原创实验世界）",
+  "epoch": 101,
+  "population": {"mode": "authored", "total": 24000000},
+  "sources": [{"kind": "original", "citation": "项目原创群岛世界设定；人口是作者设定，不是地球历史数据。"}],
+  "storyPatterns": ["route-tolls", "guild-skill", "lost-ledger", "new-neighbor", "nature-walk"],
+  "contributors": ["百年行旅贡献者"],
+  "license": "MIT"
+}

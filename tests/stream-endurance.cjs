@@ -129,7 +129,7 @@ function checkVisible(list){
  }
  seen++;
 }
-const modules=['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','core/stream','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
+const modules=['core/math','core/research','core/traveler-profile','core/npc-costumes','core/local-avatar','graphics/outfit-budget','ui/avatar-library','ui/workbench','ui/research-panel','characters/cropped-hair','characters/natural-head','characters/traveler-body','characters/traveler-gear','characters/traveler-head','graphics/real-materials','graphics/traveler-materials','graphics/character-stage','ui/traveler-view','scenes/avenue-life','scenes/capital-dressing','scenes/market-lanes','core/history','core/counsel','core/chronicle','core/court','core/population','core/contact-world','core/society','ui/geography','ui/population','ui/world-panel','scenes/changan','scenes/wards','scenes/monuments','scenes/quarter','ui/city','core/simulation','core/resident-data','core/branch-state','core/stream','audio/resident-voice','ui/neighbors','ui/inquiry','ui/portrait-view','graphics/geometry','graphics/atmosphere','graphics/textures','graphics/illustration','graphics/materials','graphics/surfaces','graphics/optics','graphics/rain','graphics/foot-contact','graphics/crowd-stream','graphics/portraits','graphics/renderer','characters/body','characters/crowd','characters/traits','characters/coiffure','characters/armour','characters/generations','characters/recollections','characters/carry-props','characters/neighborhood-conversation','characters/facial-rig','characters/world-model','characters/residents','characters/lost-property','characters/traffic','characters/pursuit','scenes/carriage','scenes/parcel','scenes/pouch','characters/humans','characters/attire','characters/portrait','characters/dialogue','scenes/architecture','scenes/horizon','scenes/landmarks','scenes/foliage','scenes/town','scenes/market','scenes/farm','scenes/rooms','scenes/wilderness','scenes/harbor','scenes/world','game'];
 const code=modules.map(read).join('\n');
 // Optional second path executes the actual worker handler in an isolated
 // function, with a four-frame message delay. Never construct a real Worker.
@@ -158,6 +158,9 @@ function pump(){
   if(!worker.stopped)worker.consume({data})
  }
 }
+// The controller now verifies save readback before leaving the world.
+// An inert setItem mock would simulate storage failure, not normal exit.
+const testSlots=new Map(),testStorage={getItem:k=>testSlots.get(k)??null,setItem:(k,v)=>testSlots.set(k,v)};
 const app=Function('Map','document','window','localStorage','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','crypto','location','matchMedia','checkVisible','Worker',
  'const innerWidth=1920,innerHeight=1080,devicePixelRatio=1;function paint(){}\n'+code+`
  return {
@@ -182,7 +185,7 @@ const app=Function('Map','document','window','localStorage','requestAnimationFra
    drawFrame(talk?0:dt);
  },
  finish(){home()}
- }`)(WatchMap,document,{addEventListener:nil},{getItem:()=>null,setItem:nil},nil,nil,nil,nil,
+ }`)(WatchMap,document,{addEventListener:nil},testStorage,nil,nil,nil,nil,
  {getRandomValues:v=>{v[0]=24000036;return v}},{protocol:workerMode?'https:':'file:'},()=>({matches:false}),checkVisible,workerMode?SimWorker:undefined);
 async function run(){
  const stops=await app.start();

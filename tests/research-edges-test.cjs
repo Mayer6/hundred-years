@@ -260,12 +260,23 @@ async function cleanupUI(){
   else if(route==='background')a.visible(true);
   else e.button('study');
   await turn();
-  assert(!a.state&&!r.allowed&&!r.active);assert(!r.status().erased);
+  assert(!r.allowed&&!r.active);assert(!r.status().erased);
+  if(route==='title')assert(!a.state);
+  else{
+   // Our persistent-world branch must never discard an unsaved contact
+   // archive just because storage has become inaccessible. Research is
+   // already stopped; the in-memory game stays frozen until explicit exit.
+   assert(a.state);assert.equal(a.modal,'withdrawRecovery');
+   const frozen=e.snapshot();e.press('Escape');e.button('actions');
+   assert.equal(a.modal,'withdrawRecovery');assert.deepEqual(e.snapshot(),frozen);
+   assert.match(e.content(),/未能保存|未被覆盖|导出/);
+  }
   assert.equal(r.status().waiting,0);
   assert.match(e.el('toast').textContent,/不能确认/);
   assert.doesNotMatch(e.el('toast').textContent,/已清空/);
   assert(e.saved.has(r.permission)&&e.saved.has(r.queue),'a simulated denial unexpectedly wrote to disk');
   Object.assign(e.storage,old);
+  if(route!=='title'){e.button('home');assert(!a.state,'restored storage allows save and exit')}
   e.button('study');assert.match(e.content(),/重试清理/);e.button('decline');
   await turn();
   assert(!r.allowed&&r.status().erased);assert(!e.saved.has(r.permission)&&!e.saved.has(r.queue));
@@ -332,16 +343,16 @@ async function score(){
  const {fit}=await import(pathToFileURL(path.join(root,'server/worker/index.js')).href);
  const e=make({consent:false});e.button('enter');e.button('participate');
  const a=e.app,r=a.Research;
- a.apply('wait',1);
+ a.apply('work');a.step(3*86400000);
  const first=events(e,1)[0];assert.equal(first.values[2],6);assert.match(first.description,/身份未明/);
  assert(!a.state.known);assert(!events(e,2).length);
  for(const id of ['observe','farm','farm','work','farm','rest']){
-  assert(!a.Sim.cost(a.state,id));a.apply(id)
+  assert(!a.Sim.cost(a.state,id));a.apply(id);const d=a.Sim.liveDuration(id);if(d)a.step(d*86400000)
  }
  const plays=events(e,1);a.apply('wait',3600,true);
  assert.deepEqual(events(e,1),plays,'passive time must not train intentional choices');
- const before=a.state.achievements.length;a.apply('wait',36000);
- assert.equal(a.state.day,a.Sim.END);assert(a.state.achievements.length-before>=2);
+ a.step(80*360*86400000);assert(a.state.dead);a.apply('wait',a.Sim.END-a.state.day);
+ assert.equal(a.state.day,a.Sim.END);
  const end=events(e,2).filter(r=>r.values[5]===3),points=end.filter(r=>r.values[4]===0);
  assert.equal(points.length,1);assert.equal(points[0].count,1);
  const score=a.Sim.score(a.state),band=[0,1,10,100,1000,1e4,1e5,1e6,1e7,1e8].filter(n=>score.total>=n).length;

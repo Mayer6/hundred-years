@@ -1,0 +1,17 @@
+{
+  "schema":"hy-world-pack/1",
+  "id":"community/wind-valley",
+  "version":"0.1.0",
+  "dimension":"fiction",
+  "title":"听风谷（原创贡献样板）",
+  "epoch":204,
+  "population":{"mode":"authored","total":4000000},
+  "sources":[{"kind":"original","citation":"百年行旅项目原创虚构叙事和人口设定，无外部作品内容。"}],
+  "storyPatterns":[],
+  "contributors":["百年行旅贡献样板"],
+  "license":"CC-BY-4.0",
+  "events":[
+    {"id":"silent-bell","title":"不响的风铃","prompt":"谷里的小作坊完成了风铃，镇上提出两种挂法。一位邻居希望保留原有安静的休息时段；另一位想让远处旅人听见。","reason":"先听清双方需要，也可以暂停安排，不必立即接受任何提议。","trigger":{"fromDay":0,"toDay":60,"region":3},"trainingPermission":"excluded","choices":[{"id":"listen","label":"先观察邻里的日常","action":"observe"},{"id":"help","label":"帮工坊整理工具","action":"work"},{"id":"pause","label":"暂时不参与","action":"abstain"}]},
+    {"id":"shared-map","title":"一张未完成的地图","prompt":"两个村落共同绘制道路示意图，一位画师希望保留空白表示未知，另一位误以为填满地图才是好成果。","reason":"可靠知识与诚实的不确定性更重要。可以踏勘、交流，也可暂不承担。","trigger":{"fromDay":0,"toDay":60,"region":3},"trainingPermission":"excluded","choices":[{"id":"survey","label":"亲自踏勘乡野","action":"explore"},{"id":"explain","label":"分享辨别信息来源的方法","action":"teach"},{"id":"pause","label":"暂时不参与","action":"abstain"}]}
+  ]
+}

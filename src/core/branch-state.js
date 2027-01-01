@@ -100,11 +100,11 @@ const StreetHistory=(()=>{
   }
   function budget(packet){
     // The optional field is emitted before the check field. Leave room for
-    // both names, punctuation and the check value even at the 4 MB import cap.
+    // both names, punctuation and the check value at the matching archive cap.
     const text=JSON.stringify(packet);
     if(text.length<1200000)return MAX;
     const bytes=new TextEncoder().encode(text).byteLength;
-    return Math.max(0,Math.min(MAX,4000000-bytes-80))
+    return Math.max(0,Math.min(MAX,(packet.version==='hy-2'?32*1024*1024:4000000)-bytes-80))
   }
   function create(data,events=[],env='都城',seed){
     if(!valid(data,events,env,seed))throw Error('街坊分叉记录无效');

@@ -190,4 +190,3 @@ function stress(){
 (async()=>{pickGrid();await sculpt();preservedTexture();speedAndFloor();stress();
  console.log('PASS mesh strokes, frontmost picking, rotation, pressure, cancellation, GPU subranges, atlas seams and context restore.')
 })().catch(e=>{console.error(e);process.exitCode=1});
-

@@ -89,8 +89,9 @@ const Chronicle=(()=>{
   const d=limit(day,0,35999),m=floor(d/30),z=floor(r/100),h=limit(floor(hour),0,23);
   const a=mix(c.seed+imul(d+27,293569)+imul(z,0x85ebca6b)),b=mix(a+imul(floor(h/6)+1,9973)+r);
   const anomaly=climate(c,m,z);
-  const mean=climates[m%12]+(a%7)-3+((r+3)%7-3);
-  let rain=limit(wet[m%12]+round(anomaly*.39),3,90),wind=1+((b>>>9)%5);
+  const band=c.contextVersion===1&&typeof EraWorld!=='undefined'?EraWorld.seasonal(c,m):null;
+  const mean=(band?.mean??climates[m%12])+(a%7)-3+((r+3)%7-3);
+  let rain=limit((band?.rain??wet[m%12])+round(anomaly*.39),3,90),wind=1+((b>>>9)%5);
   let strong='',history=null;
   for(const e of catalog(c)){
    if(e.day>d)break;
@@ -105,7 +106,7 @@ const Chronicle=(()=>{
   if(strong==='dry'&&r===0&&history&&d===catalog(c).find(e=>e.id===history).day)sky='sun';
   if(strong==='wet'&&r===0&&history&&d===catalog(c).find(e=>e.id===history).day)sky='rain';
   const temperature=limit(mean+[-5,-5,-6,-6,-6,-5,-4,-3,-1,0,2,3,4,5,5,5,4,3,2,1,0,-1,-3,-4][h]+
-    (strong==='dry'?4:sky==='rain'?-2:0),-21,43);
+    (strong==='dry'?4:sky==='rain'?-2:0),band?-36:-21,43);
   const label=sky==='rain'?(strong==='wet'?'急雨':'细雨'):sky==='fog'?'薄雾':strong==='dry'?'晴燥':wind>5?'大风':'晴';
   return {sky,label,temperature,wind:['东','东南','南','西南','西','西北','北','东北'][(a>>>6)%8]+'风 '+wind+' 级',
    force:wind,chance:rain,history}

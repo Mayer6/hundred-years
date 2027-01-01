@@ -162,4 +162,3 @@ dialog::backdrop{background:#26282b75;backdrop-filter:blur(4px)}
 @media(max-width:359px){
  .toolbar button{font-size:10px;padding-inline:4px}
 }
-
