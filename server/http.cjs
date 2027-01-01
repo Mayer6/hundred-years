@@ -37,6 +37,9 @@ function createServer(file){
    if(req.method==='GET'&&u.pathname==='/v1/transition-model')return json(200,require('../training/transition.cjs').report());
    if(req.method==='GET'&&u.pathname==='/v1/historical-figures')return json(200,store.figures(num('version',undefined)));
    if(req.method==='GET'&&u.pathname==='/v1/historical-coverage'){const version=num('version',require('./global.cjs').registryVersion);checkInput(version===1||version===2,'未知历史人物名录版本');return json(200,require('./global.cjs').coverage(require('./model.cjs').ChronicleLives,require('./model.cjs').starts,version))}
+   if(req.method==='GET'&&u.pathname==='/v1/historical-attestations/metadata')return json(200,require('./epigraphy.cjs').metadata());
+   if(req.method==='GET'&&u.pathname==='/v1/historical-attestations')return json(200,require('./epigraphy.cjs').search({year:num('year',undefined),q:u.searchParams.get('q')??'',country:u.searchParams.get('country')??'',status:u.searchParams.get('status')??'',offset:num('offset',0),limit:num('limit',50)}));
+   if(req.method==='GET'&&parts.length===3&&parts[0]==='v1'&&parts[1]==='historical-attestations'){const a=require('./epigraphy.cjs').inscription(parts[2]);return a?json(200,a):json(404,{error:'铭文不存在'})}
    if(req.method==='GET'&&u.pathname==='/v1/historical-candidates')return json(200,People.search({year:num('year',undefined),occupation:u.searchParams.get('occupation')??undefined,q:u.searchParams.get('q')??'',offset:num('offset',0),limit:num('limit',50)}));
    if(req.method==='GET'&&parts.length===3&&parts[0]==='v1'&&parts[1]==='historical-candidates'){const p=People.person(parts[2]);return p?json(200,p):json(404,{error:'人物不存在'})}
    if(req.method==='GET'&&u.pathname==='/health')return json(200,{ok:true,mode:'local-world-lab',storage:'SQLite WAL',sqliteVersion:store.sqlite.version});

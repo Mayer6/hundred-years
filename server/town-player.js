@@ -82,6 +82,25 @@ async function showPromises(){focus='promises';const data=await api(base()+'/com
  const labels={promised:'约定中',declined:'不参与',fulfilled:'已兑现',explained:'已说明',overdue:'已过期，可说明',unavailable:'无法赴约'};
  for(const p of data.items){const card=document.createElement('div');card.className='card';card.textContent=p.title+' · '+labels[p.status]+' · 第'+p.dueDay+'日前';for(const c of p.options)card.append(choose(p.personId,p.id,c));d.append(card)}
  if(!data.offer&&!data.items.length)d.append('先和街坊认识、交谈，再查看可选约定。')}
+function historyDate(y){return y===null?'未知':(y<0?'公元前':'公元')+Math.abs(y)+'年'}
+async function showHistory(query='',offset=0){
+ focus='history';const d=panel('当前年代与史料');
+ const p=document.createElement('p');p.textContent='当前时间线有 '+worldData.global.namedDocumented.length+' 位有记录的历史活动人物。名录与世界人口分开，史料不等于直接相遇。';d.append(p);
+ const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='本年有载人物';details.append(summary);
+ for(const a of worldData.global.namedDocumented){const row=document.createElement('p');row.textContent=a.name+' · '+a.scopes.map(w=>w.role+'，'+w.geography).join('；');details.append(row);const url=a.scopes.find(w=>w.evidence?.url)?.evidence.url;if(url){const l=document.createElement('a');l.href=url;l.target='_blank';l.rel='noopener noreferrer';l.textContent='资料';details.append(l)}}d.append(details);
+ const title=document.createElement('h4');title.textContent='罗马时代铭文名录';d.append(title);
+ const note=document.createElement('small');note.textContent='查询当前年代的铭文编目记录，不代表铭文中的所有人此时仍健在，不计入玩家影响人数。';d.append(note);
+ const inp=document.createElement('input');inp.placeholder='输入姓名或铭文编号';inp.value=query;d.append(inp,button('查找',()=>task(()=>showHistory(inp.value,0))));
+ const params=new URLSearchParams({year:String(worldData.calendarYear),q:query,limit:'12',offset:String(offset)}),r=await api('/v1/historical-attestations?'+params);
+ const total=document.createElement('p');total.textContent='本年代匹配 '+r.total+' 条具名记录';d.append(total);
+ for(const a of r.records){const row=document.createElement('div');row.className='card';const n=document.createElement('b');n.textContent=a.names.map(x=>x.name).join(' / ');row.append(n);
+ const meta=document.createElement('p'),o=a.object;meta.textContent=(o.date?historyDate(o.date.from)+(o.date.to!==o.date.from?' – '+historyDate(o.date.to):''):'日期缺失')+' · '+(o.objectOrigin.map(x=>x.name).join(' / ')||o.findspot.map(x=>x.name).join(' / ')||'地点未知');row.append(meta);
+ const src=document.createElement('a');src.href=o.sourceFile||o.source;src.target='_blank';src.rel='noopener noreferrer';src.textContent='铭文 '+a.inscriptionId+'（EDH资料）';row.append(src);d.append(row)}
+ if(offset>0)d.append(button('上一页',()=>task(()=>showHistory(query,Math.max(0,offset-12)))));
+ if(offset+12<r.total)d.append(button('下一页',()=>task(()=>showHistory(query,offset+12))));
+ const foot=document.createElement('small');foot.textContent='海德堡铭文数据库（CC BY-SA 4.0 派生索引）';d.append(foot)
+}
+el('history').onclick=()=>task(()=>showHistory());
 el('create').onclick=()=>task(async()=>load((await api('/v1/worlds',{era:'tang',seed:618729,sceneMode:'town',role:'merchant'})).id));
 el('resume').onclick=()=>task(()=>load(el('worldId').value.trim()));el('inspect').onclick=()=>showPeople();el('closePanel').onclick=()=>{el('panel').hidden=true;focus=''};
 el('talk').onclick=()=>task(async()=>{if(!selected){showPeople();return}await command({kind:'talk',personId:selected})});
