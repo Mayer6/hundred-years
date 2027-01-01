@@ -33,3 +33,12 @@ blender -b -t 4 -P verify_blender.py -- "$(pwd)/demo/output"
 - 10 张输入视图、2 张不参与转换的留出角；96³，约 8 秒完成重建、UV 和 GLB。真实 115,200 个三角面，接缝拆分前几何边界边和非流形边均为 0。
 - 独立 Blender 4.3.2 实际导入、渲染：正面轮廓交并比 98.73%，两个留出角均为 94.88%。留出角内部 RGB 绝对误差均值约 8.9–11.5/255；纹理存在投影接缝，未达到人物审美验收。
 - 单图、重复和分布不足的输入被拒绝；不宣称单张任意生图能精确转换 1:1。详见 VALIDATION.json。此阶段独立工具未进入游戏正式渲染。
+
+## v0.2 实验增量：人物表面细节和原画预处理
+v0.1 的轮廓指标不代表真实感。新后端可从**已标定的多视角深度**与 RGBA 联合求交，并生成高频法线残差贴图、保留更平滑的几何法线；在最小深度剔除与平滑混合对照后选取稳定参数。此项没有从单张图凭空获取真实深度；不会自动把模型的相对深度当米或填补不可见面。
+- RGB-D 输入：同一坐标系的正交照片与 `depth_encoding: "uint16le_front_dot_span_v1"`。每个视图的 `depth` 文件按行、由上至下的 little-endian uint16，不含头；每个像素映射到相对标定中心沿相机正向的世界坐标 `z = 2*span_m*u16/65535 - span_m`。透明背景不参与。与 RGBA 使用完全相同原始像素尺寸，输入/输出深度来源和量纲需核实。 `python converter.py manifest.json output --resolution 160 --depth-assisted`；较密网格上限224，峰值资源随视图/表面复杂度增长，不能假定手机适配。默认 RGB 路径保持。
+- 单图原画：macOS 原生 Vision `swift landmarks.swift image.png > landmarks.json`、`swift person-mask.swift image.png mask`；`python prepare_reference.py image.png output --landmarks landmarks.json` 保持输入长宽比，输出完整观察视图与脸部裁切及映射。
+- 本地深度模型候选 [Apple 官方 Depth Anything V2 Small F16 Core ML](https://huggingface.co/apple/coreml-depth-anything-v2-small)（Apache-2.0）。官方模型包 `DepthAnythingV2SmallF16.mlpackage` 下载后，`swift coreml-depth.swift path/to/DepthAnythingV2SmallF16.mlpackage output/face-input.png output/face-relative`。输出浮点**相对深度**及元数据。模型输入518×392；保留原图与映射；禁止将归一化相对深度直接传给上述真实标定深度后端。权重独立下载，不提交用户原画、模型、原始/重建扫描及私人素材。
+- 验收：`quality_gate.py` 在已标定相机的**真实渲染**上分别查轮廓、实际深度、局部眼/鼻/口颜色和两套光照；错误五官/光照负例即使轮廓相同也不能通过。 `python test_rgbd.py` 可复验解析RGB-D和负例逻辑。此工具只给静态技术检验结果，永远不自称人物、原画、真实动作和用户美术验收通过。
+- 真实头部技术样本：见 `VALIDATION_RGBD.json`。Infinite Scan by Lee Perry-Smith，CC BY 3.0，Morgan McGuire / Guedis Cardenas 格式转换，Keijiro Takahashi 适配，[原公开包](https://github.com/keijiro/InfiniteScan)。由真实授权扫描网格生成标定 RGB-D 视图作隔离技术原型，18输入3留出；未使用真人身份作为游戏NPC，未发布扫描或产物。224³高模约54.6万三角面仍需LOD和骨骼。不同于直接从真实相机照片或单张AI原画生成三维真人。
+- 仍未完成：原画真实侧/背视角、摄像机/尺度/相对深度与可信深度标定、拟合可动标准拓扑、真实服饰结构、表情/行走动作和用户视觉批准。

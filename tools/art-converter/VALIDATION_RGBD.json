@@ -1,0 +1,640 @@
+{
+  "scope": "Licensed real scan as isolated calibration fixture. Rendered calibrated RGB-D projections of the source mesh, not directly captured source photos or user character art; no identity, artistic or animation pass.",
+  "source": "Infinite, 3D Head Scan by Lee Perry-Smith, CC BY 3.0; Morgan McGuire & Guedis Cardenas format conversion; Keijiro Takahashi adaptation.",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "upstream": "https://github.com/keijiro/InfiniteScan/tree/150b6c46ebb6a011b93ed2e0fee9b612df78281b",
+  "source_mesh_sha256": "88fb05d9917f020e41c629a4a06b4969d145dad50846b0e5319fc0755e7dbf8b",
+  "source_color_sha256": "4fc7297835e2081cb914d1a8507fc837687102eed7bd3c6bed25b72960a09e08",
+  "capture_count": 21,
+  "fit": 18,
+  "holdout": 3,
+  "render_backend": "macOS real WebGL2 / Three.js; original and reconstructed test uses matched light and roughness; no camera-pasted overlay",
+  "resolution": 224,
+  "mesh": {
+    "vertices": 273048,
+    "triangles": 546092,
+    "geometry_boundary_edges": 0,
+    "geometry_nonmanifold_edges": 0,
+    "elapsed_seconds": 34.403,
+    "unsupported_surface_triangle_fraction": 0.0
+  },
+  "gate": {
+    "static_calibrated_pass": true,
+    "failures": [],
+    "artistic_acceptance": false,
+    "identity_certification": false,
+    "animation_verified": false
+  },
+  "views": [
+    {
+      "name": "view-0-0",
+      "role": "fit",
+      "albedo": {
+        "iou": 0.9923189300721418,
+        "reference_pixels_sha256": "46c90e03f83f5415b6f717c1e875f1f71d07df36cae312d5ec32663fbd4af85f",
+        "render_pixels_sha256": "65f9f52415ae69d96bc4b8c1a5578506e824a828c915f9091b7ac02359561306",
+        "rgb": {
+          "mae": 0.48019159082425067,
+          "p95": 2.0
+        },
+        "depth_mm": {
+          "mae": 0.49384080023144655,
+          "p95": 1.4041351949339864
+        },
+        "roi": {
+          "eyes": {
+            "coverage": 0.9988880063542495,
+            "rgb": {
+              "mae": 1.051315222078482,
+              "p95": 4.0
+            },
+            "depth_mm": {
+              "mae": 0.5038808351323877,
+              "p95": 1.1941710536355066
+            }
+          },
+          "nose": {
+            "coverage": 1.0,
+            "rgb": {
+              "mae": 0.8249022482893451,
+              "p95": 3.0
+            },
+            "depth_mm": {
+              "mae": 0.44731867438030243,
+              "p95": 1.0845960173952962
+            }
+          },
+          "mouth": {
+            "coverage": 1.0,
+            "rgb": {
+              "mae": 0.6748204940976026,
+              "p95": 2.0
+            },
+            "depth_mm": {
+              "mae": 0.48971031340242693,
+              "p95": 1.0773785000382274
+            }
+          },
+          "face": {
+            "coverage": 0.9964853556485356,
+            "rgb": {
+              "mae": 0.865858235888552,
+              "p95": 3.0
+            },
+            "depth_mm": {
+              "mae": 0.5774701566012465,
+              "p95": 1.5091172655833374
+            }
+          }
+        }
+      },
+      "relight": [
+        {
+          "iou": 0.9923189300721418,
+          "reference_pixels_sha256": "8afabba22276623b5a4898ded27010ccaf8f6518bf4f54899f40fc9a0d001a33",
+          "render_pixels_sha256": "d2bccf3ced48602b801ba30bfcd0e4446aa1fee9f54b18d4ed0ac343f4896b9e",
+          "rgb": {
+            "mae": 3.1822268490039276,
+            "p95": 13.0
+          },
+          "depth_mm": {
+            "mae": 0.49384080023144655,
+            "p95": 1.4041351949339864
+          },
+          "roi": {
+            "eyes": {
+              "coverage": 0.9988880063542495,
+              "rgb": {
+                "mae": 4.788809831824062,
+                "p95": 15.0
+              },
+              "depth_mm": {
+                "mae": 0.5038808351323877,
+                "p95": 1.1941710536355066
+              }
+            },
+            "nose": {
+              "coverage": 1.0,
+              "rgb": {
+                "mae": 4.50830889540567,
+                "p95": 12.0
+              },
+              "depth_mm": {
+                "mae": 0.44731867438030243,
+                "p95": 1.0845960173952962
+              }
+            },
+            "mouth": {
+              "coverage": 1.0,
+              "rgb": {
+                "mae": 4.120116830960204,
+                "p95": 14.0
+              },
+              "depth_mm": {
+                "mae": 0.48971031340242693,
+                "p95": 1.0773785000382274
+              }
+            },
+            "face": {
+              "coverage": 0.9964853556485356,
+              "rgb": {
+                "mae": 4.0665800490832975,
+                "p95": 15.0
+              },
+              "depth_mm": {
+                "mae": 0.5774701566012465,
+                "p95": 1.5091172655833374
+              }
+            }
+          }
+        },
+        {
+          "iou": 0.9923189300721418,
+          "reference_pixels_sha256": "346f08a628f65681c8c7b95792d87126646218b6355566acc4c6a44efb4651f6",
+          "render_pixels_sha256": "a7fd6f627783c8a3107e91fbc288ba152636b080d5a7a8fc0f8d348f184805ae",
+          "rgb": {
+            "mae": 3.1562012019117023,
+            "p95": 12.0
+          },
+          "depth_mm": {
+            "mae": 0.49384080023144655,
+            "p95": 1.4041351949339864
+          },
+          "roi": {
+            "eyes": {
+              "coverage": 0.9988880063542495,
+              "rgb": {
+                "mae": 4.765793445450625,
+                "p95": 15.0
+              },
+              "depth_mm": {
+                "mae": 0.5038808351323877,
+                "p95": 1.1941710536355066
+              }
+            },
+            "nose": {
+              "coverage": 1.0,
+              "rgb": {
+                "mae": 4.4880254154447705,
+                "p95": 12.0
+              },
+              "depth_mm": {
+                "mae": 0.44731867438030243,
+                "p95": 1.0845960173952962
+              }
+            },
+            "mouth": {
+              "coverage": 1.0,
+              "rgb": {
+                "mae": 4.286722648168431,
+                "p95": 14.0
+              },
+              "depth_mm": {
+                "mae": 0.48971031340242693,
+                "p95": 1.0773785000382274
+              }
+            },
+            "face": {
+              "coverage": 0.9964853556485356,
+              "rgb": {
+                "mae": 4.041691930128483,
+                "p95": 14.0
+              },
+              "depth_mm": {
+                "mae": 0.5774701566012465,
+                "p95": 1.5091172655833374
+              }
+            }
+          }
+        }
+      ],
+      "light_ids": [
+        "key-left",
+        "key-right"
+      ]
+    },
+    {
+      "name": "view-15-10",
+      "role": "holdout",
+      "albedo": {
+        "iou": 0.9923333484251672,
+        "reference_pixels_sha256": "575b78b7db92597826bcfeae5ae6624f15b16f78d2cdd8c74dd65d0c0f24b42a",
+        "render_pixels_sha256": "01dfc586506850b7ffc106ea51294238834f78d9b378d1a395b8075d161c7376",
+        "rgb": {
+          "mae": 0.5021459904692777,
+          "p95": 2.0
+        },
+        "depth_mm": {
+          "mae": 0.425273341670344,
+          "p95": 1.1548027771419722
+        },
+        "roi": {}
+      },
+      "relight": [
+        {
+          "iou": 0.9923333484251672,
+          "reference_pixels_sha256": "360c0e8fd61b9ca7b00aefe9119f73033477e27d0c127fa4cc42b2844f6c85c5",
+          "render_pixels_sha256": "1e0b07aae3d4165b43f3767696e82bf2c74bff0b410ebffc4fd76ad31943555a",
+          "rgb": {
+            "mae": 2.729131820620444,
+            "p95": 11.0
+          },
+          "depth_mm": {
+            "mae": 0.425273341670344,
+            "p95": 1.1548027771419722
+          },
+          "roi": {}
+        },
+        {
+          "iou": 0.9923333484251672,
+          "reference_pixels_sha256": "1aca376496193d3a901fd0d98dca8b1d0a0a544b16f52bdd7bb83988b91039fa",
+          "render_pixels_sha256": "2bd26d9fd83538378928fc793a22921f21970f076eb1074f73e2e06903924a44",
+          "rgb": {
+            "mae": 2.7531953166913876,
+            "p95": 11.0
+          },
+          "depth_mm": {
+            "mae": 0.425273341670344,
+            "p95": 1.1548027771419722
+          },
+          "roi": {}
+        }
+      ],
+      "light_ids": [
+        "key-left",
+        "key-right"
+      ]
+    },
+    {
+      "name": "view-45-15",
+      "role": "holdout",
+      "albedo": {
+        "iou": 0.9949501842500341,
+        "reference_pixels_sha256": "99c35287deaadd93e7c1fb9d386528e2fd1bd5dcdbba6ea3299448cf13c0440b",
+        "render_pixels_sha256": "1190bb7cbf969f3b7e965af546dffac87f1167be1f9b2bfe672cd6c7089ce5d8",
+        "rgb": {
+          "mae": 0.4676150073333438,
+          "p95": 1.0
+        },
+        "depth_mm": {
+          "mae": 0.46822249371163954,
+          "p95": 1.220416571297822
+        },
+        "roi": {}
+      },
+      "relight": [
+        {
+          "iou": 0.9949501842500341,
+          "reference_pixels_sha256": "1c65658e6ce00430e6be61566cdc2c41b65079fb199df376e5af2e971dc01c9a",
+          "render_pixels_sha256": "a30ef1a655aacf728471e91ecb9eb72724f812b197981002577cea73a04f2168",
+          "rgb": {
+            "mae": 2.46202168987578,
+            "p95": 9.0
+          },
+          "depth_mm": {
+            "mae": 0.46822249371163954,
+            "p95": 1.220416571297822
+          },
+          "roi": {}
+        },
+        {
+          "iou": 0.9949501842500341,
+          "reference_pixels_sha256": "83fa762b8bae851b12ccc49c7bc382fb333dbf4f1cfd035876ebd851bd3f833c",
+          "render_pixels_sha256": "b240437755c6a5b0fbae192335045a7470fea51da0fc188f43d3b3f388215043",
+          "rgb": {
+            "mae": 2.6268300504134534,
+            "p95": 10.0
+          },
+          "depth_mm": {
+            "mae": 0.46822249371163954,
+            "p95": 1.220416571297822
+          },
+          "roi": {}
+        }
+      ],
+      "light_ids": [
+        "key-left",
+        "key-right"
+      ]
+    },
+    {
+      "name": "view-195--15",
+      "role": "holdout",
+      "albedo": {
+        "iou": 0.993161729574773,
+        "reference_pixels_sha256": "ec08726a3e0a47b10af1b6bd8a401e21831b015bc333f5311a8f41e4bf3f401b",
+        "render_pixels_sha256": "ce5936ef54aa329e154650db4784f32569938d8c3d67f67d4bd3b90338cda262",
+        "rgb": {
+          "mae": 0.3456305232150372,
+          "p95": 1.0
+        },
+        "depth_mm": {
+          "mae": 0.6085302308363051,
+          "p95": 1.9815365835049725
+        },
+        "roi": {}
+      },
+      "relight": [
+        {
+          "iou": 0.993161729574773,
+          "reference_pixels_sha256": "3019ddbf5ce98048814482ed93bd6624840bfcf1105cdb816235e26cb2bd24c1",
+          "render_pixels_sha256": "b8608d840bd24ba8c8fd2a075674b86dc3afb7d9393c820a07bad7e7a83d8bb4",
+          "rgb": {
+            "mae": 1.9837024568403443,
+            "p95": 6.0
+          },
+          "depth_mm": {
+            "mae": 0.6085302308363051,
+            "p95": 1.9815365835049725
+          },
+          "roi": {}
+        },
+        {
+          "iou": 0.993161729574773,
+          "reference_pixels_sha256": "1dcf43edbec146e431616d7e427fe74b3b362b305883deeea342869557a10a6b",
+          "render_pixels_sha256": "035a2ccae7ad84c63698dd9e545bbad57c3ab8a47009e0a0a8c054e3e5b21bf7",
+          "rgb": {
+            "mae": 1.9992259056643964,
+            "p95": 6.0
+          },
+          "depth_mm": {
+            "mae": 0.6085302308363051,
+            "p95": 1.9815365835049725
+          },
+          "roi": {}
+        }
+      ],
+      "light_ids": [
+        "key-left",
+        "key-right"
+      ]
+    }
+  ],
+  "rgb_only_reference": {
+    "view-0-0": {
+      "iou": 0.9897278327534529,
+      "rgb": {
+        "mae": 1.4699,
+        "p95": 6.0
+      },
+      "depth_mm": {
+        "mae": 3.5626,
+        "p95": 12.5191
+      },
+      "roi": {
+        "eyes": {
+          "rgb": {
+            "mae": 4.4704,
+            "p95": 16.0
+          },
+          "depth_mm": {
+            "mae": 6.003,
+            "p95": 23.3323
+          }
+        },
+        "nose": {
+          "rgb": {
+            "mae": 4.1179,
+            "p95": 17.0
+          },
+          "depth_mm": {
+            "mae": 3.5674,
+            "p95": 9.3782
+          }
+        },
+        "mouth": {
+          "rgb": {
+            "mae": 1.3585,
+            "p95": 4.0
+          },
+          "depth_mm": {
+            "mae": 1.1064,
+            "p95": 2.2453
+          }
+        },
+        "face": {
+          "rgb": {
+            "mae": 2.8116,
+            "p95": 12.0
+          },
+          "depth_mm": {
+            "mae": 4.0667,
+            "p95": 19.6802
+          }
+        }
+      },
+      "light0": {
+        "mae": 7.1494,
+        "p95": 24.0
+      },
+      "light0roi": {
+        "eyes": {
+          "rgb": {
+            "mae": 13.7107,
+            "p95": 40.0
+          },
+          "depth_mm": {
+            "mae": 6.003,
+            "p95": 23.3323
+          }
+        },
+        "nose": {
+          "rgb": {
+            "mae": 13.9772,
+            "p95": 43.0
+          },
+          "depth_mm": {
+            "mae": 3.5674,
+            "p95": 9.3782
+          }
+        },
+        "mouth": {
+          "rgb": {
+            "mae": 8.0411,
+            "p95": 23.2
+          },
+          "depth_mm": {
+            "mae": 1.1064,
+            "p95": 2.2453
+          }
+        },
+        "face": {
+          "rgb": {
+            "mae": 10.546,
+            "p95": 36.0
+          },
+          "depth_mm": {
+            "mae": 4.0667,
+            "p95": 19.6802
+          }
+        }
+      },
+      "light1": {
+        "mae": 6.8656,
+        "p95": 23.0
+      },
+      "light1roi": {
+        "eyes": {
+          "rgb": {
+            "mae": 13.4374,
+            "p95": 39.0
+          },
+          "depth_mm": {
+            "mae": 6.003,
+            "p95": 23.3323
+          }
+        },
+        "nose": {
+          "rgb": {
+            "mae": 13.737,
+            "p95": 41.0
+          },
+          "depth_mm": {
+            "mae": 3.5674,
+            "p95": 9.3782
+          }
+        },
+        "mouth": {
+          "rgb": {
+            "mae": 7.714,
+            "p95": 22.0
+          },
+          "depth_mm": {
+            "mae": 1.1064,
+            "p95": 2.2453
+          }
+        },
+        "face": {
+          "rgb": {
+            "mae": 10.2345,
+            "p95": 35.0
+          },
+          "depth_mm": {
+            "mae": 4.0667,
+            "p95": 19.6802
+          }
+        }
+      }
+    },
+    "view-15-10": {
+      "iou": 0.9688685511845893,
+      "rgb": {
+        "mae": 1.5272,
+        "p95": 6.0
+      },
+      "depth_mm": {
+        "mae": 3.1187,
+        "p95": 10.4588
+      },
+      "roi": {},
+      "light0": {
+        "mae": 6.4317,
+        "p95": 21.0
+      },
+      "light0roi": {},
+      "light1": {
+        "mae": 6.3298,
+        "p95": 21.0
+      },
+      "light1roi": {}
+    },
+    "view-45-15": {
+      "iou": 0.9800302844035321,
+      "rgb": {
+        "mae": 1.4547,
+        "p95": 5.0
+      },
+      "depth_mm": {
+        "mae": 3.1036,
+        "p95": 10.7869
+      },
+      "roi": {},
+      "light0": {
+        "mae": 6.2528,
+        "p95": 20.0
+      },
+      "light0roi": {},
+      "light1": {
+        "mae": 6.2748,
+        "p95": 21.0
+      },
+      "light1roi": {}
+    },
+    "view-195--15": {
+      "iou": 0.971490009069366,
+      "rgb": {
+        "mae": 0.7533,
+        "p95": 2.0
+      },
+      "depth_mm": {
+        "mae": 2.0168,
+        "p95": 4.8948
+      },
+      "roi": {},
+      "light0": {
+        "mae": 4.3441,
+        "p95": 15.0
+      },
+      "light0roi": {},
+      "light1": {
+        "mae": 3.9966,
+        "p95": 12.0
+      },
+      "light1roi": {}
+    }
+  },
+  "negative_control": {
+    "iou": 1.0,
+    "rgb": {
+      "mae": 3.3184,
+      "p95": 22.0
+    },
+    "depth_mm": {
+      "mae": 0.0,
+      "p95": 0.0
+    },
+    "roi": {
+      "eyes": {
+        "rgb": {
+          "mae": 24.8435,
+          "p95": 91.0
+        },
+        "depth_mm": {
+          "mae": 0.0,
+          "p95": 0.0
+        }
+      },
+      "nose": {
+        "rgb": {
+          "mae": 6.9808,
+          "p95": 29.0
+        },
+        "depth_mm": {
+          "mae": 0.0,
+          "p95": 0.0
+        }
+      },
+      "mouth": {
+        "rgb": {
+          "mae": 20.4194,
+          "p95": 62.0
+        },
+        "depth_mm": {
+          "mae": 0.0,
+          "p95": 0.0
+        }
+      },
+      "face": {
+        "rgb": {
+          "mae": 9.0935,
+          "p95": 43.0
+        },
+        "depth_mm": {
+          "mae": 0.0,
+          "p95": 0.0
+        }
+      }
+    }
+  },
+  "release_ready": false
+}
