@@ -18,12 +18,14 @@ function fixture(target,style,kind,opts={}){
  j.meshes.push({primitives:[p]});
  if(isChar){
   add({mesh:0,skin:0});
-  const joints=bones.map(name=>add({name,translation:[0,0,0]},name==='hips'));
+  const shift=opts.restShift??[0,0,0], angle=opts.restRotation??0, c=Math.cos(angle),d=Math.sin(angle);
+  const joints=bones.map(name=>add({name,translation:name==='hips'?shift:[0,0,0],...(name==='hips'&&angle?{rotation:[0,0,Math.sin(angle/2),Math.cos(angle/2)]}:{})},name==='hips'));
   const parent={spine:'hips',head:'spine',leftUpperArm:'spine',rightUpperArm:'spine',leftLowerArm:'leftUpperArm',rightLowerArm:'rightUpperArm',leftHand:'leftLowerArm',rightHand:'rightLowerArm',leftUpperLeg:'hips',rightUpperLeg:'hips',leftLowerLeg:'leftUpperLeg',rightLowerLeg:'rightUpperLeg',leftFoot:'leftLowerLeg',rightFoot:'rightLowerLeg'};
   for(const [a,b] of Object.entries(parent)){const i=joints[bones.indexOf(b)];(j.nodes[i].children??=[]).push(joints[bones.indexOf(a)])}
   p.attributes.JOINTS_0=acc(Array.from({length:n},(_,i)=>[i,0,0,0]).flat(),'VEC4',5121);
   p.attributes.WEIGHTS_0=acc(Array.from({length:n},()=>[opts.badWeight?.8:1,0,0,0]).flat(),'VEC4',5126);
-  j.skins=[{joints,inverseBindMatrices:acc(Array.from({length:joints.length},()=>[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]).flat(),'MAT4',5126)}];
+  const restInverse=opts.rebind?[c,-d,0,0,d,c,0,0,0,0,1,0,-c*shift[0]-d*shift[1],d*shift[0]-c*shift[1],-shift[2],1]:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  j.skins=[{joints,inverseBindMatrices:acc(Array.from({length:joints.length},()=>restInverse).flat(),'MAT4',5126)}];
   add({name:'hy-head-top',translation:[0,h,0]});add({name:'hy-chin',translation:[0,h-h/(opts.badRatio?2:real?7.5:4),0]});
   const ti=acc([0,1],'SCALAR',5126),ot=acc([0,0,0,0,.05,0],'VEC3',5126);
   const motions={idle:['spine'],walk:['leftUpperLeg','rightUpperLeg'],turn:['hips'],talk:['head']};
@@ -44,9 +46,16 @@ try{
  assert.equal(select(v,'q',require('../art/accepted.json')).ready,false);assert.equal(select(v,'real',{schema:1,accepted:[]}).ready,false);assert.throws(()=>select(v,'anime',{schema:1,accepted:[]}));
  const admitted={schema:1,accepted:[{targetHash,packHash:v.packHash,reviewed:true}]};assert.equal(select(v,'q',admitted).assets.character.sha256,manifest.styles.q.character.sha256);assert.equal(select(v,'real',admitted).assets.scene.sha256,manifest.styles.real.scene.sha256);
  for(const [st,k,opts,re] of [['q','scene',{drift:.2},/anchor drift/],['real','character',{badWeight:true},/weights/],['real','character',{extraHeight:.2},/height/],['q','character',{badRatio:true},/head\/body/],['q','character',{missingClip:true},/missing/],['q','scene',{external:true},/external/]]){put(st,k,opts);save();assert.throws(()=>verify(dir,t),re);put(st,k);save()}
+ // A 32 cm stale neutral bind must not pass merely because bounds and
+ // joint names are unchanged. Correctly recomputed rigid transforms pass.
+ for(const opt of [{restShift:[.20,.25,0]},{restRotation:.4}]){
+  put('q','character',opt);save();assert.throws(()=>verify(dir,t),/rest inverse bind/);
+  put('q','character',{...opt,rebind:true});save();assert(verify(dir,t).styles.q.character.restBind.translationErrorM<.00001);
+ }
+ put('q','character');save();
  const m=manifest.styles.real.character;manifest.styles.real.character={...m,sha256:'0'.repeat(64)};save();assert.throws(()=>verify(dir,t),/hash/);manifest.styles.real.character=m;save();
  manifest.styles.anime={};save();assert.throws(()=>verify(dir,t),/exactly/);delete manifest.styles.anime;save();
  const t2=structuredClone(t);t2.scene.anchors[0].x++;assert.throws(()=>verify(dir,t2),/digest/);
  const old=manifest.styles.q.scene.file;manifest.styles.q.scene.file='../q-scene.glb';save();assert.throws(()=>verify(dir,t),/basename/);manifest.styles.q.scene.file=old;save();
- console.log(JSON.stringify({targetHash,styles:['q','real'],actorHeightCm:t.actor.heightCm,geometryAnchors:t.scene.anchors.length,verifiedGlb:true,rigAndAnimationChecks:true,artisticAccepted:false,negativeCases:10,worldUnchanged:true}));
+ console.log(JSON.stringify({targetHash,styles:['q','real'],actorHeightCm:t.actor.heightCm,geometryAnchors:t.scene.anchors.length,verifiedGlb:true,rigAndAnimationChecks:true,artisticAccepted:false,negativeCases:12,worldUnchanged:true}));
 }finally{s?.close();fs.rmSync(tmp,{recursive:true,force:true})}

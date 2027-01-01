@@ -57,11 +57,67 @@ function decodeGlb(raw){
  function identity(n){return !n.matrix&&(!n.translation||JSON.stringify(n.translation)==='[0,0,0]')&&(!n.rotation||JSON.stringify(n.rotation)==='[0,0,0,1]')&&(!n.scale||JSON.stringify(n.scale)==='[1,1,1]')}
  return {j,bin,nodes,roots,parents,read,point,identity};
 }
+// This project requires the neutral mesh and its default skeleton to
+// describe the same bind pose in root-local metres. glTF applications may
+// intentionally use other default poses, but those are not our profile.
+// Compose every ancestor, including non-joint intermediates. glTF uses
+// column-major matrices and local T*R*S, so worldJoint*inverseBind must be I.
+const I=Object.freeze([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function mul(a,b){
+ const out=new Float64Array(16);
+ for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];
+ return out
+}
+function localMatrix(n){
+ const vector=(x,d)=>{fail(Array.isArray(x)&&x.length===d&&x.every(num),'invalid joint transform');return x};
+ if(n.matrix!==undefined){
+  fail(n.translation===undefined&&n.rotation===undefined&&n.scale===undefined,'joint matrix conflicts with TRS');
+  const m=vector(n.matrix,16);fail(m[3]===0&&m[7]===0&&m[11]===0&&m[15]===1,'joint matrix must be affine');return m
+ }
+ const t=vector(n.translation??[0,0,0],3),q=vector(n.rotation??[0,0,0,1],4),s=vector(n.scale??[1,1,1],3);
+ fail(Math.abs(Math.hypot(...q)-1)<=1e-4&&s.every(x=>Math.abs(x)>1e-9),'invalid joint rest rotation/scale');
+ const [x,y,z,w]=q,[a,b,c]=s;
+ return [(1-2*(y*y+z*z))*a,2*(x*y+z*w)*a,2*(x*z-y*w)*a,0,
+  2*(x*y-z*w)*b,(1-2*(x*x+z*z))*b,2*(y*z+x*w)*b,0,
+  2*(x*z+y*w)*c,2*(y*z-x*w)*c,(1-2*(x*x+y*y))*c,0,t[0],t[1],t[2],1]
+}
+function checkBind(decoded,skin){
+ const {nodes,parents,read}=decoded;
+ fail(skin&&Array.isArray(skin.joints)&&skin.joints.length>0&&skin.joints.length<=128&&new Set(skin.joints).size===skin.joints.length&&skin.joints.every(i=>int(i,0,nodes.length-1)),'invalid rest skin joints');
+ const ibm=read(skin.inverseBindMatrices,'MAT4',[5126]);fail(ibm.count===skin.joints.length,'skin inverse binds do not match');
+ const cache=new Map();
+ function world(i){
+  if(cache.has(i))return cache.get(i);
+  const local=localMatrix(nodes[i]),m=parents.has(i)?mul(world(parents.get(i)),local):local;
+  fail(m.every(Number.isFinite),'invalid joint world matrix');cache.set(i,m);return m
+ }
+ let translationError=0,linearError=0;
+ for(const [k,i] of skin.joints.entries()){
+  const m=mul(world(i),ibm.values.subarray(16*k,16*k+16));
+  fail(m.every(Number.isFinite),'invalid inverse bind result');
+  translationError=Math.max(translationError,Math.hypot(m[12],m[13],m[14]));
+  for(let j=0;j<16;j++)if(j<12||j===15)linearError=Math.max(linearError,Math.abs(m[j]-I[j]));
+ }
+ // 0.3 mm in world coordinates / 0.02% linear deviation: float32
+ // matrix quantisation is allowed, a stale re-proportioned rig is not.
+ fail(translationError<=.0003&&linearError<=.0002,'rest inverse bind mismatch: neutral pose moves geometry');
+ return {jointCount:skin.joints.length,translationErrorM:translationError,linearError}
+}
+function inspectRestBind(raw){
+ const d=decodeGlb(raw),skins=new Set(),result=[];
+ for(const [i,n] of d.nodes.entries())if(n.mesh!==undefined){
+  fail(d.roots.has(i)&&d.identity(n),'mesh must use root-local meter coordinates');
+  fail(int(n.skin,0,(d.j.skins?.length??0)-1),'character must have usable skin');
+  if(skins.has(n.skin))continue;skins.add(n.skin);result.push(checkBind(d,d.j.skins[n.skin]));
+ }
+ fail(result.length>0,'no skinned meshes');
+ return {skinCount:result.length,skins:result};
+}
 function inspectAsset(raw,target,style,kind){
- const {j,bin,nodes,roots,parents,read,point,identity}=decodeGlb(raw);
+ const d=decodeGlb(raw),{j,bin,nodes,roots,parents,read,point,identity}=d;
  const bounds={min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]};
  const usedMeshes=new Set(),usedMaterials=new Set(),usedJoints=new Set(),skinned=kind==='character';let triangles=0,vertexCount=0;
- let commonJoints=null;
+ let commonJoints=null;const checkedSkins=new Map();
  for(const node of nodes){
   if(node.mesh===undefined)continue;
   fail(roots.has(nodes.indexOf(node))&&identity(node),'mesh must use root-local meter coordinates');
@@ -72,7 +128,7 @@ function inspectAsset(raw,target,style,kind){
    const names=skin.joints.map(i=>nodes[i].name);fail(new Set(names).size===names.length&&bones.every(n=>names.includes(n)),'missing canonical joint names');
    const parentOf=(child,par)=>{let i=skin.joints[names.indexOf(child)],target=skin.joints[names.indexOf(par)];while(parents.has(i)){i=parents.get(i);if(i===target)return true}return false};
    for(const [child,par] of [['spine','hips'],['head','spine'],['leftUpperArm','spine'],['rightUpperArm','spine'],['leftLowerArm','leftUpperArm'],['rightLowerArm','rightUpperArm'],['leftHand','leftLowerArm'],['rightHand','rightLowerArm'],['leftUpperLeg','hips'],['rightUpperLeg','hips'],['leftLowerLeg','leftUpperLeg'],['rightLowerLeg','rightUpperLeg'],['leftFoot','leftLowerLeg'],['rightFoot','rightLowerLeg']])fail(parentOf(child,par),'canonical joint hierarchy mismatch: '+child);
-   const ibm=read(skin.inverseBindMatrices,'MAT4',[5126]);fail(ibm.count===skin.joints.length,'skin inverse binds do not match');
+   if(!checkedSkins.has(node.skin))checkedSkins.set(node.skin,checkBind(d,skin));
    if(commonJoints)fail(JSON.stringify(skin.joints)===JSON.stringify(commonJoints),'one canonical skin required');else commonJoints=skin.joints;
   }else fail(node.skin===undefined,'environment must be static');
   const primitives=j.meshes[node.mesh].primitives;fail(Array.isArray(primitives)&&primitives.length>0&&primitives.length<=64,'invalid primitives');
@@ -114,7 +170,7 @@ function inspectAsset(raw,target,style,kind){
     if(prop==='rotation')for(let i=0;i<out.values.length;i+=4)fail(Math.abs(Math.hypot(...out.values.subarray(i,i+4))-1)<.05,'invalid animated quaternion');
     for(let i=out.components;i<out.values.length;i++)if(Math.abs(out.values[i]-out.values[i%out.components])>1e-5)varied.add(nodes[n].name);
    }const required={idle:['spine'],walk:['leftUpperLeg','rightUpperLeg'],turn:['hips'],talk:['head']}[action];fail(required.every(n=>varied.has(n)),'animation lacks meaningful joint motion: '+action);
-  }return {triangles,vertexCount,bounds,headBodyRatio:+ratio.toFixed(3),jointCount:commonJoints.length,clips:[...clips]};
+  }return {triangles,vertexCount,bounds,headBodyRatio:+ratio.toFixed(3),jointCount:commonJoints.length,clips:[...clips],restBind:{translationErrorM:Math.max(...[...checkedSkins.values()].map(x=>x.translationErrorM)),linearError:Math.max(...[...checkedSkins.values()].map(x=>x.linearError))}};
  }else{
   for(const a of target.scene.anchors){const p=point(a.id);fail(Math.abs(p[0]-a.x)<=.01&&Math.abs(p[2]-a.z)<=.01,'scene anchor drift: '+a.id)}
   const b=target.scene.bound;fail(bounds.min[0]<=-b*.9&&bounds.max[0]>=b*.9&&bounds.min[2]<=-b*.9&&bounds.max[2]>=b*.9,'scene mesh does not cover playable footprint');
@@ -145,4 +201,4 @@ function select(verified,style,admission){
  return {ready:true,rendererReady:false,style,label:labels[style],targetHash:verified.targetHash,packHash:verified.packHash,assets:verified.styles[style]};
 }
 if(require.main===module){try{const [dir,target]=process.argv.slice(2);fail(dir&&target,'usage: verify.cjs pack-directory target.json');const res=verify(dir,JSON.parse(fs.readFileSync(target,'utf8')));console.log(JSON.stringify({...res,selection:styles.map(s=>select(res,s,require('../../art/accepted.json')))},null,2))}catch(e){console.error(e.message);process.exitCode=1}}
-module.exports={verify,select,inspectAsset,bones,clips};
+module.exports={verify,select,inspectAsset,inspectRestBind,bones,clips};
