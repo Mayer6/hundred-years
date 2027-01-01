@@ -14,7 +14,8 @@ const tables={
  couriers:['courier_id'],
  courier_hops:['courier_id','step'],
  corridor_controls:['edge_id'],
- commitments:['promise_id']
+ commitments:['promise_id'],
+ world_camera:[]
 };
 const derived=new Set(['last_day','age','active_current','alive','health','assets','activity']);
 function createJournal(db){

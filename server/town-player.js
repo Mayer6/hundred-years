@@ -1,0 +1,90 @@
+'use strict';
+// Isolated same-origin client. Existing offline index and saves are untouched.
+// Only authoritative HTTP state can change coordinates, dates, food or NPCs.
+const el=id=>document.getElementById(id);function toast(t){el('status').textContent=t}
+let worldData=null,sceneData=null,gpu=null,level=null,renderHash=null,visualState=null,visualEvents=null,visualGeometryHash=null,selected=null,busy=false,focus='',renderedIds=new Set(),visualIds=new Map(),poseBuffers=new Map(),frameError=null,geometryParity=false,frames=0,lastDraw=0,renderReady=false,viewDirty=false;
+const keys=new Set(),jobProxy={农人:'farmer',织工:'weaver',商贩:'merchant',陶工:'merchant',木匠:'merchant',医者:'healer',先生:'scholar',船家:'sailor',卫士:'guard',牧人:'farmer',铁匠:'merchant',书吏:'scholar',孩童:'child'};
+async function api(url,body){const resp=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const value=await resp.json();if(!resp.ok)throw Error(value.error);return value}
+const base=()=>'/v1/worlds/'+worldData.id;
+async function task(fn){if(busy)return;busy=true;try{await fn()}catch(e){toast(e.message);if(!worldData)el('setupError').textContent=e.message}finally{busy=false}}
+async function hashJson(value){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
+async function setupRender(){
+ const data=await api(base()+'/render-state');
+ if(!gpu){
+  const {state}=data;await Stream.ensure([...Stream.initial(state.config,data.geometry.sites[0]),...data.loaded,'rain']);gpu=renderer(el('worldCanvas'));if(!gpu)throw Error('该设备无法运行 WebGL2');
+ }
+ if(level&&visualState&&visualGeometryHash===data.geometry.hash&&JSON.stringify(visualState.config)===JSON.stringify(data.state.config)){
+  // Keep the renderer/mesh cache alive on a talk or calendar step; update
+  // the precise server-supplied visual state and event prefix in place.
+  Object.assign(visualState,structuredClone(data.state));
+  visualEvents.length=0;for(const e of data.events)visualEvents.push(e);level.update()
+ }else{
+  visualState=structuredClone(data.state);visualEvents=structuredClone(data.events);
+  level=gpu.stage(()=>world(gpu,visualState,visualEvents));visualIds.clear();poseBuffers.clear()
+ }
+ const actual=await hashJson({walls:level.walls,sites:level.sites});
+ geometryParity=actual===data.geometry.hash;if(!geometryParity)throw Error('场景与服务器几何不一致，停止展示');
+ visualGeometryHash=data.geometry.hash;renderHash=data.stateHash;
+
+}
+function hud(){const s=worldData.state;el('stats').textContent=worldData.calendarYear+'年 · 第'+worldData.day+'日　口粮 '+s.food+'　钱 '+s.coins+'　已见 '+worldData.population.seen+'　'+(sceneData?.weather.label??'');el('worldId').value=worldData.id}
+async function sync(force=false){sceneData=await api(base()+'/scene?region=0');if(force||renderHash!==worldData.stateHash)await setupRender();hud()}
+async function load(id){renderReady=false;worldData=await api('/v1/worlds/'+id);if(worldData.render.scene!=='authoritative-town'){worldData=null;throw Error('此编号不是城坊实验时间线')}
+ selected=null;focus='';await sync(true);el('setup').hidden=true;el('controls').hidden=false;el('actions').hidden=false;el('controls').style.display='grid';el('actions').style.display='flex';
+ // Once the actual scene is ready, commit those same logical visible IDs.
+ const c=sceneData.player;await command({kind:'move',dx:0,dz:0,yaw:c.yaw,pitch:c.pitch,aspect:Math.max(.3,Math.min(3,innerWidth/innerHeight))});renderReady=true;}
+function visualSeed(actor,job){
+ const key=actor.id+':'+job;let s=visualIds.get(key);if(s!==undefined)return s;
+ s=actor.visualSeed>>>0;
+ // This is an OLD art proxy, not full genome reconstruction. Hold the seed
+ // stable by identity/job and choose the matching visible gender.
+ for(let i=0;i<128&&portraitTraits(job,s,'tang',Math.max(18,actor.age)).female!==actor.genome.female;i++)s=(s+2654435761)>>>0;
+ visualIds.set(key,s);return s
+}
+function draw(t){
+ requestAnimationFrame(draw);if(!renderReady||!level||!sceneData||!geometryParity||frameError||document.hidden||t-lastDraw<40)return;lastDraw=t;
+ const c={...sceneData.player,aspect:innerWidth/innerHeight,style:'natural',serverOnly:true},hour=sceneData.hour,time=t/1000,rain=sceneData.weather.sky==='rain'?1:0;
+ try{const objects=level.visible(c,time,hour,null,undefined,rain,.78);objects.rain=rain;objects.fog=sceneData.weather.sky==='fog'?1:rain?.44:0;
+  // Never render the offline cast in server mode. The world renderer is
+  // used for its existing environment only; all characters come from
+  // the actual visible server response.
+  const ids=new Set(sceneData.visibleIds),actors=sceneData.actors.filter(a=>ids.has(a.id));renderedIds=new Set();gpu.crowd.begin();
+  for(const a of actors){
+   const job=jobProxy[a.job]||'merchant',seed=visualSeed(a,job),d=Math.hypot(c.x-a.x,c.z-a.z),lod=d<5?0:d<13?1:2,
+    traits=portraitTraits(job,seed,'tang',a.age),m=gpu.crowd.request('srv:'+a.id,job,'tang',seed,lod,d,selected===a.id,'natural',a.age);
+   if(!m)continue;
+   const scale=a.appearance.heightCm/100/Math.max(.2,traits.height),rot=a.facing;
+   let joints;if(lod!==2){if(!poseBuffers.has(a.id))poseBuffers.set(a.id,new Float32Array(256));joints=humanPose(job,seed,'idle',time,0,0,{},poseBuffers.get(a.id),{style:'natural',age:a.age,era:'tang'})}
+   objects.push({mesh:m,x:a.x,z:a.z,y:0,rot,scale,radius:2,person:true,art:'natural',joints,actorId:a.id,identity:(seed%7919)/7919,maturity:traits.maturity,complexion:traits.complexion,female:traits.female,footTall:traits.tall,footBreadth:traits.breadth});
+   renderedIds.add(a.id)
+  }
+  gpu.crowd.end();gpu.render(c,objects,time,hour,sceneData.day,.78);frames++;
+ }catch(e){frameError=String(e);toast('画面暂不可用：'+e.message)}
+}
+requestAnimationFrame(draw);
+async function command(body){const old=worldData.stateHash;worldData=await api(base()+'/commands',{expectedRevision:worldData.revision,commandId:crypto.randomUUID(),...body});await sync(old!==worldData.stateHash);const e=worldData.effect;
+ if(e.kind==='move')toast(e.blocked?'前面有障碍':'');else if(e.kind==='talk')toast('已和本人攀谈。');else if(e.kind==='sight')toast('见到 '+e.visible.length+' 位街坊。');else if(e.kind==='commitment')toast(({promised:'只记录约定，不扣口粮。',declined:'暂不答应。',explained:'已说明情况。',fulfilled:'已兑现两份口粮。'})[e.status]??'约定已更新。');else toast('已由服务器更新世界。');
+}
+function movement(k){return task(async()=>{if(!sceneData)return;const c=sceneData.player;let dx=0,dz=0,yaw=c.yaw;const step=.8;if(k==='turn-left')yaw-=.30;if(k==='turn-right')yaw+=.30;if(k==='forward'){dx=Math.sin(yaw)*step;dz=-Math.cos(yaw)*step}if(k==='back'){dx=-Math.sin(yaw)*step;dz=Math.cos(yaw)*step}if(k==='left'){dx=-Math.cos(yaw)*step;dz=-Math.sin(yaw)*step}if(k==='right'){dx=Math.cos(yaw)*step;dz=Math.sin(yaw)*step}yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));await command({kind:'move',dx,dz,yaw,pitch:c.pitch,aspect:Math.max(.3,Math.min(3,innerWidth/innerHeight))});if(focus==='people')showPeople()})}
+for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>movement(b.dataset.step);
+const control={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',ArrowLeft:'turn-left',ArrowRight:'turn-right'};
+document.addEventListener('keydown',e=>{if(!worldData||e.target.tagName==='INPUT'||!control[e.code])return;e.preventDefault();keys.add(e.code);if(!e.repeat)movement(control[e.code])});
+document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());window.addEventListener('resize',()=>{viewDirty=true;renderReady=false});setInterval(()=>{
+ if(viewDirty&&!busy&&sceneData){viewDirty=false;task(async()=>{const c=sceneData.player;await command({kind:'move',dx:0,dz:0,yaw:c.yaw,pitch:c.pitch,aspect:Math.max(.3,Math.min(3,innerWidth/innerHeight))});renderReady=true});return}
+ const k=keys.values().next().value;if(k&&!busy)movement(control[k])},220);
+function button(text,fn,disabled=false){const b=document.createElement('button');b.textContent=text;b.disabled=disabled;b.onclick=fn;return b}
+function panel(title){const d=el('panelContent');d.replaceChildren();const h=document.createElement('h3');h.textContent=title;d.append(h);el('panel').hidden=false;return d}
+function showPeople(){focus='people';const d=panel('视线内街坊');const sorted=[...sceneData.actors].sort((a,b)=>Math.hypot(a.x-sceneData.player.x,a.z-sceneData.player.z)-Math.hypot(b.x-sceneData.player.x,b.z-sceneData.player.z));
+ for(const a of sorted){const b=button(a.name+' · '+a.job+' · '+Math.hypot(a.x-sceneData.player.x,a.z-sceneData.player.z).toFixed(1)+'m',()=>{selected=a.id;toast('已选 '+a.name);el('panel').hidden=true;focus=''});d.append(b)}}
+async function showPromises(){focus='promises';const data=await api(base()+'/commitments'+(selected?'?personId='+encodeURIComponent(selected):'')),d=panel('街坊的约定');
+ const choose=(personId,promiseId,c)=>button(c.label,()=>task(async()=>{await command({kind:'commitment',personId,promiseId,choice:c.id});await showPromises()}),c.available===false||selected!==personId);
+ if(data.offer){const p=document.createElement('p');p.textContent=data.offer.title+'。答应不预扣口粮。';d.append(p);for(const c of data.offer.choices)d.append(choose(data.offer.personId,data.offer.id,c))}
+ const labels={promised:'约定中',declined:'不参与',fulfilled:'已兑现',explained:'已说明',overdue:'已过期，可说明',unavailable:'无法赴约'};
+ for(const p of data.items){const card=document.createElement('div');card.className='card';card.textContent=p.title+' · '+labels[p.status]+' · 第'+p.dueDay+'日前';for(const c of p.options)card.append(choose(p.personId,p.id,c));d.append(card)}
+ if(!data.offer&&!data.items.length)d.append('先和街坊认识、交谈，再查看可选约定。')}
+el('create').onclick=()=>task(async()=>load((await api('/v1/worlds',{era:'tang',seed:618729,sceneMode:'town',role:'merchant'})).id));
+el('resume').onclick=()=>task(()=>load(el('worldId').value.trim()));el('inspect').onclick=()=>showPeople();el('closePanel').onclick=()=>{el('panel').hidden=true;focus=''};
+el('talk').onclick=()=>task(async()=>{if(!selected){showPeople();return}await command({kind:'talk',personId:selected})});
+el('wait').onclick=()=>task(()=>command({kind:'wait',days:1}));el('promises').onclick=()=>task(showPromises);
+el('fork').onclick=()=>task(async()=>{focus='fork';const pts=await api(base()+'/points?limit=30'),d=panel('从已保存节点进入平行世界');for(const p of pts.points)d.append(button('第'+p.day+'日 · '+p.revision,()=>task(async()=>load((await api(base()+'/forks',{expectedRevision:worldData.revision,fromRevision:p.revision,commandId:crypto.randomUUID(),label:'城坊分支'})).id))))});
+window.townQA=()=>({id:worldData?.id,revision:worldData?.revision,camera:sceneData?.player,geometryParity,wallCount:sceneData?.terrain.wallCount,frames,visibleIds:sceneData?.visibleIds,renderedIds:[...renderedIds],error:frameError});

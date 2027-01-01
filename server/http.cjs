@@ -23,6 +23,15 @@ function createServer(file){
     for await(const b of req){n+=b.length;checkInput(n<=16384,'请求过大',413);buf.push(b)}
     try{return JSON.parse(Buffer.concat(buf).toString('utf8'))}catch{checkInput(false,'JSON 格式错误')}
    }
+   if(req.method==='GET'&&(u.pathname==='/play'||u.pathname==='/town-player.js'||/^\/src\/[a-z-]+\/[a-zA-Z0-9-]+\.js$/.test(u.pathname))){
+    // Strictly allow only actual game JS under src and the two new
+    // player files; never expose server data, database or arbitrary paths.
+    const page=u.pathname==='/play',local=u.pathname==='/town-player.js';
+    const file=page?path.join(__dirname,'town-player.html'):local?path.join(__dirname,'town-player.js'):path.resolve(__dirname,'..','.'+u.pathname);
+    if(!fs.existsSync(file)||!fs.statSync(file).isFile())return json(404,{error:'资源不存在'});
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'");
+    res.writeHead(200,{'Content-Type':page?'text/html; charset=utf-8':'application/javascript; charset=utf-8'});return res.end(fs.readFileSync(file));
+   }
    if(req.method==='GET'&&u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(lab)}
    if(req.method==='GET'&&u.pathname==='/v1/world-packs')return json(200,[require('../worlds/history-example.json'),require('../worlds/fiction-example.json'),require('../worlds/myth-example.json'),require('../worlds/author-example.json')]);
    if(req.method==='GET'&&u.pathname==='/v1/transition-model')return json(200,require('../training/transition.cjs').report());
@@ -42,6 +51,7 @@ function createServer(file){
    if(req.method==='POST'&&action==='commands')return json(200,store.mutate(id,await body()));
    if(req.method==='GET'&&action==='exposures')return json(200,store.exposure(id,num('region',undefined)));
    if(req.method==='GET'&&action==='contacts')return json(200,store.contacts(id,num('limit',50),num('offset',0)));
+   if(req.method==='GET'&&action==='render-state')return json(200,store.renderState(id));
    if(req.method==='GET'&&action==='scene')return json(200,store.scene(id,num('region',0),num('offset',0)));
    if(req.method==='GET'&&action==='stories')return json(200,store.stories(id,num('region',0),u.searchParams.get('diagnostic')==='1'));
    if(req.method==='GET'&&action==='commitments')return json(200,store.commitments(id,u.searchParams.get('personId')??undefined));

@@ -392,9 +392,9 @@ function world(R,s,events=[]){
     out[i]={...o,mesh:R.mesh('lod:foliage:'+k,g=>buildFoliage(g,era,k,seed))}
    }
   }
-  updateStreet(camera,t,hour,rain,photo);
+  if(!camera.serverOnly)updateStreet(camera,t,hour,rain,photo);
   const pouch=lost.status();
-  if(pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
+  if(!camera.serverOnly&&pouch.phase==='lost'&&hypot(x-pouch.x,z-pouch.z)<30){
    out.push(obj(R.mesh('lod:pouch',g=>buildPouch(g)),pouch.x,pouch.z,-.24,.012,1,.59))
   }
   // Detached props share five canopy patterns or thirteen lamp tints.
@@ -413,10 +413,10 @@ function world(R,s,events=[]){
    const mesh=R.mesh(key,g=>buildAttire(g,jobs[f.job],era,f.seed,{portrait,age}));
    out.push({...actor,mesh,portrait:false,attire:true,poseWithSpeaker:actor.portrait,expression:null})
   }
-  R.crowd?.begin();
+  if(!camera.serverOnly)R.crowd?.begin();
   if(city){
    const visitors=city.render(camera,t,hour,lights,out,quality,str);
-   for(const f of visitors){
+   if(!camera.serverOnly)for(const f of visitors){
     const d=hypot(f.x-x,f.z-z);
     addResident(drawResident(f,t,d,photo,expression,quality,camera),f,d)
    }
@@ -425,11 +425,11 @@ function world(R,s,events=[]){
     for(const id of poseBuffers.keys())if(id.startsWith('n')&&!current.has(id)){poseBuffers.delete(id);faceState.delete(id)}
    }
   }
-  if(photo?.preview){
+  if(!camera.serverOnly&&photo?.preview){
    const d=hypot(x-photo.x,z-photo.z);
    addResident(drawResident(photo,t,d,photo,expression,quality,camera),photo,d)
   }
-  for(const f of folks){
+  if(!camera.serverOnly)for(const f of folks){
    if(photo?.preview&&f.id===photo.id)continue;
    const dist=hypot(f.x-x,f.z-z);
    if(dist>(camera.showcase?40:quality<1?38:62))continue;
@@ -462,8 +462,8 @@ function world(R,s,events=[]){
     out.push({...actor,art:null,mesh:R.mesh('lod:parcel:'+f.modelId,g=>buildParcel(g,jobs[f.job],era,f.seed))})
    }
   }
-  R.crowd?.end();firstFrame=false;
-  for(const m of traffic.vehicles){
+  if(!camera.serverOnly)R.crowd?.end();firstFrame=false;
+  if(!camera.serverOnly)for(const m of traffic.vehicles){
    const d=hypot(x-m.x,z-m.z);
    if(d>(quality<1?53:74))continue;
    const {horse,cart,driver}=m;
@@ -478,7 +478,7 @@ function world(R,s,events=[]){
     out.push({...vehicle('wheel',g=>buildCartWheel(g,era),axle,.65),angle:m.wheel})
    }
   }
-  for(let [kind,px,pz] of animals){
+  if(!camera.serverOnly)for(let [kind,px,pz] of animals){
    if(hypot(x-px,z-pz)>54)continue;
    let a=t*.48+pz,moving=kind!=='horse',frame=moving?floor(t*8)%8:-1;
    out.push(obj(R.mesh(kind+frame,g=>buildAnimal(g,kind,seed,frame<0?null:frame*PI/4)),px+(moving?sin(a)*(kind==='dog'?.31:.84):0),pz,moving?(cos(a)>0?PI/2:-PI/2):2.7,0,1,3))

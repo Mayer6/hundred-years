@@ -27,11 +27,12 @@ function config(body){
   return {era:'custom',year:pack.epoch,place:pack.title.slice(0,20),environment:'乡村',seed,role,lat:24,lon:110,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,
    weights:Object.values(Sim.weights).map(v=>Math.round(v*100)),worldPack:pack};
  }
- checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>['era','seed','role'].includes(k)),'只接受时代、种子与身份');
+ checkInput(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>['era','seed','role','sceneMode'].includes(k)),'只接受时代、种子与身份');
  const era=body.era??'tang',seed=body.seed??618729,role=body.role??'merchant';
  checkInput(Object.hasOwn(starts,era)&&integer(seed,0,0xffffffff)&&['merchant','artisan','ruler','poor','official','wild','random'].includes(role),'开局参数无效');
+ checkInput(body.sceneMode===undefined||body.sceneMode==='town'&&era==='tang','当前真实城坊实验仅支持唐初');
  const [year,place,environment]=starts[era];
- return {era,year,place,environment,seed,role,lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,
+ return {era,year,place,environment,seed,role,...(body.sceneMode?{sceneMode:body.sceneMode}:{}),lat:34.26,lon:108.94,mode:'soul',memory:true,system:'翻译乡音及礼仪',worldVersion:1,contextVersion:1,
   weights:Object.values(Sim.weights).map(v=>Math.round(v*100))};
 }
 function runtime(c,ops=[],hour=9){

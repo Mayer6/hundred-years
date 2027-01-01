@@ -41,6 +41,7 @@ function openStore(file){
  CREATE TABLE IF NOT EXISTS corridor_controls(world TEXT NOT NULL REFERENCES worlds(id), edge_id TEXT NOT NULL, enabled INTEGER NOT NULL, changed_day INTEGER NOT NULL,PRIMARY KEY(world,edge_id));`);
  db.exec(`CREATE TABLE IF NOT EXISTS commitments(world TEXT NOT NULL REFERENCES worlds(id),promise_id TEXT NOT NULL,person_id TEXT NOT NULL,slot INTEGER NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,created_day INTEGER NOT NULL,earliest_day INTEGER NOT NULL,due_day INTEGER NOT NULL,updated_day INTEGER NOT NULL,closed_day INTEGER,PRIMARY KEY(world,promise_id),FOREIGN KEY(world,person_id) REFERENCES residents(world,person_id));
  CREATE INDEX IF NOT EXISTS commitments_person ON commitments(world,person_id,status);`);
+ db.exec(`CREATE TABLE IF NOT EXISTS world_camera(world TEXT PRIMARY KEY REFERENCES worlds(id), x REAL NOT NULL,z REAL NOT NULL,y REAL NOT NULL,yaw REAL NOT NULL,pitch REAL NOT NULL,focal REAL NOT NULL,aspect REAL NOT NULL);`);
  // Additive prototype schema migration; the original identity rows are untouched.
  const columns=new Set(db.prepare('PRAGMA table_info(residents)').all().map(c=>c.name));
  const worldColumns=new Set(db.prepare('PRAGMA table_info(worlds)').all().map(c=>c.name));
@@ -67,11 +68,27 @@ function openStore(file){
   checkInput(signature(r)===w.state_hash,'服务端时间线摘要不一致',500);
   r.revision=w.revision;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);return r;
  }
+ const isTown=r=>r.s.config.sceneMode==='town';
+ const Town=()=>require('./town-map.cjs');
+ function pose(id){const p=query('SELECT x,z,y,yaw,pitch,focal,aspect FROM world_camera WHERE world=?',id);checkInput(p,'缺少服务端视角记录',500);return p}
+ function sceneFor(id,r,region,offset){
+  if(!isTown(r))return M.scene(r,region,offset);
+  checkInput(region===0&&offset===0,'真实城坊实验仅限地区0，不按页改变人物坐标');
+  return Town().scene(r,pose(id),M)
+ }
+ function observed(id,r,region,offset,camera){
+  if(!isTown(r))return M.visible(r,region,offset,camera);
+  checkInput(region===0&&offset===0,'真实城坊实验仅限地区0');
+  // Camera coordinates are server-owned. A client-supplied camera is
+  // deliberately ignored in the town mode, including spoofed coordinates.
+  return Town().visible(r,pose(id),M)
+ }
  function create(body){
   const c=M.config(body),id=randomUUID(),r=M.runtime(c);
   db.exec('BEGIN IMMEDIATE');try{
    run('INSERT INTO worlds(id,config,revision,hour,state_hash,dimension,pack_id) VALUES(?,?,?,?,?,?,?)',id,JSON.stringify(c),0,r.hour,signature(r),c.worldPack?.dimension??'history',c.worldPack?.id??'core/history');
    r.revision=0;cache.set(id,r);while(cache.size>2)invalidate(cache.keys().next().value);
+   if(isTown(r)){const p=Town().spawn;run('INSERT INTO world_camera VALUES(?,?,?,?,?,?,?,?)',id,p.x,p.z,p.y,p.yaw,p.pitch,p.focal,p.aspect);Town().layout(r)}
    journal.record(id,0,r.s.day,r.hour,signature(r));const result=snapshot(id,r,0);db.exec('COMMIT');return result
   }catch(e){db.exec('ROLLBACK');invalidate(id);throw e}
  }
@@ -227,13 +244,13 @@ function openStore(file){
   return {courierArrivals:arrived,courierBlocked:blocked}
  }
  function snapshot(id,r=get(id),region=0){
-  checkInput(integer(region,0,999),'地区无效');
+  checkInput(integer(region,0,999)&&(!isTown(r)||region===0),'地区无效');
   const metadata=row(id);
   return {id,dimension:metadata.dimension,packId:metadata.pack_id,lineage:metadata.parent_world?{parent:metadata.parent_world,revision:metadata.parent_revision,hash:metadata.parent_hash,day:metadata.branch_day,label:metadata.branch_label}:null,revision:r.revision,day:r.s.day,hour:r.hour,calendarYear:Chronicle.yearAt(r.s.config,r.s.day),stateHash:signature(r),state:{food:r.s.food,coins:r.s.coins,health:r.s.health,trust:r.s.trust,dead:r.s.dead,score:Sim.score(r.s).total},
    authorStories:Events.list(r.s,Sim,region),relax:Relax.view(r.s,Chronicle),population:census(id,r),global:globalModel(id,r),region:r.society.region(region),weather:r.society.weather(region),
    messages:query("SELECT count(*) AS total,coalesce(sum(status='pending'),0) AS pending,coalesce(sum(status='delivered'),0) AS delivered,coalesce(sum(status='expired'),0) AS expired FROM messages WHERE world=?",id),
    edges:query('SELECT count(*) AS total FROM edges WHERE world=?',id).total,
-   render:{source:'server',scene:'open-square-lab',region,year:Chronicle.yearAt(r.s.config,r.s.day)}};
+   render:{source:'server',scene:isTown(r)?'authoritative-town':'open-square-lab',region,year:Chronicle.yearAt(r.s.config,r.s.day),...(isTown(r)?{player:pose(id),geometry:Town().layout(r).metadata}:{})}};
  }
  function appendOp(id,r,kind,arg){
   checkInput(r.ops.length<50000,'时间线操作达到当前上限',409);
@@ -287,8 +304,8 @@ function openStore(file){
   checkInput(resident,'尚未见过这个人',409);
   const target=r.society.person(resident.slot);
   checkInput(target?.personId===resident.person_id,'人物已离开当前世代',409);
-  const offset=command.offset??0,c=M.camera(command.camera);
-  const actor=M.visible(r,target.region,offset,c).find(a=>a.id===target.personId);
+  const offset=command.offset??0,c=isTown(r)?pose(id):M.camera(command.camera);
+  const actor=observed(id,r,target.region,offset,c).find(a=>a.id===target.personId);
   checkInput(actor&&Math.hypot(actor.x-c.x,actor.z-c.z)<=4,'需靠近本人并看向他',409);
   return {resident,target}
  }
@@ -364,9 +381,16 @@ function openStore(file){
    if(command.kind==='sight'){
     const region=command.region??0,offset=command.offset??0;
     checkInput(!r.s.dead,'此生已尽，此处仅旁观后世',409);
-    const actors=M.visible(r,region,offset,command.camera);
+    const actors=observed(id,r,region,offset,command.camera);
     let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600),eventKey);
     effect={kind:'sight',visible:actors.map(a=>a.id),created};
+   }else if(command.kind==='move'){
+    checkInput(isTown(r)&&!r.s.dead,'仅在城坊实验中可以移动',409);
+    checkInput(Object.keys(command).every(k=>['kind','dx','dz','yaw','pitch','aspect'].includes(k)),'移动参数无效');
+    const {next,blocked,distance}=Town().move(r,pose(id),command);
+    run('UPDATE world_camera SET x=?,z=?,y=?,yaw=?,pitch=?,focal=?,aspect=? WHERE world=?',next.x,next.z,next.y,next.yaw,next.pitch,next.focal,next.aspect,id);
+    const actors=Town().visible(r,next,M);let created=0;for(const a of actors)created+=+activate(id,r,r.society.person(a.slot),'sight',r.s.day,Math.floor(r.hour*3600),eventKey);
+    effect={kind:'move',blocked,distance,visible:actors.map(a=>a.id),created};
    }else if(command.kind==='wait'){
     checkInput(integer(command.days,1,Math.min(3600,Sim.END-r.s.day)),'推演天数无效');
     appendOp(id,r,'wait',command.days);if(r.s.day===Sim.END)r.hour=0;
@@ -408,12 +432,7 @@ function openStore(file){
     effect={kind:'aid',personId:target.personId,region:target.region,edge:influenceEvent(id,r,eventKey,'aid',target.region)};
    }else if(command.kind==='talk'){
     checkInput(typeof command.personId==='string','缺少人物ID');
-    const resident=query('SELECT * FROM residents WHERE world=? AND person_id=? AND first_seen_day IS NOT NULL',id,command.personId);
-    checkInput(resident,'尚未见过这个人',409);
-    const speaker=r.society.person(resident.slot);checkInput(speaker.personId===resident.person_id,'人物已离开当前世代',409);
-    const offset=command.offset??0,c=M.camera(command.camera);
-    const actor=M.visible(r,speaker.region,offset,c).find(a=>a.id===speaker.personId);
-    checkInput(actor&&Math.hypot(actor.x-c.x,actor.z-c.z)<=4,'需靠近人物并看向他',409);
+    const {resident,target:speaker}=nearbyResident(id,r,command);
     appendOp(id,r,'talk',speaker.personId);if(r.s.day===Sim.END)r.hour=0;
     run('UPDATE residents SET talk_count=talk_count+1 WHERE world=? AND person_id=?',id,speaker.personId);
     const awareness=knownExposure(id,speaker.personId,r.s.day);
@@ -470,12 +489,13 @@ function openStore(file){
    edgeExposure:knownExposure(id,row.person_id,r.s.day),memories:all('SELECT kind,day,summary FROM resident_memories WHERE world=? AND person_id=? ORDER BY day DESC,command_id DESC LIMIT 30',id,row.person_id)}));
  }
  function getScene(id,region,offset){
-  const r=get(id),f=M.scene(r,region,offset);
+  const r=get(id),f=sceneFor(id,r,region,offset);
   const q=db.prepare('SELECT first_seen_day,heard_count,last_heard_day,detail_level FROM residents WHERE world=? AND person_id=?');
   return {...f,revision:r.revision,actors:f.actors.map(a=>{
    const known=q.get(id,a.id);return {...a,seen:known?.first_seen_day!=null,detailLevel:known?.detail_level??0,heardCount:known?.heard_count??0,lastHeardDay:known?.last_heard_day??null,edgeExposure:known?knownExposure(id,a.id,r.s.day):null}
   })};
  }
+ function renderState(id){const r=get(id);checkInput(isTown(r),'此时间线不是城坊实验',409);return {...Town().renderState(r),stateHash:signature(r),revision:r.revision}}
  function stories(id,region=0,diagnostic=false){
   const r=get(id);checkInput(integer(region,0,999),'地区无效');
   const {patterns,story}=require('../training/story-patterns.cjs'),selectedPatterns=r.s.config.worldPack?r.s.config.worldPack.storyPatterns.map(id=>patterns.find(p=>p.id===id)):patterns,record=Chronicle.current(r.s,true);
@@ -498,6 +518,6 @@ function openStore(file){
  for(const w of all('SELECT * FROM worlds WHERE NOT EXISTS(SELECT 1 FROM world_points p WHERE p.world=worlds.id)')){
   db.exec('BEGIN IMMEDIATE');try{const r=get(w.id,w);journal.baseline(w.id,w.revision,r.s.day,r.hour,w.state_hash);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');invalidate(w.id);db.close();throw e}
  }
- return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
+ return {sqlite,create,fork,points,figures:()=>G.registry(M.ChronicleLives),snapshot:(id,region=0)=>snapshot(id,get(id),region),mutate,contacts,scene:getScene,renderState,exposure:(id,region)=>{const r=get(id);checkInput(region===undefined||integer(region,0,999),'地区无效');return exposureStats(id,r.s.day,region)},audit,stories,commitments,close(){for(const id of cache.keys())invalidate(id);db.close()}};
 }
 module.exports={openStore,hasWalResetFix};
